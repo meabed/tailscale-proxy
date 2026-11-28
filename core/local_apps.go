@@ -54,12 +54,34 @@ type LocalProxy struct {
 	HTTPError string    // why port 80 could not be bound
 }
 
-// LocalState is the local HTTPS half: the proxy, its apps by name, and notes
-// on why the list may be short (the proxy is not running, discovery is off).
+// LocalState is the local HTTPS half: the proxy, its apps by name, notes on
+// why the list may be short (the proxy is not running, discovery is off), and
+// the proxy's share online (nil when it does not share).
 type LocalState struct {
 	Proxy LocalProxy
 	Apps  []LocalApp
 	Notes []string
+	Share *Share
+}
+
+// Share is sharing online as the local HTTPS proxy runs it.
+type Share struct {
+	Public  bool   // Funnel: anyone with a link; false: Serve, the tailnet only
+	Base    string // https://<machine>.<tailnet>.ts.net
+	Problem string // why it is not online ("" when it is)
+	Fix     string // the command to run, or the page (https://…) to open
+	Apps    []SharedApp
+}
+
+// SharedApp is one dev server shared online.
+type SharedApp struct {
+	Slug    string
+	Port    int
+	PID     int
+	Runtime string
+	Dir     string
+	URL     string
+	Public  bool
 }
 
 // LocalStatus reads the local HTTPS half, measuring each app with m.
@@ -73,6 +95,12 @@ func LocalStatus(m *ProcessMeter) LocalState {
 	out := LocalState{
 		Proxy: LocalProxy{Running: running, Version: st.Version, Started: st.Started, HTTPError: st.HTTPError},
 		Notes: notes,
+	}
+	if sh, ok := proxyShare(dir, 0); ok {
+		out.Share = &Share{Public: sh.Mode == "funnel", Base: sh.Base, Problem: sh.Problem, Fix: sh.Fix}
+		for _, a := range sh.Apps {
+			out.Share.Apps = append(out.Share.Apps, SharedApp{Slug: a.Slug, Port: a.Port, PID: a.PID, Runtime: a.Runtime, Dir: a.Dir, URL: a.URL, Public: a.Public})
+		}
 	}
 	pids := make([]int, 0, len(routes))
 	for _, rt := range routes {

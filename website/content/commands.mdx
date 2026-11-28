@@ -39,11 +39,12 @@ version.
 
 | Command | What it does |
 | --- | --- |
-| `tsp` | `tsp start` with your saved settings: share every dev server found |
-| `tsp start [flags]` | Find dev servers, run the routing proxy, publish it through Funnel or Serve |
+| `tsp` | What is shared online, with each link (sharing is on by default: the local HTTPS proxy runs it) |
+| `tsp start [flags]` | The same; without the boot service, share from this terminal (routing proxy and Funnel or Serve) |
+| `tsp configure --share=false` | Stop sharing online (tsp's Funnel or Serve entry is removed); `--share` turns it on |
 | `tsp list` | What would be shared, with each link, without sharing |
 | `tsp status` | The Funnel or Serve entry, the current map, and requests per project in the last hour |
-| `tsp reset` | Remove the Funnel or Serve entry (`--private` for Serve) |
+| `tsp reset` | Remove the Funnel or Serve entry of a terminal `tsp start` (`--private` for Serve); the proxy's share goes with `--share=false` |
 | `tsp configure [flags]` | Save flags as defaults in `~/.tsp/config.json` |
 
 ## `start` flags

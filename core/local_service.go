@@ -407,6 +407,9 @@ func setupLocalHTTPS(s serviceSystem, self string) int {
 	switch {
 	case current && running && !st.outdated():
 		fmt.Printf("✓ local HTTPS proxy running (tsp %s, pid %d, port %d); it updates itself\n", st.Version, st.Worker, st.Port)
+		if note := boardNote("  Every app with its links: %s"); note != "" {
+			fmt.Println(note)
+		}
 	default:
 		fmt.Println("→ " + setupReason(s, sp, st, running))
 		if code, _ := elevate([]string{"install", "--uid", strconv.Itoa(sp.uid), "--gid", strconv.Itoa(sp.gid), "--home", sp.home}, "installing the boot service (port 443)"); code != 0 {
@@ -414,6 +417,9 @@ func setupLocalHTTPS(s serviceSystem, self string) int {
 		}
 		if st, ok := waitProxy(dir, proxyStartWait); ok {
 			fmt.Printf("✓ local HTTPS proxy running (tsp %s, pid %d, port %d); from now on it updates itself, no sudo\n", st.Version, st.Worker, st.Port)
+			if note := boardNote("  Every app with its links: %s"); note != "" {
+				fmt.Println(note)
+			}
 		} else {
 			explainProxyDown(s)
 			return 1
@@ -568,6 +574,11 @@ func localHTTPSChecks(s serviceSystem, supported bool) ([]check, error) {
 		}
 		checks = append(checks, redirect)
 		checks = append(checks, discoveryCheck(dir, st))
+		board := check{Name: "dashboard off", OK: true, Note: "tsp configure --dashboard turns it on"}
+		if note := boardNote("dashboard: %s (every app, its links, CPU, memory, requests, Stop)"); note != "" {
+			board = check{Name: note, OK: true}
+		}
+		checks = append(checks, board)
 	}
 	ca, err := loadCA(caFiles(dir))
 	checks = append(checks, check{Name: "local CA trusted by the OS", OK: err == nil && caTrusted(ca), Fix: "tsp trust (macOS: in a terminal at the Mac's screen)"})

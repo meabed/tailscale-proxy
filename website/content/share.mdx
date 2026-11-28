@@ -1,11 +1,12 @@
 # Share online
 
-`tsp` finds the dev servers running on this machine and gives each one a link through Tailscale: public for anyone,
-or private to your Tailscale network. The link is the same every time you run it.
+tsp finds the dev servers running on this machine and gives each one a link through Tailscale: public for anyone,
+or private to your Tailscale network. Sharing is on by default and stays on: the local HTTPS proxy runs it from boot,
+next to the `.localhost` names. Each link is the same every time.
 
 <Address
   reach="online"
-  command="tsp"
+  command="tsp service install"
   parts={[
     { text: "https://", note: "Tailscale's certificate, valid in every browser." },
     { text: "bigfoot.tail1234.ts.net", note: "This machine's name on your Tailscale network. It doesn't change between runs, reboots or networks." },
@@ -16,27 +17,40 @@ or private to your Tailscale network. The link is the same every time you run it
 
 ## Share what is running
 
-Start your dev servers the way you always do, each from its own project folder, then:
+Start your dev servers the way you always do, each from its own project folder. After `tsp service install` (once
+per machine, the same step as the [local HTTPS names](/local-https)), every one of them is online:
+
+```
+$ tsp
+✓ Sharing online (Tailscale Funnel: anyone with a link) at https://bigfoot.tail1234.ts.net/, by the local HTTPS proxy:
+  https://bigfoot.tail1234.ts.net/web/               → 127.0.0.1:4000
+  https://bigfoot.tail1234.ts.net/api/               → 127.0.0.1:4100
+  https://bigfoot.tail1234.ts.net/docs/              → 127.0.0.1:3001
+It keeps sharing, after a reboot too. tsp configure --private: your tailnet only; --share=false: off.
+```
+
+The proxy keeps tsp's Funnel entry in place: after a reboot, a Tailscale restart or a settings change it is put back
+within seconds. A server that starts later is online within a scan (20 seconds by default), and one that restarts
+keeps its link. Each link also shows next to the app's `.localhost` name on [the dashboard](/local-https#the-dashboard),
+in `tsp routes` and in the [desktop app](/desktop), with Copy.
 
 ```bash
-tsp                  # public links (Tailscale Funnel)
-tsp --private        # only devices on your Tailscale network (Tailscale Serve)
+tsp configure --private      # your tailnet only (Tailscale Serve)
+tsp configure --share=false  # off: tsp's entry is removed, the links stop working
+tsp configure --share        # on again
 ```
 
-```
-Services:
-  https://bigfoot.tail1234.ts.net/web/   →  127.0.0.1:4000
-  https://bigfoot.tail1234.ts.net/api/   →  127.0.0.1:4100
-  https://bigfoot.tail1234.ts.net/docs/  →  127.0.0.1:3001
-```
+When it cannot share, every place that shows the links says why and the one step that fixes it: Tailscale signed out
+(`tailscale up`), Funnel not allowed in your tailnet (the admin page Tailscale names), Serve changes needing root
+(`sudo tailscale set --operator=$USER`), or another Serve entry on the same port. `tsp doctor` checks it too.
 
-The links work while `tsp` runs; Ctrl-C takes them down. `tsp --bg` keeps it running detached (logs in `./tsp.log`).
-A server that starts later is picked up within a scan (20 seconds by default, `--interval` to change), and one that
-restarts keeps its link.
+Without the boot service (Windows, or a machine where you don't install it), `tsp` shares from the terminal while it
+runs: Ctrl-C takes the links down, and `tsp --bg` keeps it running detached (logs in `./tsp.log`). The desktop app
+shares by itself in that case.
 
 ## Public or private
 
-| | `tsp` (Funnel) | `tsp --private` (Serve) |
+| | Funnel (the default) | Serve (`tsp configure --private`) |
 | --- | --- | --- |
 | Who can open the link | anyone on the internet | your devices and people on your Tailscale network |
 | Webhooks from Stripe, GitHub, Slack | yes | no: they are outside your network |
@@ -49,10 +63,9 @@ Dev servers listening in the port range (3000–6000 by default) whose process i
 Python (uvicorn, gunicorn), Ruby, PHP, `go run`, Java, .NET, Elixir, Perl, and Docker-published ports with `--docker`.
 
 ```bash
-tsp list                         # what would be shared, with its link, without sharing it
-tsp --ports 3000-9000            # a wider range this time
-tsp configure --ports 3000-9000  # ...or every time
-tsp --all                        # every listener in the range, compiled binaries included
+tsp list                         # what is (or would be) shared, with its link
+tsp configure --ports 3000-9000  # a wider range
+tsp configure --all              # every listener in the range, compiled binaries included
 ```
 
 The project name is the folder that holds the nearest `package.json`, `go.mod`, `pyproject.toml`, `Cargo.toml` or
@@ -66,8 +79,8 @@ A project can choose its own path and whether it is shared, in the same config t
 { "name": "api.acme", "path": "api", "share": "private" }
 ```
 
-`share: "private"` keeps it to your tailnet even while `tsp` runs public: Funnel callers get a 404 and never see it
-listed. `share: false` leaves it out of `tsp` entirely.
+`share: "private"` keeps it to your tailnet even while sharing is public: Funnel callers get a 404 and never see it
+listed. `share: false` leaves it out of sharing entirely.
 
 ## What your app sees
 

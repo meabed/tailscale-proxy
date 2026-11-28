@@ -353,6 +353,9 @@ func cmdStop(argv []string) int {
 		return 1
 	}
 	fmt.Printf("✓ stopped %s in %s (%s)\n", t.what(), res.Took, res.Ran)
+	if note := boardNote("  What still runs: %s"); note != "" {
+		fmt.Println(note)
+	}
 	if t.Source == sourceRun {
 		fmt.Println("  Its tsp run ended with it: start it again with the same command.")
 	}

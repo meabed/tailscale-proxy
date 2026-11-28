@@ -15,7 +15,8 @@ func cmdConfigure(argv []string) int {
 	fs.StringVar(&cfg.Ports, "ports", cfg.Ports, "port range or single port to scan")
 	fs.BoolVar(&cfg.All, "all", cfg.All, "include all listeners")
 	fs.StringVar(&cfg.Runtimes, "runtimes", cfg.Runtimes, "comma-separated runtimes")
-	fs.BoolVar(&cfg.Private, "private", cfg.Private, "expose privately via Serve")
+	fs.BoolVar(&cfg.Share, "share", cfg.Share, "the local HTTPS proxy shares every dev server online, after reboots too (default on; --share=false: off)")
+	fs.BoolVar(&cfg.Private, "private", cfg.Private, "share privately via Serve (your tailnet only) instead of Funnel")
 	fs.StringVar(&cfg.Bind, "bind", cfg.Bind, "proxy listen address")
 	fs.IntVar(&cfg.Port, "port", cfg.Port, "local proxy HTTP port")
 	fs.IntVar(&cfg.Interval, "interval", cfg.Interval, "re-scan period (seconds)")
@@ -67,6 +68,12 @@ func cmdReset(argv []string) int {
 		return code
 	}
 	mode := modeOf(*private)
+	if dir, err := stateDir(); err == nil {
+		if _, ok := proxyShare(dir, 0); ok {
+			fmt.Fprintln(os.Stderr, "tsp reset: the local HTTPS proxy shares online and would put the entry back: tsp configure --share=false turns sharing off and removes it")
+			return 1
+		}
+	}
 	if err := exposeReset(execRunner{}, mode); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -102,13 +109,40 @@ func cmdList(argv []string) int {
 	return printDiscovered(dcfg, mode, httpsPort)
 }
 
+// shareCheck is sharing online as the local HTTPS proxy runs it.
+func shareCheck() check {
+	cfg, _, _, _ := LoadConfig()
+	dir, err := stateDir()
+	switch {
+	case err != nil:
+		return check{Name: "sharing online", Detail: err.Error()}
+	case !cfg.Share:
+		return check{Name: "sharing online is off", OK: true, Note: "tsp configure --share turns it on: every dev server gets a Tailscale link, after reboots too"}
+	}
+	px, running := runningProxy(dir)
+	st, ok := proxyShare(dir, 0)
+	switch {
+	case !running:
+		return check{Name: "sharing online: the local HTTPS proxy runs it, and it is not running", Fix: "tsp service install"}
+	case !ok:
+		return check{Name: "sharing online: the proxy (tsp " + px.Version + ") has not shared yet", OK: true, Note: "a tsp before 1.22 does not share: it moves to this one by itself within a minute"}
+	case st.Problem != "":
+		return check{Name: "sharing online: " + st.Problem, Fix: st.Fix}
+	}
+	scope := "Funnel, anyone with a link"
+	if st.Mode == "serve" {
+		scope = "Serve, your tailnet only"
+	}
+	return check{Name: fmt.Sprintf("sharing online (%s) at %s/: %s", scope, st.Base, plural(len(st.Apps), "app")), OK: true}
+}
+
 func cmdDoctor(argv []string) int {
 	mode, dcfg, _, exit := queryConfig(argv)
 	if exit >= 0 {
 		return exit
 	}
-	fmt.Println("Tailscale (tsp start: https://<node>.ts.net/<project>)")
-	exposeOK := printChecks(runDoctor(execRunner{}, newDiscoverer(execRunner{}), dcfg, mode))
+	fmt.Println("Sharing online (https://<machine>.<tailnet>.ts.net/<project>/, through Tailscale)")
+	exposeOK := printChecks(append(runDoctor(execRunner{}, newDiscoverer(execRunner{}), dcfg, mode), shareCheck()))
 	fmt.Println("\nLocal HTTPS names (https://<name>.localhost: every dev server found, and tsp run apps)")
 	s, supported := servicePlatform()
 	checks, err := localHTTPSChecks(s, supported)
@@ -120,12 +154,15 @@ func cmdDoctor(argv []string) int {
 	fmt.Println()
 	switch {
 	case exposeOK && localOK:
-		fmt.Println("All checks passed: your dev servers answer at https://<name>.localhost" + boardNote(" (%s)") + ", and `tsp start` shares them online.")
+		fmt.Println("All checks passed: your dev servers answer at https://<name>.localhost and online at their Tailscale links.")
+		if note := boardNote("Every app with both links: %s"); note != "" {
+			fmt.Println(note)
+		}
 		return 0
 	case exposeOK:
-		fmt.Println("`tsp start` is ready. Local HTTPS names need the fixes above (usually one `tsp service install`).")
+		fmt.Println("Sharing online is ready. Local HTTPS names need the fixes above (usually one `tsp service install`).")
 	case localOK:
-		fmt.Println("Local HTTPS names work (`tsp run`). `tsp start` needs the Tailscale fixes above.")
+		fmt.Println("Local HTTPS names work" + boardNote(" (%s)") + ". Sharing online needs the Tailscale fixes above.")
 	default:
 		fmt.Println("Fix the items marked ✗ (each shows its command), then run `tsp doctor` again.")
 	}

@@ -101,23 +101,27 @@ follow it to the right backend — and the page renders exactly like `localhost`
 ```mermaid
 sequenceDiagram
     autonumber
-    participant U as tsp start
-    participant Px as proxy (bind:port)
+    participant W as local HTTPS proxy (from boot)
+    participant Px as routing proxy (127.0.0.1:18443)
     participant Ts as tailscale
-    U->>U: load config · preflight (doctor)
-    U->>Px: listen
-    U->>Ts: funnel | serve --bg <port>
-    loop every --interval
-        U->>U: discover → RouteStore.refresh (debounced)
+    W->>Px: listen (SO_REUSEPORT: a new worker listens beside the old)
+    loop every 5 seconds
+        W->>Ts: serve status --json
+        alt tsp's entry missing or in the other mode
+            W->>Ts: funnel | serve --bg 18443
+        end
+        W->>W: discover every --interval → RouteStore.refresh (debounced)
+        W->>W: online.json: links, or the problem and its fix
     end
-    Note over U,Ts: Ctrl-C / SIGTERM
-    U->>Px: drain & shutdown
-    U->>Ts: serve | funnel reset (synchronous)
+    Note over W,Ts: tsp configure --share=false
+    W->>Ts: remove tsp's entry (only if it points at tsp)
 ```
 
+- Sharing is on by default and lives in the local HTTPS proxy, so it starts at boot, survives worker swaps (the entry
+  stays; the next worker carries on) and comes back after a Tailscale restart within seconds.
 - A `RouteStore` is refreshed on a ticker. A service missing from discovery is
   kept for `deregisterCycles` scans before removal (no flapping on restarts).
-- On `Ctrl-C`, the server drains and `tailscale serve|funnel reset` runs before
-  exit — never leaving a Funnel pointing at a dead port.
+- Without the boot service, `tsp start` runs the same pieces in a terminal; on `Ctrl-C` the server drains and
+  `tailscale serve|funnel reset` runs before exit — never leaving a Funnel pointing at a dead port.
 - A single bounded `http.Transport` keeps connections to dev servers from
   accumulating.

@@ -13,6 +13,7 @@ type Config struct {
 	Ports            string `json:"ports"`            // "3000-6000" or single "4000"
 	All              bool   `json:"all"`              // include non-web runtimes
 	Runtimes         string `json:"runtimes"`         // CSV, "" = all known
+	Share            bool   `json:"share"`            // the local HTTPS proxy shares every dev server online (default on)
 	Private          bool   `json:"private"`          // Serve (private) instead of Funnel
 	Bind             string `json:"bind"`             // proxy listen address (127.0.0.1 = host only)
 	Port             int    `json:"port"`             // local proxy HTTP port
@@ -41,7 +42,7 @@ func defaultConfig() Config {
 	return Config{
 		Ports: "3000-6000", Bind: "127.0.0.1", Port: defaultLocalPort, Interval: 20,
 		HTTPSPort: 443, LogRequests: true, DeregisterCycles: 5, MatchSeparators: true, AutoUpdate: true, LocalRequestLog: "errors", Discover: true,
-		LocalDashboard: true,
+		LocalDashboard: true, Share: true,
 	}
 }
 

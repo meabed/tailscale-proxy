@@ -288,6 +288,7 @@ type localServer struct {
 	redirect *http.Server // http://*.localhost → https
 	metrics  *proxyMetrics
 	watcher  *localWatcher
+	sharer   *sharer // sharing online, while config says share
 	opts     *liveOptions
 	stop     context.CancelFunc // ends the watcher
 	lns      []net.Listener     // what serve accepts on: shutdown closes them first
@@ -323,7 +324,7 @@ func newLocalServer(dir string) (*localServer, error) {
 	srv.ConnState = m.connState
 	rd := newServer("", redirectHandler(func(name string) bool { return answers(reg, w, opts.get(), name) }, opts.get))
 	rd.ErrorLog = srv.ErrorLog
-	return &localServer{dir: dir, ca: ca, srv: srv, redirect: rd, metrics: m, watcher: w, opts: opts}, nil
+	return &localServer{dir: dir, ca: ca, srv: srv, redirect: rd, metrics: m, watcher: w, sharer: newSharer(execRunner{}), opts: opts}, nil
 }
 
 // reload reads config.json again and looks for dev servers now (tsp reload).
@@ -341,6 +342,9 @@ func (ls *localServer) serve(lns []net.Listener) <-chan error {
 		var ctx context.Context
 		ctx, ls.stop = context.WithCancel(context.Background())
 		go ls.watcher.loop(ctx)
+		if startSharing {
+			go ls.sharer.loop(ctx)
+		}
 	}
 	ls.lns = append(ls.lns, lns...)
 	errc := make(chan error, len(lns))

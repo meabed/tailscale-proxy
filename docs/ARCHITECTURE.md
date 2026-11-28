@@ -6,13 +6,13 @@ https://tailscaleproxy.vercel.app (its pages are `website/content/*.mdx`); rules
 
 tsp is two independent proxies that end at the same dev servers:
 
-| | Online links (`tsp`, `tsp start`) | Local HTTPS names (`tsp run`) |
+| | Online links (on by default) | Local HTTPS names (`tsp run`, found) |
 | --- | --- | --- |
 | Address | `https://<node>.<tailnet>.ts.net/<project>/…` | `https://<name>.localhost/…` |
 | Who reaches it | anyone (Funnel) or the tailnet (Serve) | this machine |
 | TLS ends at | Tailscale | tsp, with its own CA |
 | Routes by | first path segment = the project folder of a dev server found by port | Host = a name a `tsp run` registered |
-| Runs | in the foreground (or `--bg`) | from boot, as a service |
+| Runs | from boot, in the local HTTPS proxy (`share.go`); a terminal `tsp start` without it | from boot, as a service |
 
 Everything tsp keeps for a user is in `~/.tsp` (`statedir.go`).
 
@@ -26,16 +26,22 @@ Everything tsp keeps for a user is in `~/.tsp` (`statedir.go`).
   update.json        the daily release check
   logs/              proxy.jsonl (events), stats.jsonl (per-minute requests)
   run/<pid>.sock     each running proxy's admin socket (tsp stats)
-  online.json        what a running share puts online (tsp, or the desktop app): each app's Tailscale link
-  desktop.json       the desktop app's own setting
+  online.json        what is shared online now, or why not (the proxy, a terminal tsp start, the desktop app)
 ```
 
 ## Online links
 
-`tailscale funnel|serve --bg <port>` sends plain HTTP to tsp's routing proxy on `127.0.0.1:18443` (`cli.go`,
-`controller.go` for the desktop app). After each scan the share writes `online.json` (`online.go`): its mode, base
-URL and every app's link by port, removed when it stops and ignored once its process is gone. The local HTTPS proxy's
-dashboard, `tsp routes` and the desktop app read it to show each `.localhost` name's Tailscale link.
+`tailscale funnel|serve --bg <port>` sends plain HTTP to tsp's routing proxy on `127.0.0.1:18443`. With `share` on
+(the default) the local HTTPS proxy runs it (`share.go`): each worker listens on the port with `SO_REUSEPORT` (so a
+new one serves beside the one it replaces), scans every `interval`, and every 5 seconds reads `tailscale serve status
+--json` and puts tsp's entry back if it is missing or in the other mode (a reboot, a Tailscale restart, `--private`).
+It replaces only an entry that points at tsp; a worker's exit leaves the entry for the next one, and `share` off
+removes it. Each failure becomes a problem with its one fix (signed out → `tailscale up`; Funnel off in the tailnet →
+the admin page Tailscale names; no operator → `sudo tailscale set --operator=$USER`). A terminal `tsp start` (no boot
+service) and the desktop app (`controller.go`, no proxy on the machine) run the same pieces in their own process.
+Whichever shares writes `online.json` (`online.go`) after each look: mode, base URL and every app's link by port, or
+the problem and fix; ignored once its process is gone. The dashboard, `tsp routes`, `tsp doctor`, `tsp list` and the
+desktop app read it.
 
 1. **Discovery** (`discover*.go`, every `--interval`): listening sockets in the port range with their pid
    (`lsof`/`ps` on macOS and Linux, cached per pid; `netstat`/`tasklist` on Windows); the runtime from the
@@ -47,7 +53,8 @@ dashboard, `tsp routes` and the desktop app read it to show each `.localhost` na
    `localhost:<port>`; `X-Forwarded-*` describe a local request unless `--forward-host`. A `tsp_route` cookie sends a
    page's prefix-less asset and HMR requests to the project the browser last opened. `-` and `_` match alike unless
    `--match-separators=false`. SSE flushes immediately; WebSocket upgrades are relayed.
-4. **Exit**: SIGINT/SIGTERM drains the server, then resets the Funnel/Serve entry synchronously.
+4. **Exit**: a terminal `tsp start` drains its server, then resets the Funnel/Serve entry synchronously. The
+   proxy's share keeps its entry (the next worker carries on).
 
 ## Local HTTPS names
 

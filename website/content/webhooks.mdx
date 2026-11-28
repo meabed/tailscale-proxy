@@ -17,13 +17,13 @@ code. With tsp that URL points at your laptop, and it stays the same: register i
 ## The workflow
 
 1. Start the app that receives the call, as usual.
-2. Run `tsp` (public: the provider is outside your Tailscale network). `tsp list` prints the link without sharing.
+2. Sharing is on by default (public: the provider is outside your Tailscale network). `tsp` prints each link.
 3. Paste `https://<machine>.<tailnet>.ts.net/<project>/<your route>` into the provider's settings. Once.
 4. Trigger the event. The request reaches your app with its body and headers untouched, so signature checks pass.
 
 <Callout type="info">
-  Keep it running while you work with `tsp --bg` (logs in `./tsp.log`). When `tsp` is stopped, the provider gets an
-  error and retries later, as it would with a deployed site that is down.
+  The link stays up while the machine is on, after reboots too: the local HTTPS proxy keeps sharing. When the app is
+  stopped, the provider gets an error and retries later, as it would with a deployed site that is down.
 </Callout>
 
 ## Examples
@@ -80,7 +80,7 @@ code. With tsp that URL points at your laptop, and it stays the same: register i
 
 | What you see | Why | Fix |
 | --- | --- | --- |
-| Timeout, connection refused | `tsp` isn't running, or runs with `--private` | `tsp` (or `tsp --bg`); a provider is never on your tailnet |
+| Timeout, connection refused | sharing is off, private (`--private`), or not online | `tsp doctor` names the fix; `tsp configure --share --private=false`: a provider is never on your tailnet |
 | 404 from tsp | no dev server for that project is running | start it; `tsp list` shows the project names |
 | 502 | the app is starting, or crashed | check the app's own logs |
 | OAuth: redirect URI mismatch | the app built a `localhost` redirect | `tsp --forward-host` |

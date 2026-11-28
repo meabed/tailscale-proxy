@@ -90,7 +90,10 @@ func cmdRestart(argv []string) int {
 		return 1
 	}
 	fmt.Printf("✓ restarted the local HTTPS proxy in %s: %s now serves\n", time.Since(start).Round(10*time.Millisecond), now)
-	fmt.Println("  Sharing online (tsp, or the desktop app) is separate: stop it and start it again to restart it.")
+	fmt.Println("  Sharing online restarts with it.")
+	if note := boardNote("  Every app with its links: %s"); note != "" {
+		fmt.Println(note)
+	}
 	return 0
 }
 
@@ -104,7 +107,7 @@ func cmdReload(argv []string) int {
 		fmt.Fprintln(os.Stderr, "✗ tsp reload:", err)
 		return 1
 	}
-	fmt.Printf("✓ reloaded: settings read again, %s found now (tsp routes lists them)\n", plural(n, "dev server"))
+	fmt.Printf("✓ reloaded: settings read again, %s found now (tsp routes lists them%s)\n", plural(n, "dev server"), boardNote(", and %s"))
 	return 0
 }
 

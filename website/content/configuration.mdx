@@ -45,7 +45,8 @@ Each run takes the built-in defaults, then the file, then the flags you pass, so
 | `ports` | Port range (`"3000-6000"`) or a single port (`"4000"`) to scan |
 | `all` | Include every listener, not just known web runtimes |
 | `runtimes` | Comma-separated allow-list, e.g. `"node,bun,python"` (empty = all known) |
-| `private` | Expose via Tailscale Serve (tailnet-only) instead of Funnel |
+| `share` | Share every dev server online, through the local HTTPS proxy, after reboots too (default on) |
+| `private` | Share through Tailscale Serve (your tailnet only) instead of Funnel |
 | `bind` | Proxy listen address (`0.0.0.0` to reach it from containers/LAN) |
 | `port` | Local proxy HTTP port |
 | `interval` | Re-scan period, seconds |
@@ -95,5 +96,4 @@ Everything tsp keeps is in `~/.tsp`; `tsp uninstall` removes it.
 | `logs/` | `proxy.jsonl` events and `stats.jsonl` summaries ([Logs and stats](/logs-and-stats)) |
 | `run/` | the socket a running proxy answers `tsp stats` on |
 | `proxy.json`, `update.json` | the running proxy's address and the last release check |
-| `online.json` | what `tsp` or the desktop app shares online now: each app's Tailscale link |
-| `desktop.json` | the desktop app's own setting (start sharing when it opens) |
+| `online.json` | what is shared online now (by the proxy, a terminal `tsp start` or the desktop app), or why it is not |

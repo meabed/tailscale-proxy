@@ -15,6 +15,9 @@ import (
 // ~/.tsp. Run with TSP_TEST_AS_TSP=1, the test binary is `tsp <args>` instead: the
 // supervisor tests start it as a real worker.
 func TestMain(m *testing.M) {
+	// No test, nor a worker a test starts, binds the real share port or changes Tailscale.
+	machineName = func() (string, error) { return "", fmt.Errorf("no Tailscale in tests") }
+	startSharing = false
 	if os.Getenv("TSP_TEST_AS_TSP") == "1" {
 		os.Exit(Run(os.Args[1:]))
 	}
@@ -27,7 +30,6 @@ func TestMain(m *testing.M) {
 	}
 	_ = os.Setenv("HOME", home)
 	_ = os.Setenv("USERPROFILE", home)
-	machineName = func() (string, error) { return "", fmt.Errorf("no Tailscale in tests") }
 	code := m.Run()
 	_ = os.RemoveAll(home)
 	os.Exit(code)

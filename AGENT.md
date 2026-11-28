@@ -50,6 +50,7 @@ module** under `desktop/` that imports `core` and drives it in-process.
 | `core/commands.go` | `list` / `status` / `reset` / `configure` + `queryConfig` |
 | `core/controller.go` | **`Controller`** (Start/Stop/Status/OnChange), `Options`/`OptionsFromConfig`, `CheckTailscale` — the embedder API; export only what `desktop/` uses |
 | `core/local_apps.go` | The local half for the desktop app: `LocalStatus` (apps with stats and Tailscale links), `ProcessMeter`, `PlanStop`/`StopPlan.Run` |
+| `core/share.go` | Sharing online inside the local HTTPS proxy (config `share`, default on): routing proxy on `port` (`SO_REUSEPORT`, `listen_*.go`), the Funnel/Serve entry kept in place, each failure with its fix (`tailscaleProblem`) |
 | `core/online.go` | `~/.tsp/online.json`: what a running share (`tsp`, the desktop app) puts online, written after each scan; `appLinks`: each app's Tailscale link by port (the share's, else the one `tsp` will give it from the watcher's slugs) |
 | `core/config.go` | `Config`, `defaultConfig()` overlay, `LoadConfig`/`SaveConfig`/`ConfigPath` (`~/.tsp/config.json`), `writeFileAtomic` (every state file) |
 | `core/statedir.go` | `stateDir`: `~/.tsp`, everything tsp keeps for a user |
@@ -149,8 +150,8 @@ See [docs/TESTING.md](docs/TESTING.md).
   alone), `--bind` (default `127.0.0.1`; warn when binding beyond loopback).
 - Validate user-facing flag values; reject bad input with **exit code 2** and a
   clear message.
-- Reset the Serve/Funnel entry **synchronously** on exit (Ctrl-C); start listening
-  before exposing.
+- A terminal `tsp start` resets its Serve/Funnel entry **synchronously** on exit (Ctrl-C) and listens before exposing.
+  The proxy's share (`share.go`) never resets on exit; it replaces only an entry that points at tsp.
 - Prefer the smallest accurate change; no legacy/back-compat shims unless asked.
 
 ## Dev workflow

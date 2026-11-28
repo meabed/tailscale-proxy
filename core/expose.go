@@ -90,12 +90,19 @@ func nodeDNSName(r Runner) (string, error) {
 		return "", fmt.Errorf("tailscale status failed: %v\n%s", err, stderr)
 	}
 	var s struct {
-		Self struct {
+		BackendState string `json:"BackendState"` // Running, NeedsLogin, Stopped, …
+		Self         struct {
 			DNSName string `json:"DNSName"`
 		} `json:"Self"`
 	}
 	if err := json.Unmarshal([]byte(out), &s); err != nil {
 		return "", err
+	}
+	switch s.BackendState {
+	case "NeedsLogin", "NeedsMachineAuth":
+		return "", fmt.Errorf("tailscale is not logged in (%s)", s.BackendState)
+	case "Stopped":
+		return "", fmt.Errorf("tailscale is stopped")
 	}
 	name := strings.TrimSuffix(s.Self.DNSName, ".")
 	if name == "" {

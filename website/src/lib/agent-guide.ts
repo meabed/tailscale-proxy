@@ -21,7 +21,7 @@ Run an app at a local HTTPS name:
 
 Share an app online (webhooks, OAuth callbacks, a phone, a teammate):
 - \`tsp list\` shows each running dev server and its URL, https://<machine>.<tailnet>.ts.net/<project>/.
-- \`tsp\` (public, Funnel) or \`tsp --private\` (tailnet only, Serve) keeps those URLs up while it runs; \`tsp --bg\` runs it detached.
+- Sharing is on by default: the local HTTPS proxy keeps every dev server online (Funnel), after reboots too. \`tsp\` prints each link; \`tsp configure --private\` limits it to the tailnet (Serve), \`--share=false\` turns it off. When a link does not open, \`tsp doctor\` names the fix.
 - The URL is the same every time on this machine, so register it once with Stripe, GitHub, Slack or an OAuth provider.
 - Apps see Host: localhost by default; use \`tsp --forward-host\` when the app builds absolute URLs (OAuth redirects).
 
@@ -31,5 +31,5 @@ export const agentsMdSection = `## Local URLs (tailscale-proxy)
 
 - Start apps as usual: tsp finds every dev server and serves it at https://<name>.localhost, named by the project's .tsp.json or "tsp" config (default: its folder). Never hard-code ports. https://tsp.localhost shows what runs.
 - First run on a machine: \`tsp service install\` (local HTTPS proxy from boot + trusted CA). \`tsp service status\` checks it.
-- Running names: \`tsp routes --json\`; stop one: \`tsp stop <name|port> --yes\`. Online URLs for webhooks and callbacks: \`tsp list\`, then \`tsp\` (public) or \`tsp --private\` (tailnet).
+- Running names: \`tsp routes --json\`; stop one: \`tsp stop <name|port> --yes\`. Online URLs for webhooks and callbacks (shared by default): \`tsp\` or \`tsp routes\`.
 - Docs: ${siteUrl}/llms-full.txt`;

@@ -76,6 +76,20 @@ func printDiscovered(dcfg discoverConfig, mode Mode, httpsPort int) int {
 		}
 	}
 	printDuplicateNotes(dups)
+	if dir, err := stateDir(); err == nil {
+		cfg, _, _, _ := LoadConfig()
+		switch st, ok := proxyShare(dir, 0); {
+		case ok && st.Problem == "":
+			fmt.Println("These links are online now: the local HTTPS proxy shares them.")
+		case ok:
+			fmt.Printf("Not online: %s. Fix: %s\n", st.Problem, st.Fix)
+		case !cfg.Share:
+			fmt.Println("Not online: sharing is off (tsp configure --share turns it on).")
+		}
+	}
+	if note := boardNote("Every app with both links: %s"); note != "" {
+		fmt.Println(note)
+	}
 	return 0
 }
 

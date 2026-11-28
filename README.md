@@ -30,7 +30,7 @@ macOS, Linux, Windows and WSL, on amd64 and arm64. There is also a
 ```bash
 tsp service install     # once per machine: https://*.localhost from boot (your password once)
 tsp run                 # in an app folder: serves it at https://<name>.localhost
-tsp                     # share every running dev server online (tsp --private: your tailnet only)
+tsp                     # what is shared online: on by default, every dev server (tsp configure --private: tailnet only)
 tsp doctor              # check everything; each ✗ comes with the command that fixes it
 tsp stats               # how the proxies run: health, requests per name, p50/p95
 tsp uninstall           # remove everything tsp set up

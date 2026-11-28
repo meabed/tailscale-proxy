@@ -38,8 +38,10 @@ Local HTTPS names (https://<name>.localhost):
   trust      Add the local CA to the OS trust store (browsers, curl)
   proxy      Run the local HTTPS proxy in the foreground (what the service runs)
 
-Online links through Tailscale (https://<node>.ts.net/<project>/):
-  start      Discover dev servers, run the proxy, and publish it (Funnel, or Serve with --private)
+Online links through Tailscale (https://<node>.ts.net/<project>/), on by default:
+             The local HTTPS proxy shares every dev server it finds, after reboots too, and keeps
+             the Funnel entry in place (tsp configure --private: your tailnet only; --share=false: off).
+  start      What is shared; without the boot service, share from this terminal (--private: Serve)
   list       Print the dev servers that would be shared, with their links
   status     Print the Funnel or Serve entry, the map, and requests per project
   reset      Remove the Funnel or Serve entry
@@ -57,8 +59,8 @@ Examples:
   echo '{"name":"api.acme"}' > .tsp.json   # name this project https://api.acme.localhost
   tsp run api -- 'vite --port $PORT --host $HOST'   # or run one through tsp
   tsp stop 3000              # stop what listens on port 3000 (or a name: tsp stop api)
-  tsp                        # share every running dev server online (Funnel)
-  tsp --private              # only devices on your Tailscale network (Serve)
+  tsp                        # what is shared online, with each link
+  tsp configure --private    # share with devices on your Tailscale network only (Serve)
   tsp stats --since 1h       # how the proxy has been doing
   tsp logs -f                # follow its events
 
@@ -202,6 +204,18 @@ func cmdStart(argv []string) int {
 		}
 		fmt.Printf("tailscale-proxy running in background (pid %d), logs → tsp.log\n", pid)
 		return 0
+	}
+
+	if dir, err := stateDir(); err == nil && !o.proxyOnly {
+		if st, ok := proxyShare(dir, 6*time.Second); ok { // sharing is on by default: the local HTTPS proxy runs it
+			if !printShare(st) {
+				return 1
+			}
+			if note := boardNote("Every app with its links: %s"); note != "" {
+				fmt.Println(note)
+			}
+			return 0
+		}
 	}
 
 	printStartHeader(o, mode, rng, cfgPath, existed)
