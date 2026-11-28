@@ -90,7 +90,7 @@ svg.i{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-widt
 {{if .Board}}<footer><a href="{{.Board}}">All names: {{.Board}}</a></footer>{{end}}
 </main></body></html>{{end}}
 
-{{define "provider"}}{{$s := state .}}<section class="card prov {{$s}}" aria-labelledby="p-{{.Name}}">
+{{define "provider"}}{{$s := state .}}<section class="card prov {{$s}}{{if eq .Name "cloudflare"}} wide{{end}}" id="c-{{.Name}}" aria-labelledby="p-{{.Name}}">
 <header class="card-h"><span class="dot {{$s}}" aria-hidden="true"></span><h3 id="p-{{.Name}}">{{title .Name}}</h3>
 <span class="pill {{$s}}">{{if eq $s "off"}}Off{{else if eq $s "ok"}}Online{{else if eq $s "bad"}}Not online{{else}}Starting{{end}}</span></header>
 {{if eq $s "off"}}
@@ -121,10 +121,10 @@ svg.i{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .brand .v{font-weight:450;color:var(--muted);font-size:13px}
 .tools{display:flex;gap:8px;flex-wrap:wrap}
 .lede{color:var(--muted);margin:0 0 26px;max-width:72ch}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;align-items:start}
+.cards-h{margin-top:34px}.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:stretch;margin-bottom:22px}.card.wide{grid-column:1/-1}.card.wide .facts{grid-template-columns:max-content minmax(0,1fr) max-content minmax(0,1fr);column-gap:18px}.notice{display:flex;align-items:center;gap:9px;margin:10px 0 0;padding:9px 12px;border:1px solid var(--border);border-radius:10px;background:var(--paper)}
 .card{border:1px solid var(--border);border-radius:12px;background:var(--paper);box-shadow:var(--shadow);padding:16px 18px;display:flex;flex-direction:column;gap:6px;min-width:0}
 .card.bad{border-color:color-mix(in oklch,var(--bad) 55%,var(--border))}.card.attn{border-color:color-mix(in oklch,var(--warning) 55%,var(--border))}.card.off{box-shadow:none;background:var(--paper-2)}
-.card-h{display:flex;align-items:center;gap:9px}.card-h h3{flex:1}.card-f{margin:6px 0 0;padding-top:10px;border-top:1px solid var(--border);color:var(--muted);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.card-h{display:flex;align-items:center;gap:9px}.card-h h3{flex:1}.card-f{margin:auto 0 0;padding-top:10px;border-top:1px solid var(--border);color:var(--muted);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .dot{width:9px;height:9px;border-radius:50%;flex:none;background:var(--muted)}.dot.ok{background:var(--local);box-shadow:0 0 0 3px var(--local-soft)}.dot.bad{background:var(--bad);box-shadow:0 0 0 3px var(--bad-soft)}.dot.wait,.dot.warn{background:var(--warning);box-shadow:0 0 0 3px var(--warning-soft)}.dot.off{background:transparent;border:1.5px solid var(--border-strong)}
 .pill{font-size:12px;font-weight:600;border-radius:99px;padding:2px 9px;background:var(--paper-3);color:var(--muted)}.pill.ok{background:var(--local-soft);color:var(--local)}.pill.bad{background:var(--bad-soft);color:var(--bad)}.pill.wait,.pill.warn{background:var(--warning-soft);color:var(--warning)}
 .problem{color:var(--fg-strong);font-weight:500}.problem::first-letter{text-transform:uppercase}.good{color:var(--local)}.warn{color:var(--warning)}
@@ -159,7 +159,7 @@ dialog dl{margin:14px 0}dialog dd{word-break:break-all}.cmds{display:grid;grid-t
 #sd-msg.bad{color:var(--bad)}#sd-msg.good{color:var(--local)}
 dialog[data-state=ready] #sd-force{background:var(--paper);color:var(--bad);border-color:var(--bad)}
 dialog:not([data-state=ready]) #sd-stop,dialog:not([data-state=ready]):not([data-state=failed]) #sd-force,dialog[data-state=manual] .force-runs,dialog:not([data-state=ready]):not([data-state=failed]):not([data-state=manual]) .plan,dialog[data-state=manual] .runs{display:none}
-@media (max-width:760px){main{padding:22px 14px 48px}h1{font-size:25px}.app{grid-template-columns:1fr;padding:14px}.side{grid-column:1;grid-row:auto;justify-content:space-between;align-items:flex-end}.figs{justify-content:flex-start}.figs div{align-items:flex-start}
+@media (max-width:760px){main{padding:22px 14px 48px}.cards{grid-template-columns:1fr}.card.wide .facts{grid-template-columns:max-content 1fr}h1{font-size:25px}.app{grid-template-columns:1fr;padding:14px}.side{grid-column:1;grid-row:auto;justify-content:space-between;align-items:flex-end}.figs{justify-content:flex-start}.figs div{align-items:flex-start}
 .lk{grid-template-columns:auto minmax(0,1fr) auto;gap:4px 8px}.lk .tag{grid-row:1;grid-column:1}.lk .lk-note{grid-row:1;grid-column:2}.lk .lk-act{grid-row:1/3;grid-column:3}.lk .addr{grid-row:2;grid-column:1/3;font-size:12.5px;white-space:normal;word-break:break-all}.filter{margin-left:0;width:100%}.filter input{width:100%}}
 </style></head><body>{{template "icons"}}<main>
 <div class="top"><a class="brand" href="/"><span class="mark" aria-hidden="true"></span>dev-code-proxy <span class="v">dcp {{.Proxy.Version}}</span></a>
@@ -168,23 +168,9 @@ dialog:not([data-state=ready]) #sd-stop,dialog:not([data-state=ready]):not([data
 <div id="live" data-pid="{{.Proxy.PID}}">
 <h1>Local HTTPS names</h1>
 <p class="lede">{{if .Apps}}{{plural (len .Apps) "app"}} on this machine at <span class="addr">https://&lt;name&gt;.localhost</span>{{range .Proxy.Sharing.List}}{{if .Online}}, {{shared $.Apps .Name}} online through {{title .Name}}{{end}}{{end}}.{{else}}No dev servers yet. Start one the way you always do and it shows up here in a few seconds.{{end}} This page updates by itself.</p>
+{{if not (localOK .Proxy)}}<p class="notice"><span class="dot warn" aria-hidden="true"></span>Local HTTPS needs a look. <a href="#c-local">Details</a></p>{{end}}
+{{range .Proxy.Sharing.List}}{{if eq (state .) "bad"}}<p class="notice"><span class="dot bad" aria-hidden="true"></span>{{title .Name}} is not online: {{.Problem}}. <a href="#c-{{.Name}}">Fix</a></p>{{end}}{{end}}
 
-<div class="cards">
-<section class="card {{if localOK .Proxy}}ok{{else}}attn{{end}}" aria-labelledby="p-local">
-<header class="card-h"><span class="dot {{if localOK .Proxy}}ok{{else}}warn{{end}}" aria-hidden="true"></span><h3 id="p-local">Local HTTPS</h3><span class="pill {{if localOK .Proxy}}ok{{else}}warn{{end}}">{{if localOK .Proxy}}Serving{{else}}Needs a look{{end}}</span></header>
-<div class="base"><span class="addr">https://*.localhost</span></div>
-<p class="small">dcp {{.Proxy.Version}} · up {{.Proxy.Uptime}} · {{.Proxy.Mode}}, pid {{.Proxy.PID}}</p>
-<dl class="facts small">
-<dt>Finds</dt><dd>{{if .Proxy.Discovery.Enabled}}dev servers on ports {{.Proxy.Discovery.Range}}{{else}}only <code>dcp run</code> apps{{end}}</dd>
-<dt>http://</dt><dd>{{if .Proxy.HTTPRedirect}}redirects to https{{else}}<span class="warn">not redirected</span>: {{.Proxy.HTTPNote}}{{end}}</dd>
-{{range .Proxy.Discovery.Problems}}<dt>Skipped</dt><dd class="warn">{{.}}</dd>{{end}}
-{{with .Proxy.SetAside}}<dt>Set aside</dt><dd class="warn">{{len .}} release{{if gt (len .) 1}}s{{end}}: <code>dcp stats</code></dd>{{end}}
-<dt>Updates</dt><dd>{{if .Proxy.AutoUpdate}}automatic{{if .Proxy.UpdateChecked}}, checked {{.Proxy.UpdateChecked}}{{end}}{{else}}off{{end}}</dd>
-</dl>
-<p class="card-f small"><a href="{{.Docs}}" target="_blank" rel="noopener">How it works</a><span title="Checks everything and prints the fix for each problem"><code>dcp doctor</code></span></p>
-</section>
-{{range .Proxy.Sharing.List}}{{template "provider" .}}{{end}}
-</div>
 
 <div class="apps-h"><h2>Apps<span class="count">{{len .Apps}}</span></h2>
 {{if .Apps}}<label class="filter"><span class="sr">Filter apps</span><input type="search" id="filter" placeholder="Filter by name, link or folder" autocomplete="off" spellcheck="false"><kbd aria-hidden="true">/</kbd></label>{{end}}</div>
@@ -205,6 +191,24 @@ dialog:not([data-state=ready]) #sd-stop,dialog:not([data-state=ready]):not([data
 </li>{{end}}
 </ul><p class="none" id="none" hidden>No app matches. <button type="button" data-clear>Clear the filter</button></p>
 {{else}}<div class="empty"><h3>No dev servers yet</h3><p>Start one the way you always do (<code>npm run dev</code>, <code>bun dev</code>, <code>rails s</code>): dcp finds it and names it after its folder, at <span class="addr">https://&lt;folder&gt;.localhost</span>.</p><p class="small">Nothing shows up? <code>dcp doctor</code> says why.</p></div>{{end}}
+
+<h2 class="cards-h">Proxy and links online</h2>
+<div class="cards">
+<section class="card {{if localOK .Proxy}}ok{{else}}attn{{end}}" id="c-local" aria-labelledby="p-local">
+<header class="card-h"><span class="dot {{if localOK .Proxy}}ok{{else}}warn{{end}}" aria-hidden="true"></span><h3 id="p-local">Local HTTPS</h3><span class="pill {{if localOK .Proxy}}ok{{else}}warn{{end}}">{{if localOK .Proxy}}Serving{{else}}Needs a look{{end}}</span></header>
+<div class="base"><span class="addr">https://*.localhost</span></div>
+<p class="small">dcp {{.Proxy.Version}} · up {{.Proxy.Uptime}} · {{.Proxy.Mode}}, pid {{.Proxy.PID}}</p>
+<dl class="facts small">
+<dt>Finds</dt><dd>{{if .Proxy.Discovery.Enabled}}dev servers on ports {{.Proxy.Discovery.Range}}{{else}}only <code>dcp run</code> apps{{end}}</dd>
+<dt>http://</dt><dd>{{if .Proxy.HTTPRedirect}}redirects to https{{else}}<span class="warn">not redirected</span>: {{.Proxy.HTTPNote}}{{end}}</dd>
+{{range .Proxy.Discovery.Problems}}<dt>Skipped</dt><dd class="warn">{{.}}</dd>{{end}}
+{{with .Proxy.SetAside}}<dt>Set aside</dt><dd class="warn">{{len .}} release{{if gt (len .) 1}}s{{end}}: <code>dcp stats</code></dd>{{end}}
+<dt>Updates</dt><dd>{{if .Proxy.AutoUpdate}}automatic{{if .Proxy.UpdateChecked}}, checked {{.Proxy.UpdateChecked}}{{end}}{{else}}off{{end}}</dd>
+</dl>
+<p class="card-f small"><a href="{{.Docs}}" target="_blank" rel="noopener">How it works</a><span title="Checks everything and prints the fix for each problem"><code>dcp doctor</code></span></p>
+</section>
+{{range .Proxy.Sharing.List}}{{template "provider" .}}{{end}}
+</div>
 
 <details class="more" id="d-details"><summary>Proxy details</summary><dl>
 <dt>Serving</dt><dd>dcp {{.Proxy.Version}} ({{.Proxy.Mode}}, pid {{.Proxy.PID}}), up {{.Proxy.Uptime}}{{if .Proxy.Supervisor}}; boot service dcp {{.Proxy.Supervisor}}{{end}}</dd>
