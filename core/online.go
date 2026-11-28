@@ -3,7 +3,7 @@ package core
 // What is shared online, per provider: ~/.tsp/online.json, written by whatever
 // shares (the local HTTPS proxy, which shares by default; a terminal `tsp start`
 // or the desktop app on a machine without it) after each look, and removed when
-// it stops. The dashboard, tsp ls, tsp share, tsp doctor and the desktop app
+// it stops. The dashboard, tsp status, tsp ls, the provider commands, tsp doctor and the desktop app
 // read it to show each app's links, or why a provider is not online.
 
 import (

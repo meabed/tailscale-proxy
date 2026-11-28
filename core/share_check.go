@@ -2,8 +2,8 @@ package core
 
 // Checking a link from the outside, the way a browser would: DNS (asked of
 // 1.1.1.1, so no cache on this machine hides a new record), the TLS certificate
-// (who issued it, until when), and the HTTP answer. tsp share --check runs it
-// for every link online; tsp share cloudflare on runs it for the new hostnames,
+// (who issued it, until when), and the HTTP answer. tsp check runs it
+// for every link online; tsp cloudflare on runs it for the new hostnames,
 // waiting for DNS and the certificate to appear.
 
 import (

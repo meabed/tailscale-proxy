@@ -10,7 +10,7 @@ package core
 // mended on the next look. Its own shutdown leaves the Tailscale entry and the
 // tunnel (the next worker carries on); turning a provider off removes tsp's
 // Tailscale entry, or stops the tunnel's connector. What it shares, or why it
-// cannot, is in ~/.tsp/online.json for the dashboard, tsp ls, tsp share, tsp
+// cannot, is in ~/.tsp/online.json for the dashboard, tsp ls, tsp status, tsp
 // doctor and the desktop app.
 
 import (
@@ -268,7 +268,7 @@ func ensureEntry(r Runner, mode Mode, node string, port, httpsPort int) error {
 	case set && pointsAtTsp(root, port) && sc.AllowFunnel[host] == (mode == ModeFunnel):
 		return nil // in place
 	case set && root != "" && !pointsAtTsp(root, port):
-		return fmt.Errorf("port %d of Tailscale Serve already forwards to %s, not to tsp: free it (tailscale serve status, tailscale serve reset) or tsp share tailscale on --https-port 8443", httpsPort, root)
+		return fmt.Errorf("port %d of Tailscale Serve already forwards to %s, not to tsp: free it (tailscale serve status, tailscale serve reset) or tsp tailscale on --https-port 8443", httpsPort, root)
 	case set && pointsAtTsp(root, port):
 		if err := removeTspEntry(r, port); err != nil { // the other mode: start over
 			return err

@@ -16,11 +16,11 @@ import (
 var Version = "dev"
 
 // Run dispatches the subcommand and returns a process exit code. With no
-// subcommand (or a leading flag), it runs `start` with the saved config.
+// subcommand it shows the status; a leading flag runs `start` with it.
 func Run(argv []string) int {
 	beforeCommand(argv)
 	if len(argv) == 0 {
-		return cmdStart(nil)
+		return cmdStatus(nil)
 	}
 	switch argv[0] {
 	case "start":
@@ -41,8 +41,14 @@ func Run(argv []string) int {
 		return cmdURL(argv[1:])
 	case "open":
 		return cmdOpen(argv[1:])
-	case "share":
-		return cmdShare(argv[1:])
+	case "status":
+		return cmdStatus(argv[1:])
+	case "tailscale":
+		return cmdTailscale(argv[1:])
+	case "cloudflare":
+		return cmdCloudflare(argv[1:])
+	case "check":
+		return cmdCheck(argv[1:])
 	case "stop":
 		return cmdStop(argv[1:])
 	case "restart":

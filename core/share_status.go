@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// Sharing online as every surface shows it (the dashboard, tsp share, tsp
+// Sharing online as every surface shows it (the dashboard, tsp status, tsp
 // doctor, the desktop app): per provider, whether the config turns it on,
 // whether it is online, and otherwise why not with the one step that fixes it.
 
@@ -76,8 +76,8 @@ func readShareStatus(dir string) shareStatus {
 		return p
 	}
 	out := shareStatus{
-		Tailscale:  of(providerTailscale, cfg.Tailscale, st.Tailscale, "tsp share tailscale on"),
-		Cloudflare: of(providerCloudflare, cfg.Cloudflare, st.Cloudflare, "tsp share cloudflare on --zone example.com"),
+		Tailscale:  of(providerTailscale, cfg.Tailscale, st.Tailscale, "tsp tailscale on"),
+		Cloudflare: of(providerCloudflare, cfg.Cloudflare, st.Cloudflare, cloudflareEnable(cfg)),
 	}
 	out.Tailscale.Access = "public"
 	if cfg.Private {
@@ -102,11 +102,23 @@ func readShareStatus(dir string) shareStatus {
 	if st, ok := loadCloudflareState(dir); ok && st.Zone == cfg.CloudflareZone {
 		cf.Records, cf.SyncedAt = st.Records, st.SyncedAt
 		if st.Tunnel != "" {
-			cf.Tunnel = fmt.Sprintf("%s: %s, %d connections", st.Tunnel, cmpOr(st.Status, "connecting"), st.Connections)
+			cf.Tunnel = fmt.Sprintf("%s: %s", st.Tunnel, cmpOr(st.Status, "connecting"))
+			if hb := st.Connector.Heartbeat; hb.Ready {
+				cf.Tunnel += fmt.Sprintf(", %d connections", hb.Connections)
+			}
 		}
 	}
 	if cf.On && cf.Credentials == "missing" { // the first thing to fix
-		cf.Problem, cf.Fix, cf.Docs = "no Cloudflare credentials", "tsp share cloudflare on --env-file <file with CLOUDFLARE_API_TOKEN>", docsCloudflareToken
+		cf.Problem, cf.Fix, cf.Docs = "no Cloudflare credentials", "tsp cloudflare on --env-file <file with CLOUDFLARE_API_TOKEN>", docsCloudflareToken
 	}
 	return out
+}
+
+// cloudflareEnable is the command that turns Cloudflare sharing on: with the
+// saved zone, or the first-time setup.
+func cloudflareEnable(cfg Config) string {
+	if cfg.CloudflareZone != "" {
+		return "tsp cloudflare on"
+	}
+	return "tsp cloudflare on --zone example.com --env-file .env"
 }

@@ -177,7 +177,7 @@ func (u *ui) providers(local core.LocalState) []core.Provider {
 	u.mu.Lock()
 	cfg := u.cfg
 	u.mu.Unlock()
-	ts := core.Provider{Name: "tailscale", On: cfg.Tailscale, Public: !cfg.Private, Enable: "tsp share tailscale on"}
+	ts := core.Provider{Name: "tailscale", On: cfg.Tailscale, Public: !cfg.Private, Enable: "tsp tailscale on"}
 	st := u.ctl.Status()
 	ts.Online, ts.Base = st.Running, st.PublicBase
 	if st.Err != "" {
@@ -188,7 +188,7 @@ func (u *ui) providers(local core.LocalState) []core.Provider {
 	}
 	cf := core.Provider{Name: "cloudflare", On: cfg.Cloudflare, Public: true, Problem: "the local HTTPS proxy runs the tunnel, and this machine has none", Fix: "tsp service install"}
 	if !cfg.Cloudflare {
-		cf.Problem, cf.Fix, cf.Enable = "", "", "tsp share cloudflare on --zone example.com --env-file .env"
+		cf.Problem, cf.Fix, cf.Enable = "", "", "tsp cloudflare on --zone example.com --env-file .env"
 	}
 	return []core.Provider{ts, cf}
 }

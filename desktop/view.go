@@ -102,23 +102,23 @@ func (u *ui) sharingRows(pv []core.Provider, cfg core.Config, health core.Tailsc
 			)
 		case p.On:
 			sub = append(sub,
-				action("Sync Now", u.reload).withTip("tsp share cloudflare sync: the tunnel, a DNS record per app, the connector, now"),
+				action("Sync Now", u.reload).withTip("tsp cloudflare sync: the tunnel, a DNS record per app, the connector, now"),
 				line(),
 				action("Turn Cloudflare Sharing Off", func() { u.setProvider(name, false) }).withTip("Stops the tunnel's connector; its DNS records stay"),
 			)
 		case p.Name == "cloudflare" && cfg.CloudflareZone == "":
-			setup := "tsp share cloudflare on --zone example.com --env-file .env"
+			setup := "tsp cloudflare on --zone example.com --env-file .env"
 			sub = append(sub, action("Set Up: Copy “"+setup+"”", func() { u.copy(setup) }).withTip("Run it in a terminal once: it checks the credentials, saves them and brings the tunnel up"))
 		default:
 			sub = append(sub, action("Turn "+title+" Sharing On", func() { u.setProvider(name, true) }))
 		}
 		if p.On && p.Online {
-			sub = append(sub, action("Check Links…", u.checkLinks).withTip("tsp share --check: open every link from the outside: DNS, certificate, answer"))
+			sub = append(sub, action("Check Links…", u.checkLinks).withTip("tsp check: open every link from the outside: DNS, certificate, answer"))
 		}
 		if p.Name == "cloudflare" && !p.On && p.Zone != "" {
 			sub = append(sub,
-				action("Delete Tunnel and DNS Records…", u.purgeCloudflare).withTip("tsp share cloudflare off --purge"),
-				action("Forget Credentials…", u.forgetCloudflare).withTip("tsp share cloudflare off --forget"),
+				action("Delete Tunnel and DNS Records…", u.purgeCloudflare).withTip("tsp cloudflare off --purge"),
+				action("Forget Credentials…", u.forgetCloudflare).withTip("tsp cloudflare off --forget"),
 			)
 		}
 		docs := p.Docs

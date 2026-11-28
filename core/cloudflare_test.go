@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // fakeCloudflare is the slice of the Cloudflare API the share uses.
@@ -49,6 +50,16 @@ func (f *fakeCloudflare) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	p, q := r.URL.Path, r.URL.Query()
 	switch {
+	case p == "/user/tokens/verify":
+		reply(200, map[string]string{"status": "active"})
+	case strings.HasPrefix(p, "/accounts/a1/cfd_tunnel/") && r.Method == http.MethodGet && !strings.Contains(strings.TrimPrefix(p, "/accounts/a1/cfd_tunnel/"), "/"):
+		id := strings.TrimPrefix(p, "/accounts/a1/cfd_tunnel/")
+		name, ok := f.tunnels[id]
+		if !ok {
+			reply(404, nil)
+			return
+		}
+		reply(200, map[string]any{"id": id, "name": name, "status": "healthy", "connections": []map[string]string{{"colo_name": "iad08"}}})
 	case p == "/zones":
 		if q.Get("name") != "tag.ai" {
 			reply(200, []any{})
@@ -93,6 +104,14 @@ func (f *fakeCloudflare) serve(w http.ResponseWriter, r *http.Request) {
 		f.n++
 		rec.ID = "r" + string(rune('0'+f.n))
 		f.records[rec.ID] = rec
+		reply(200, rec)
+	case strings.HasPrefix(p, "/zones/z1/dns_records/") && r.Method == http.MethodPatch:
+		id := strings.TrimPrefix(p, "/zones/z1/dns_records/")
+		var b map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		rec := f.records[id]
+		rec.Content = b["content"].(string)
+		f.records[id] = rec
 		reply(200, rec)
 	case strings.HasPrefix(p, "/zones/z1/dns_records/") && r.Method == http.MethodDelete:
 		delete(f.records, strings.TrimPrefix(p, "/zones/z1/dns_records/"))
@@ -151,9 +170,20 @@ func TestCloudflareSync_tunnelIngressAndOnlyItsOwnRecords(t *testing.T) {
 	if strings.Contains(got, "api-box") || !strings.Contains(got, "taken-box") || !strings.Contains(got, "web-box") {
 		t.Errorf("records = %s", got)
 	}
-	// Again: the same tunnel, nothing new.
+	// Again: the same tunnel, nothing new, and few calls: the tunnel's status and the records.
+	before, _ := cfCalls()
 	if err := c.sync(ctx, cfg, "box", "127.0.0.1:18444", cfAuth{Token: "tok"}, []string{"web-box.tag.ai"}); err != nil || len(f.tunnels) != 1 {
 		t.Errorf("second sync: %v, tunnels %v", err, f.tunnels)
+	}
+	if after, _ := cfCalls(); after-before != 2 || c.tunnel.Status != "healthy" || len(c.tunnel.colos()) != 1 {
+		t.Errorf("a steady sync made %d calls (want 2); tunnel %+v", after-before, c.tunnel)
+	}
+	// The tunnel deleted in the dashboard: made again, the ingress and token with it.
+	f.mu.Lock()
+	f.tunnels = map[string]string{}
+	f.mu.Unlock()
+	if err := c.sync(ctx, cfg, "box", "127.0.0.1:18444", cfAuth{Token: "tok"}, []string{"web-box.tag.ai"}); err != nil || len(f.tunnels) != 1 || c.ingressAt == "" || c.token == "" {
+		t.Errorf("after the tunnel was deleted: %v, tunnels %v", err, f.tunnels)
 	}
 }
 
@@ -259,12 +289,12 @@ func TestShareStatus_cloudflareCredentialsStateAndForget(t *testing.T) {
 	}
 
 	_ = saveSecrets(dir, secrets{CloudflareKey: "k", CloudflareEmail: "me@x"})
-	saveCloudflareState(dir, cloudflareState{Zone: "tag.ai", Tunnel: "tsp-box", TunnelID: "t1", Status: "healthy", Connections: 4, Records: []string{"web-box.tag.ai"}})
+	saveCloudflareState(dir, cloudflareState{Zone: "tag.ai", Tunnel: "tsp-box", TunnelID: "t1", Status: "healthy", Connector: connector{PID: 1, Heartbeat: heartbeat{Ready: true, Connections: 4}}, Records: []string{"web-box.tag.ai"}})
 	if fi, err := os.Stat(cloudflareStatePath(dir)); err != nil || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("cloudflare.json mode = %v, %v", fi.Mode().Perm(), err)
 	}
 	cf = readShareStatus(dir).Cloudflare
-	if !strings.HasPrefix(cf.Credentials, "Global API Key of me@x, saved") || cf.Tunnel != "tsp-box: healthy, 4 connections" || len(cf.Records) != 1 {
+	if !strings.HasPrefix(cf.Credentials, "Global API Key of me@x (legacy") || !strings.Contains(cf.Credentials, "saved") || cf.Tunnel != "tsp-box: healthy, 4 connections" || len(cf.Records) != 1 {
 		t.Errorf("saved state: %+v", cf)
 	}
 
@@ -278,3 +308,62 @@ func TestShareStatus_cloudflareCredentialsStateAndForget(t *testing.T) {
 		t.Error("forgotten credentials still count")
 	}
 }
+
+func TestCloudflareBudget_stopsBeforeCloudflareDoes(t *testing.T) {
+	saved := cfBudget.limit
+	cfBudget.Lock()
+	cfBudget.calls, cfBudget.pausedUntil, cfBudget.limit = nil, time.Time{}, 3
+	cfBudget.Unlock()
+	t.Cleanup(func() { cfBudget.Lock(); cfBudget.calls, cfBudget.limit = nil, saved; cfBudget.Unlock() })
+	newFakeCloudflare(t, "tok")
+	api := newCFClient(cfAuth{Token: "tok"})
+	for i := range 3 {
+		if _, err := api.zone(context.Background(), "tag.ai"); err != nil {
+			t.Fatalf("call %d: %v", i, err)
+		}
+	}
+	if _, err := api.zone(context.Background(), "tag.ai"); err == nil || !strings.Contains(err.Error(), "its own limit") {
+		t.Errorf("the budget let a fourth call through: %v", err)
+	}
+}
+
+func TestCloudflare429_waitsAsTold(t *testing.T) {
+	cfBudget.Lock()
+	cfBudget.calls, cfBudget.pausedUntil = nil, time.Time{}
+	cfBudget.Unlock()
+	t.Cleanup(func() { cfBudget.Lock(); cfBudget.calls, cfBudget.pausedUntil = nil, time.Time{}; cfBudget.Unlock() })
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "120")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	t.Cleanup(srv.Close)
+	saved := cloudflareAPI
+	cloudflareAPI = srv.URL
+	t.Cleanup(func() { cloudflareAPI = saved })
+	api := newCFClient(cfAuth{Token: "tok"})
+	if _, err := api.zone(context.Background(), "tag.ai"); err == nil || !strings.Contains(err.Error(), "rate-limited") {
+		t.Fatalf("429: %v", err)
+	}
+	if _, paused := cfCalls(); time.Until(paused) < 100*time.Second {
+		t.Errorf("paused until %v, want about 2 minutes", paused)
+	}
+	if _, err := api.zone(context.Background(), "tag.ai"); err == nil || !strings.Contains(err.Error(), "slow down") {
+		t.Errorf("a call went out while paused: %v", err)
+	}
+}
+
+func TestCloudflareCredentialKinds(t *testing.T) {
+	for token, want := range map[string]string{"cfat_x": "account API token", "cfut_x": "user API token", "legacy": "API token"} {
+		if got := (cfAuth{Token: token}).kind(); got != want {
+			t.Errorf("%s: %q, want %q", token, got, want)
+		}
+	}
+	a := authFrom(envMap{"CLOUDFLARE_API_TOKEN": "cfk_abc", "CLOUDFLARE_EMAIL": "me@x"}.get)
+	if a.Token != "" || a.Key != "cfk_abc" || !strings.Contains(a.kind(), "Global API Key") {
+		t.Errorf("a Global API Key in the token's place: %+v", a)
+	}
+}
+
+type envMap map[string]string
+
+func (m envMap) get(k string) string { return m[k] }

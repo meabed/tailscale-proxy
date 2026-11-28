@@ -19,21 +19,24 @@ func printHelp() {
 	fmt.Print(`tailscale-proxy (tsp): real HTTPS addresses for local dev servers
   https://<name>.localhost                 on this machine: every dev server it finds, or tsp run
   https://<machine>.<tailnet>.ts.net/<app>/   online through Tailscale (on by default)
-  https://<app>-<machine>.<your domain>       online through a Cloudflare Tunnel (tsp share cloudflare on)
+  https://<app>-<machine>.<your domain>       online through a Cloudflare Tunnel (tsp cloudflare on)
 
 Usage:
-  tsp <command> [flags]
+  tsp                      # = tsp status
+  tsp <command> [flags]    # every command: --json for scripts and agents, exit 0 ok, 1 a problem, 2 usage
 
-Every app and its links:
+At a glance:
+  status     Everything: local HTTPS, Tailscale, Cloudflare, apps, what to fix (--json, --watch)
   ls         One line per app and link: local, tailscale, cloudflare (tsp ls web, --json)
   url        Just one URL: tsp url api --cloudflare (or --tailscale, --local)
   open       Open it in the browser
+  check      Open every link from the outside: DNS, certificate, answer
   stop       Stop the app behind a name or a port (asks first; --force, --yes)
 
 Sharing online (on by default: the local HTTPS proxy keeps it up, after reboots too):
-  share      Each provider: online, or why not and the fix (--json, --check opens every link)
-             tsp share tailscale on|off [--tailnet|--public]
-             tsp share cloudflare on --zone example.com --env-file .env | off [--purge]
+  tailscale  Tailscale in detail; on [--tailnet|--public] | off
+  cloudflare Cloudflare in detail: credentials, tunnel, connector heartbeat, DNS, API use;
+             on --zone example.com --env-file .env | sync | off [--purge] [--forget]
   start      Without the boot service: share through Tailscale from this terminal
 
 Local HTTPS names (https://<name>.localhost):
@@ -61,8 +64,8 @@ Examples:
   echo '{"name":"api.acme"}' > .tsp.json   # name this project https://api.acme.localhost
   tsp ls                     # every app with every link
   tsp url api --tailscale    # one link, for scripts: curl $(tsp url api --tailscale)
-  tsp share cloudflare on --zone example.com --env-file .env   # links on your own domain too
-  tsp share --check          # open every link from the outside: DNS, certificate, answer
+  tsp cloudflare on --zone example.com --env-file .env   # links on your own domain too
+  tsp check          # open every link from the outside: DNS, certificate, answer
   tsp stop 3000              # stop what listens on port 3000 (or a name: tsp stop api)
   tsp logs -f                # follow what the proxy does
 
@@ -210,7 +213,7 @@ func cmdStart(argv []string) int {
 
 	if dir, err := stateDir(); err == nil && !o.proxyOnly {
 		if _, ok := proxyShare(dir, 6*time.Second); ok { // sharing is on by default: the local HTTPS proxy runs it
-			return printShareStatus(false)
+			return cmdStatus(nil)
 		}
 	}
 

@@ -147,7 +147,7 @@ func (u *ui) checkLinks() {
 func (u *ui) purgeCloudflare() {
 	application.InvokeAsync(func() {
 		d := u.app.Dialog.Warning().SetTitle("Delete the tunnel and its DNS records?").
-			SetMessage("tsp deletes the tunnel tsp-<this machine> and every DNS record that points at it in " + u.currentConfig().CloudflareZone + ". Turning Cloudflare sharing on again makes new ones.\n\nSame as: tsp share cloudflare off --purge")
+			SetMessage("tsp deletes the tunnel tsp-<this machine> and every DNS record that points at it in " + u.currentConfig().CloudflareZone + ". Turning Cloudflare sharing on again makes new ones.\n\nSame as: tsp cloudflare off --purge")
 		d.AddButton("Delete").SetAsDefault().OnClick(func() {
 			go func() {
 				n, err := core.PurgeCloudflare()
@@ -170,7 +170,7 @@ func (u *ui) purgeCloudflare() {
 func (u *ui) forgetCloudflare() {
 	application.InvokeAsync(func() {
 		d := u.app.Dialog.Warning().SetTitle("Forget the Cloudflare credentials?").
-			SetMessage("tsp deletes the token or key it saved. To share through Cloudflare again: tsp share cloudflare on --env-file <file>.\n\nSame as: tsp share cloudflare off --forget")
+			SetMessage("tsp deletes the token or key it saved. To share through Cloudflare again: tsp cloudflare on --env-file <file>.\n\nSame as: tsp cloudflare off --forget")
 		d.AddButton("Forget").SetAsDefault().OnClick(func() {
 			if err := core.ForgetCloudflare(); err != nil {
 				u.fail("Could not forget the credentials", err.Error())

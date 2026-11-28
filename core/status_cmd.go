@@ -1,0 +1,516 @@
+package core
+
+// tsp status (everything at a glance), tsp tailscale and tsp cloudflare (one
+// provider in detail, and switching it), as text for people and --json for
+// scripts and agents. See share_cmd.go for the conventions every command keeps.
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"time"
+)
+
+func providerUsage() {
+	fmt.Fprint(os.Stderr, `Usage:
+  tsp status [--json] [--watch]          everything at a glance; exit 1 when something needs a fix
+  tsp tailscale [status] [--json]        Tailscale in detail: the machine, its entry, every link
+  tsp tailscale on [--tailnet|--public] [--https-port 443]
+  tsp tailscale off
+  tsp cloudflare [status] [--json]       Cloudflare in detail: credentials, tunnel, connector, DNS, API use
+  tsp cloudflare on [--zone example.com] [--env-file .env | --token-stdin] [--host '{app}-{machine}']
+  tsp cloudflare sync                    now, instead of within 5 minutes
+  tsp cloudflare off [--purge] [--forget]   --purge deletes the tunnel and its DNS records; --forget the credentials
+  tsp check [--json]                     open every link from the outside: DNS, certificate, answer
+
+Sharing is on by default through Tailscale. Cloudflare signs in with an API token (user or
+account token: `+tokenPermission+`, made at `+tokenPage+`)
+or the legacy Global API Key with its email. Help: `+docsShare+`
+`)
+}
+
+// ------------------------------------------------------------------ helpers
+
+// row prints "  key          value" lines, the value's next lines indented under it.
+func row(key, value string) {
+	lines := strings.Split(value, "\n")
+	fmt.Printf("  %-12s %s\n", key, lines[0])
+	for _, l := range lines[1:] {
+		fmt.Printf("  %-12s %s\n", "", l)
+	}
+}
+
+func ago(t time.Time) string {
+	if t.IsZero() {
+		return "never"
+	}
+	return shortDuration(time.Since(t)) + " ago"
+}
+
+// headline is a provider's state in one line: ✓ online · …, ✗ not online, off.
+func headline(p providerStatus) string {
+	switch {
+	case !p.On:
+		return "off · " + p.Enable + " turns it on"
+	case p.Online:
+		who := "anyone with a link"
+		if p.Access == "tailnet" {
+			who = "your tailnet only"
+		}
+		return fmt.Sprintf("✓ online · %s · %s · %s", p.Base, who, plural(p.Apps, "app"))
+	case p.Problem != "":
+		return "✗ not online · " + p.Problem
+	}
+	return "… starting"
+}
+
+// fixLines are a problem's fix and help, for the detailed views.
+func fixLines(p providerStatus) {
+	if p.On && !p.Online && p.Problem != "" {
+		row("fix", p.Fix)
+		row("help", p.Docs)
+	}
+}
+
+func asJSONArg(argv []string) (bool, []string) {
+	j := slices.Contains(argv, "--json")
+	return j, slices.DeleteFunc(slices.Clone(argv), func(a string) bool { return a == "--json" })
+}
+
+func printJSON(v any) {
+	b, _ := json.MarshalIndent(v, "", "  ")
+	fmt.Println(string(b))
+}
+
+// ------------------------------------------------------------------ tsp tailscale
+
+// tailscaleInfo is Tailscale on this machine, as tsp tailscale shows it.
+type tailscaleInfo struct {
+	Installed   bool   `json:"installed"`
+	Version     string `json:"version,omitempty"`
+	State       string `json:"state,omitempty"` // Running, NeedsLogin, Stopped
+	Machine     string `json:"machine,omitempty"`
+	Tailnet     string `json:"tailnet,omitempty"`
+	MagicDNS    bool   `json:"magicDNS"`        // in the tailnet
+	AcceptDNS   *bool  `json:"acceptDNS"`       // this machine uses it (nil: unknown)
+	HTTPSCerts  bool   `json:"httpsCerts"`      // the tailnet issues *.ts.net certificates
+	Funnel      bool   `json:"funnel"`          // this machine may use Funnel
+	Entry       string `json:"entry,omitempty"` // the Serve/Funnel handler for "/" on the HTTPS port
+	EntryFunnel bool   `json:"entryFunnel"`     // and whether it is public
+	EntryIsTsp  bool   `json:"entryIsTsp"`      // it points at tsp
+}
+
+func readTailscaleInfo(cfg Config) tailscaleInfo {
+	var ti tailscaleInfo
+	r := execRunner{}
+	out, _, err := r.Run("tailscale", "status", "--json")
+	if err != nil {
+		if _, _, verr := r.Run("tailscale", "version"); verr != nil {
+			return ti
+		}
+	}
+	ti.Installed = true
+	var s struct {
+		Version        string `json:"Version"`
+		BackendState   string `json:"BackendState"`
+		CertDomains    []string
+		CurrentTailnet struct {
+			Name            string `json:"Name"`
+			MagicDNSSuffix  string `json:"MagicDNSSuffix"`
+			MagicDNSEnabled bool   `json:"MagicDNSEnabled"`
+		} `json:"CurrentTailnet"`
+		Self struct {
+			DNSName string         `json:"DNSName"`
+			CapMap  map[string]any `json:"CapMap"`
+		} `json:"Self"`
+	}
+	if json.Unmarshal([]byte(out), &s) == nil {
+		ti.Version, ti.State = strings.SplitN(s.Version, "-", 2)[0], s.BackendState
+		ti.Machine, ti.Tailnet = strings.TrimSuffix(s.Self.DNSName, "."), s.CurrentTailnet.MagicDNSSuffix
+		ti.MagicDNS, ti.HTTPSCerts = s.CurrentTailnet.MagicDNSEnabled, len(s.CertDomains) > 0
+		for k := range s.Self.CapMap {
+			if strings.HasSuffix(k, "/funnel") || k == "funnel" {
+				ti.Funnel = true
+			}
+		}
+	}
+	if on, known := acceptDNSEnabled(r); known {
+		ti.AcceptDNS = &on
+	}
+	if sc, err := readServeConfig(r); err == nil && ti.Machine != "" {
+		host := fmt.Sprintf("%s:%d", ti.Machine, cfg.HTTPSPort)
+		ti.Entry = sc.Web[host].Handlers["/"].Proxy
+		ti.EntryFunnel, ti.EntryIsTsp = sc.AllowFunnel[host], pointsAtTsp(ti.Entry, cfg.Port)
+	}
+	return ti
+}
+
+func cmdTailscale(argv []string) int {
+	asJSON, argv := asJSONArg(argv)
+	if len(argv) > 0 && argv[0] != "status" {
+		if argv[0] == "-h" || argv[0] == "--help" || argv[0] == "help" {
+			providerUsage()
+			return 0
+		}
+		return tailscaleSet(argv[0], argv[1:], asJSON)
+	}
+	dir, err := stateDir()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	cfg, _, _, _ := LoadConfig()
+	p := readShareStatus(dir).Tailscale
+	ti := readTailscaleInfo(cfg)
+	links := map[string]string{
+		"machines": "https://login.tailscale.com/admin/machines",
+		"dns":      "https://login.tailscale.com/admin/dns",
+		"access":   "https://login.tailscale.com/admin/acls/file",
+		"tsp":      docsShare + "#tailscale",
+		"funnel":   "https://tailscale.com/kb/1223/funnel",
+		"serve":    "https://tailscale.com/kb/1312/serve",
+	}
+	if asJSON {
+		printJSON(map[string]any{"status": p, "tailscale": ti, "links": links})
+	} else {
+		fmt.Println("Tailscale  " + headline(p))
+		fmt.Println()
+		switch {
+		case !ti.Installed:
+			row("tailscale", "not installed: https://tailscale.com/download")
+		default:
+			row("tailscale", fmt.Sprintf("%s · %s · %s", ti.Version, cmpOr(ti.State, "unknown"), cmpOr(ti.Machine, "no name yet")))
+			dns := "off in the tailnet: turn it on at " + links["dns"]
+			if ti.MagicDNS {
+				dns = "on in the tailnet (" + ti.Tailnet + ")"
+				if ti.AcceptDNS != nil && !*ti.AcceptDNS {
+					dns += "; this machine does not use it, so *.ts.net names don't resolve here (tailscale set --accept-dns=true)"
+				}
+			}
+			row("MagicDNS", dns)
+			row("HTTPS certs", map[bool]string{true: "on", false: "off: turn on HTTPS Certificates at " + links["dns"]}[ti.HTTPSCerts])
+			row("Funnel", map[bool]string{true: "allowed on this machine", false: "not allowed (only Serve works): allow it in " + links["access"] + " (nodeAttrs funnel)"}[ti.Funnel])
+			switch {
+			case ti.Entry == "":
+				row("entry", "none on port "+fmt.Sprint(cfg.HTTPSPort))
+			default:
+				who := "Serve, your tailnet"
+				if ti.EntryFunnel {
+					who = "Funnel, public"
+				}
+				owner := "tsp's"
+				if !ti.EntryIsTsp {
+					owner = "not tsp's"
+				}
+				row("entry", fmt.Sprintf(":%d → %s (%s, %s)", cfg.HTTPSPort, strings.TrimPrefix(ti.Entry, "http://"), who, owner))
+			}
+		}
+		fixLines(p)
+		if p.Online {
+			if rows, _, err := linkRows(""); err == nil {
+				var lines []string
+				for _, r := range rows {
+					if r.Provider == providerTailscale && r.State == "online" {
+						lines = append(lines, r.URL)
+					}
+				}
+				if len(lines) > 0 {
+					row("links", strings.Join(lines, "\n"))
+				}
+			}
+		}
+		fmt.Println()
+		row("admin", "machines "+links["machines"]+"\nDNS "+links["dns"]+"\naccess "+links["access"])
+		row("guides", "tsp "+links["tsp"]+"\nFunnel "+links["funnel"]+"\nServe "+links["serve"])
+		row("commands", "tsp tailscale on --tailnet | --public · tsp tailscale off · tsp check")
+	}
+	if p.On && !p.Online {
+		return 1
+	}
+	return 0
+}
+
+// ------------------------------------------------------------------ tsp cloudflare
+
+func cmdCloudflare(argv []string) int {
+	asJSON, argv := asJSONArg(argv)
+	if len(argv) > 0 && argv[0] != "status" {
+		if argv[0] == "-h" || argv[0] == "--help" || argv[0] == "help" {
+			providerUsage()
+			return 0
+		}
+		return cloudflareSet(argv[0], argv[1:], asJSON)
+	}
+	dir, err := stateDir()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	cfg, _, _, _ := LoadConfig()
+	p := readShareStatus(dir).Cloudflare
+	st, _ := loadCloudflareState(dir)
+	links := map[string]string{
+		"tokens":  tokenPage,
+		"tsp":     docsCloudflare,
+		"token":   docsCloudflareToken,
+		"tunnels": "https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/",
+		"apiKeys": "https://developers.cloudflare.com/fundamentals/api/get-started/create-token/",
+	}
+	if st.Account != "" {
+		links["dns"] = "https://dash.cloudflare.com/" + st.Account + "/" + st.Zone + "/dns/records"
+		links["dashboard"] = "https://one.dash.cloudflare.com/" + st.Account + "/networks/tunnels"
+	}
+	if asJSON {
+		printJSON(map[string]any{"status": p, "cloudflare": st, "links": links})
+	} else {
+		fmt.Println("Cloudflare  " + headline(p))
+		fmt.Println()
+		cred := p.Credentials
+		if strings.Contains(cred, "Global API Key") {
+			cred += "\nCloudflare advises an API token instead: tsp cloudflare on --env-file <file with CLOUDFLARE_API_TOKEN>"
+		}
+		row("credentials", cred)
+		if st.Token.Status != "" {
+			row("token", st.Token.describe())
+		}
+		if cfg.CloudflareZone != "" {
+			z := cfg.CloudflareZone
+			if st.AccountName != "" {
+				z += " · account " + st.AccountName
+			}
+			row("zone", z)
+			row("hostnames", "https://"+strings.ReplaceAll(cmpOr(cfg.CloudflareHost, "{app}-{machine}"), "{machine}", machineLabel())+"."+cfg.CloudflareZone)
+		}
+		if st.Tunnel != "" {
+			t := fmt.Sprintf("%s · %s", st.Tunnel, cmpOr(st.Status, "connecting"))
+			if len(st.Colos) > 0 {
+				t += " · " + strings.Join(st.Colos, ", ")
+			}
+			row("tunnel", t+" · id "+st.TunnelID)
+		}
+		if c := st.Connector; c.PID != 0 {
+			hb := "not checked yet"
+			switch {
+			case c.Heartbeat.Ready:
+				hb = fmt.Sprintf("ready, %d connections, %s", c.Heartbeat.Connections, ago(c.Heartbeat.CheckedAt))
+			case !c.Heartbeat.CheckedAt.IsZero():
+				hb = "not ready (" + cmpOr(c.Heartbeat.Error, "no connections") + "), " + ago(c.Heartbeat.CheckedAt)
+			}
+			row("connector", fmt.Sprintf("cloudflared %s · pid %d · up %s\nheartbeat: %s\nlog: ~/.tsp/logs/cloudflared.log", cmpOr(c.Version, "?"), c.PID, shortDuration(time.Since(c.StartedAt)), hb))
+		}
+		if len(st.Records) > 0 {
+			row("DNS", fmt.Sprintf("%s:\n%s", plural(len(st.Records), "record"), strings.Join(st.Records, "\n")))
+		}
+		if !st.SyncedAt.IsZero() {
+			sync := "synced " + ago(st.SyncedAt) + ", next in " + shortDuration(max(0, time.Until(st.NextSyncAt)))
+			api := fmt.Sprintf("%d of %d calls in the last 5 minutes (Cloudflare allows 1200 per user)", st.APICalls, st.APILimit)
+			if time.Now().Before(st.PausedUntil) {
+				api += "\nrate-limited by Cloudflare: waits until " + st.PausedUntil.Format("15:04:05")
+			}
+			row("sync", sync)
+			row("API", api)
+		}
+		if st.LastError != "" && !p.Online {
+			row("last error", st.LastError)
+		}
+		fixLines(p)
+		fmt.Println()
+		if links["dns"] != "" {
+			row("dashboard", "DNS "+links["dns"]+"\ntunnels "+links["dashboard"])
+		}
+		row("guides", "tsp "+links["tsp"]+"\ncredentials "+links["token"]+"\nAPI tokens "+links["apiKeys"]+"\nCloudflare Tunnel "+links["tunnels"])
+		if p.On {
+			row("commands", "tsp cloudflare sync · tsp cloudflare off [--purge] [--forget] · tsp check")
+		} else {
+			row("commands", p.Enable)
+		}
+	}
+	if p.On && !p.Online {
+		return 1
+	}
+	return 0
+}
+
+// ------------------------------------------------------------------ tsp status
+
+// overview is everything at a glance, for tsp status --json.
+type overview struct {
+	Version   string           `json:"version"`
+	Machine   string           `json:"machine"`
+	Local     localOverview    `json:"local"`
+	Providers []providerStatus `json:"providers"`
+	Apps      []appOverview    `json:"apps"`
+	Problems  []problem        `json:"problems"`
+}
+
+type localOverview struct {
+	Running   bool   `json:"running"`
+	Version   string `json:"version,omitempty"`
+	PID       int    `json:"pid,omitempty"`
+	Up        string `json:"up,omitempty"`
+	Dashboard string `json:"dashboard,omitempty"`
+}
+
+type appOverview struct {
+	Name  string            `json:"name"`
+	Port  int               `json:"port"`
+	State string            `json:"state"` // up, exited
+	Links map[string]string `json:"links"` // provider → URL, online ones
+}
+
+type problem struct {
+	What string `json:"what"`
+	Fix  string `json:"fix"`
+	Docs string `json:"docs,omitempty"`
+}
+
+func readOverview(dir string) overview {
+	ov := overview{Version: Version, Machine: machineLabel(), Apps: []appOverview{}, Problems: []problem{}}
+	if st, ok := runningProxy(dir); ok {
+		ov.Local = localOverview{Running: true, Version: st.Version, PID: st.Worker, Up: shortDuration(time.Since(st.Started)), Dashboard: boardNote("%s")}
+	} else {
+		ov.Problems = append(ov.Problems, problem{"the local HTTPS proxy is not running: no https://<name>.localhost, no sharing", "tsp service install", docsSite + "/installation"})
+	}
+	ss := readShareStatus(dir)
+	ov.Providers = ss.List()
+	for _, p := range ov.Providers {
+		if p.On && !p.Online && p.Problem != "" && ov.Local.Running {
+			ov.Problems = append(ov.Problems, problem{p.Name + ": " + p.Problem, p.Fix, p.Docs})
+		}
+	}
+	rows, _, _ := linkRows("")
+	byName := map[string]int{}
+	for _, r := range rows {
+		i, ok := byName[r.Name]
+		if !ok {
+			ov.Apps = append(ov.Apps, appOverview{Name: r.Name, Port: r.Port, Links: map[string]string{}})
+			i = len(ov.Apps) - 1
+			byName[r.Name] = i
+		}
+		if r.Provider == "local" {
+			ov.Apps[i].State = r.State
+		}
+		if r.State == "online" || r.State == "up" {
+			ov.Apps[i].Links[r.Provider] = r.URL
+		}
+	}
+	return ov
+}
+
+func (ov overview) print() {
+	fmt.Printf("tsp %s on %s\n\n", ov.Version, cmpOr(ov.Machine, "this machine"))
+	local := "✗ not running · tsp service install"
+	if ov.Local.Running {
+		local = fmt.Sprintf("✓ running · tsp %s · pid %d · up %s", ov.Local.Version, ov.Local.PID, ov.Local.Up)
+		if ov.Local.Dashboard != "" {
+			local += " · " + ov.Local.Dashboard
+		}
+	}
+	fmt.Printf("%-12s %s\n", "Local HTTPS", local)
+	for _, p := range ov.Providers {
+		name := map[string]string{providerTailscale: "Tailscale", providerCloudflare: "Cloudflare"}[p.Name]
+		line := headline(p)
+		if p.Name == providerCloudflare && p.Online && p.Tunnel != "" {
+			line += " · tunnel " + p.Tunnel
+		}
+		fmt.Printf("%-12s %s\n", name, line)
+	}
+	fmt.Println()
+	if len(ov.Apps) == 0 {
+		fmt.Printf("%-12s %s\n", "Apps", "none running: start a dev server as usual")
+	} else {
+		w := 0
+		for _, a := range ov.Apps {
+			w = max(w, len(a.Name))
+		}
+		for i, a := range ov.Apps {
+			label := ""
+			if i == 0 {
+				label = fmt.Sprintf("Apps (%d)", len(ov.Apps))
+			}
+			var marks []string
+			for _, p := range []string{"local", providerTailscale, providerCloudflare} {
+				switch {
+				case a.Links[p] != "":
+					marks = append(marks, p+" ✓")
+				case p == "local" && a.State == "exited":
+					marks = append(marks, "exited")
+				}
+			}
+			fmt.Printf("%-12s %-*s  :%-5d %s\n", label, w, a.Name, a.Port, strings.Join(marks, "  "))
+		}
+	}
+	fmt.Println()
+	if len(ov.Problems) == 0 {
+		fmt.Printf("%-12s %s\n", "Next", "nothing to fix")
+	}
+	for i, p := range ov.Problems {
+		label := ""
+		if i == 0 {
+			label = "Next"
+		}
+		fmt.Printf("%-12s ✗ %s\n%-12s   fix:  %s\n", label, p.What, "", p.Fix)
+		if p.Docs != "" {
+			fmt.Printf("%-12s   help: %s\n", "", p.Docs)
+		}
+	}
+	fmt.Printf("%-12s %s\n", "More", "tsp ls · tsp tailscale · tsp cloudflare · tsp check · tsp doctor · tsp logs -f")
+}
+
+func cmdStatus(argv []string) int {
+	asJSON, argv := asJSONArg(argv)
+	watch := slices.Contains(argv, "--watch")
+	for _, a := range argv {
+		if a != "--watch" {
+			if a == "-h" || a == "--help" {
+				providerUsage()
+				return 0
+			}
+			fmt.Fprintln(os.Stderr, "usage: tsp status [--json] [--watch]")
+			return 2
+		}
+	}
+	dir, err := stateDir()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	if !watch {
+		ov := readOverview(dir)
+		if asJSON {
+			printJSON(ov)
+		} else {
+			ov.print()
+		}
+		if len(ov.Problems) > 0 {
+			return 1
+		}
+		return 0
+	}
+	// --watch: again every 2 seconds; a terminal redraws, a pipe gets each change once.
+	tty := stdinIsTerminal()
+	last := ""
+	for {
+		ov := readOverview(dir)
+		b, _ := json.Marshal(ov)
+		if state := string(b); state != last || tty {
+			last = state
+			if tty {
+				fmt.Print("\033[H\033[2J")
+			}
+			if asJSON {
+				fmt.Println(state)
+			} else {
+				ov.print()
+				if tty {
+					fmt.Printf("\n(watching: every 2s, %s; Ctrl-C ends it)\n", time.Now().Format("15:04:05"))
+				} else {
+					fmt.Println("---")
+				}
+			}
+		}
+		time.Sleep(2 * time.Second)
+	}
+}
