@@ -15,11 +15,12 @@ the CLI module stays dependency-free; it imports `core` through a local `replace
 
 - **Sharing online:** a status row with a coloured dot, the machine's address (click copies it), **Start / Stop
   Sharing**, and **Share With** (Funnel, a public link, or Serve, your tailnet only).
-- **Online:** each shared app as a submenu: open or copy its Tailscale link, its `.localhost` name and
-  `127.0.0.1:<port>`; runtime, port, pid; CPU, memory, processes and uptime; its folder; Copy Details; **Stop…**.
-- **This Mac:** each `https://<name>.localhost` app, the same way, with its Tailscale link while shared. An app whose
-  process exited shows as such until the proxy drops it. Notes say why the list may be short (local HTTPS not set up,
-  discovery off), and **Open Dashboard** opens `https://tsp.localhost`.
+- **Online:** each shared app (name, port, CPU, memory) with a submenu in three sections: **Open** (its Tailscale
+  link, `.localhost` name, `127.0.0.1:<port>`), **Copy** (each link, all details) and **Process** (runtime, pid, CPU,
+  memory, processes, uptime, folder: readable rows, a click copies the line or opens the folder), then **Stop…**.
+- **This Mac:** each `https://<name>.localhost` app the same way; its Tailscale link shows before sharing, marked
+  *once shared*. An app whose process exited shows as such until the proxy drops it. Notes say why the list may be
+  short. **Open Dashboard**, **Rescan Now** (`tsp reload`) and **Restart Local Proxy** (`tsp restart`).
 - **Settings:** every config key, grouped (finding dev servers, sharing online, `https://*.localhost`, the app), as
   checkboxes and choices; **Edit Config File…** for values outside the presets.
 - **Check for Updates…** (the app's own `desktop-latest` release), Documentation, About, Quit.

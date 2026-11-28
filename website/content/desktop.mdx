@@ -33,14 +33,19 @@ like the rest of your system's menus, dark mode and keyboard included.
   Share With                ▸ Anyone with the link (Funnel) · My tailnet only (Serve)
   ─────────────
   Online · 2 apps
-  web    3.2% · 182 MB      ▸ Open / Copy Link · Open https://web.localhost · Open 127.0.0.1:5173
-                              node · port 5173 · pid 4821
-                              3.2% CPU · 182 MB · 4 processes · up 2h13m
-                              Show in Finder · Copy Details · Stop…
+  web  :5173  3.2% · 182 MB ▸ the same sections as below, its Tailscale link live
   ─────────────
   This Mac · 3 apps
-  api.acme.localhost  …     ▸ the same, with its Tailscale link while shared
-  Open Dashboard
+  api.acme.localhost  :4100  0.4% · 96 MB
+                            ▸ Open:    https://api.acme.localhost
+                                       https://laptop.tail1234.ts.net/api/   (once shared)
+                                       http://127.0.0.1:4100
+                              Copy:    Local URL · Tailscale Link · All Details
+                              Process: tsp run · port 4100 · pid 5120      (click copies)
+                                       0.4% CPU · 96 MB · 2 processes · up 1h02m
+                                       ~/acme/api                           (opens the folder)
+                              Stop…
+  Open Dashboard · Rescan Now · Restart Local Proxy
   ─────────────
   Settings                  ▸ every setting of ~/.tsp/config.json
   Check for Updates…  Documentation  About  Quit
@@ -48,9 +53,12 @@ like the rest of your system's menus, dark mode and keyboard included.
 
 - **Share online.** Start and stop sharing, and pick a public link (Funnel) or your tailnet only (Serve). It runs the
   same engine as `tsp`, so the links are the ones `tsp list` prints.
-- **Every app with its links.** Each shared app and each `https://<name>.localhost` app of this machine has its own
-  submenu: open or copy its Tailscale link, its `.localhost` name and `127.0.0.1:<port>`, its runtime, port, pid,
-  CPU, memory, processes and uptime, which update while the menu is open, and its folder.
+- **Every app with its links.** Each shared app and each `https://<name>.localhost` app of this machine shows its port,
+  CPU and memory in the menu, and has a submenu in three sections: **Open** (its `.localhost` name, its Tailscale link,
+  `127.0.0.1:<port>`), **Copy** (each link, or all details at once) and **Process** (runtime, pid, CPU, memory,
+  processes, uptime and folder, readable, a click copies a line). The numbers update while the menu is open. The
+  Tailscale link shows before you share, marked *once shared*.
+- **Rescan Now and Restart Local Proxy:** `tsp reload` and `tsp restart`, from the menu.
 - **Stop an app** the way [`tsp stop`](/local-https#stop-an-app) does. The confirmation shows the process, what it
   costs and the exact command, with **Stop** (SIGTERM, like Ctrl-C), **Force Stop** (ends every process of it at once)
   and **Copy Command**. One that is still running after 5 seconds offers Force Stop.

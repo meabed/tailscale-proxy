@@ -243,3 +243,24 @@ func folderLabel() string {
 		return "Open Folder"
 	}
 }
+
+// reload is tsp reload: settings read again, dev servers looked for now.
+func (u *ui) reload() {
+	if _, err := core.ReloadLocalProxy(); err != nil {
+		u.fail("Could not rescan", err.Error())
+	}
+	u.refreshSoon()
+}
+
+// restart is tsp restart, then says what serves now.
+func (u *ui) restart() {
+	now, err := core.RestartLocalProxy()
+	if err != nil {
+		u.fail("Could not restart the local proxy", err.Error())
+		return
+	}
+	u.refreshSoon()
+	application.InvokeAsync(func() {
+		u.app.Dialog.Info().SetTitle("Local proxy restarted").SetMessage(now + " now serves https://*.localhost.").Show()
+	})
+}
