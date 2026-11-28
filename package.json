@@ -1,6 +1,6 @@
 {
   "name": "dev-code-proxy",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "description": "Discover local dev servers by port and expose them through one Tailscale Serve/Funnel entry, routed by project name, and serve them locally at https://<name>.localhost.",
   "keywords": [
     "tailscale",
@@ -76,12 +76,12 @@
     "semantic-release": "^26.0.1"
   },
   "optionalDependencies": {
-    "dev-code-proxy-darwin-arm64": "3.0.0",
-    "dev-code-proxy-darwin-x64": "3.0.0",
-    "dev-code-proxy-linux-x64": "3.0.0",
-    "dev-code-proxy-linux-arm64": "3.0.0",
-    "dev-code-proxy-win32-x64": "3.0.0",
-    "dev-code-proxy-win32-arm64": "3.0.0"
+    "dev-code-proxy-darwin-arm64": "4.0.0",
+    "dev-code-proxy-darwin-x64": "4.0.0",
+    "dev-code-proxy-linux-x64": "4.0.0",
+    "dev-code-proxy-linux-arm64": "4.0.0",
+    "dev-code-proxy-win32-x64": "4.0.0",
+    "dev-code-proxy-win32-arm64": "4.0.0"
   },
   "packageManager": "bun@1.4.5",
   "engines": {
