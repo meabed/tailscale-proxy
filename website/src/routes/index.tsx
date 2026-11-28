@@ -4,10 +4,12 @@ import { Address } from '@/components/address';
 import { AgentPrompt } from '@/components/agent-prompt';
 import { CopyButton } from '@/components/copy-button';
 import { RequestFlow } from '@/components/request-flow';
+import { pageHead } from '@/lib/pages';
 
 import type { ReactNode } from 'react';
 
 export const Route = createFileRoute('/')({
+  head: () => pageHead('/'),
   component: Home,
 });
 
@@ -151,7 +153,8 @@ function Home() {
         <div>
           <h1 className='text-fg-strong max-w-[17ch] text-[clamp(2.3rem,1.4rem+3.6vw,3.9rem)] leading-[1.02] font-bold tracking-[-0.035em]'>Real HTTPS addresses for your local dev servers</h1>
           <p className='text-fg mt-5 max-w-[58ch] text-[clamp(1.05rem,0.98rem+0.3vw,1.2rem)] leading-relaxed'>
-            dcp gives each app a name on your machine and, when you need one, a link that works from anywhere: for webhooks, OAuth callbacks, your phone and your teammates. One small open-source binary, on top of Tailscale.
+            dcp gives each app a name on your machine and, when you need one, a link that works from anywhere: for webhooks, OAuth callbacks, your phone and your teammates. One small open-source binary, through Tailscale, Cloudflare Tunnel
+            or both.
           </p>
           <div className='mt-7 flex flex-wrap items-center gap-3'>
             <div className='border-border-strong bg-paper flex items-center gap-3 rounded-lg border py-1.5 pr-1.5 pl-3.5 shadow-(--shadow)'>
