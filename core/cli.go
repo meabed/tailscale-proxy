@@ -75,7 +75,7 @@ Everything dcp keeps is in ~/.dcp. The local HTTPS proxy installs new releases i
 dcp configure --auto-update=false or DCP_NO_UPDATE=1.
 
 Run "dcp <command> --help" for a command's flags. Global: -h/--help, -v/--version
-Docs: https://dev-code-proxy.vercel.app (for agents: /llms-full.txt)
+Docs: https://dev-code-proxy.com (for agents: /llms-full.txt)
 `)
 }
 

@@ -21,7 +21,7 @@ import (
 
 const (
 	appName = "Dev Code Proxy"
-	docsURL = "https://dev-code-proxy.vercel.app/desktop"
+	docsURL = "https://dev-code-proxy.com/desktop"
 	every   = 3 * time.Second // the menu refreshes this often
 )
 

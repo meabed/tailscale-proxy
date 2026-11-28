@@ -36,7 +36,7 @@ type Page = (typeof pageGroups)[number]['pages'][number];
 export const pages = pageGroups.flatMap((group): readonly Page[] => group.pages);
 
 export const siteName = 'dev-code-proxy';
-export const siteUrl = 'https://dev-code-proxy.vercel.app';
+export const siteUrl = 'https://dev-code-proxy.com';
 
 export function pageHead(path: Page['path']) {
   return { meta: [{ title: `${pages.find((page) => page.path === path)?.title} – ${siteName}` }] };

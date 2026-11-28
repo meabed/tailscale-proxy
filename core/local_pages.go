@@ -26,7 +26,7 @@ const dashboardName = "dcp"
 
 const (
 	dashboardURL = "https://" + dashboardName + "." + localTLD
-	docsURL      = "https://dev-code-proxy.vercel.app/local-https"
+	docsURL      = "https://dev-code-proxy.com/local-https"
 )
 
 // reservedNames are names `dcp run` refuses: the proxy answers them itself.
@@ -671,7 +671,7 @@ dialog:not([data-state=ready]) #sd-stop,dialog:not([data-state=ready]):not([data
 <p>Start it as usual: dcp finds it and serves it at <code>https://&lt;folder&gt;.localhost</code>. Name it in <code>.dcp.json</code> (<code>{ "name": "api.acme" }</code>), or in the file your stack has: package.json, deno.json, pyproject.toml <code>[tool.dcp]</code>, Cargo.toml, composer.json. Or start it through dcp:</p>
 {{template "examples" .Examples}}
 <p>The server must listen on <code>$PORT</code> and <code>$HOST</code>: dcp sets both.</p>
-<footer>JSON for scripts: <a href="/api/status">/api/status</a> &nbsp; <a href="{{.Docs}}">Docs</a> &nbsp; <a href="https://dev-code-proxy.vercel.app/logs-and-stats">Logs and stats</a></footer>
+<footer>JSON for scripts: <a href="/api/status">/api/status</a> &nbsp; <a href="{{.Docs}}">Docs</a> &nbsp; <a href="https://dev-code-proxy.com/logs-and-stats">Logs and stats</a></footer>
 </main>
 <dialog id="stop-dialog" aria-labelledby="sd-title" data-state="checking"><form method="dialog">
 <h2 id="sd-title">Stop</h2>

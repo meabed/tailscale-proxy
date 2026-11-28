@@ -1,7 +1,7 @@
 # Architecture
 
 How dcp works inside, for contributors. What it does and how to use it is on the site,
-https://dev-code-proxy.vercel.app (its pages are `website/content/*.mdx`); rules and code style are in
+https://dev-code-proxy.com (its pages are `website/content/*.mdx`); rules and code style are in
 [AGENT.md](../AGENT.md).
 
 dcp is two independent proxies that end at the same dev servers:

@@ -47,7 +47,7 @@ var (
 
 // The docs page for each kind of problem: every fix comes with one.
 const (
-	docsSite            = "https://dev-code-proxy.vercel.app"
+	docsSite            = "https://dev-code-proxy.com"
 	docsShare           = docsSite + "/share"
 	docsCloudflare      = docsSite + "/share#cloudflare"
 	docsCloudflareToken = docsSite + "/share#the-cloudflare-token"

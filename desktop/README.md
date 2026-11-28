@@ -6,7 +6,7 @@ local HTTPS names with [`core.LocalStatus`](../core/local_apps.go), and edits th
 the app and the `dcp` CLI always agree.
 
 > **Download a build:** [the desktop release](https://github.com/meabed/dev-code-proxy/releases/tag/desktop-latest) ·
-> [docs page](https://dev-code-proxy.vercel.app/desktop).
+> [docs page](https://dev-code-proxy.com/desktop).
 
 Built with [Wails v3](https://v3alpha.wails.io) for its native tray menus and alerts. It is a separate Go module, so
 the CLI module stays dependency-free; it imports `core` through a local `replace` directive.

@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/meabed/dev-code-proxy/actions/workflows/ci.yml/badge.svg)](https://github.com/meabed/dev-code-proxy/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/dev-code-proxy)](https://www.npmjs.com/package/dev-code-proxy)
-[![docs](https://img.shields.io/badge/docs-dev-code-proxy.vercel.app-blue)](https://dev-code-proxy.vercel.app)
+[![docs](https://img.shields.io/badge/docs-dev-code-proxy.com-blue)](https://dev-code-proxy.com)
 
 Real HTTPS addresses for your local dev servers. On your machine, each app gets a trusted
 `https://<name>.localhost`; online, each dev server gets a link through Tailscale, and through Cloudflare under
@@ -14,7 +14,7 @@ https://bigfoot.tail1234.ts.net/api/webhooks/stripe  → the same app, from anyw
 https://api-acme-bigfoot.example.com/webhooks/stripe → the same app, from anywhere        (Cloudflare: dcp share)
 ```
 
-**Docs: https://dev-code-proxy.vercel.app** · for coding agents: [llms-full.txt](https://dev-code-proxy.vercel.app/llms-full.txt)
+**Docs: https://dev-code-proxy.com** · for coding agents: [llms-full.txt](https://dev-code-proxy.com/llms-full.txt)
 
 ## Install
 
@@ -24,7 +24,7 @@ npm i -g dev-code-proxy           # anywhere (the command is dcp)
 ```
 
 macOS, Linux, Windows and WSL, on amd64 and arm64. There is also a
-[desktop app](https://dev-code-proxy.vercel.app/desktop) for the menu bar.
+[desktop app](https://dev-code-proxy.com/desktop) for the menu bar.
 
 ## Use it
 
@@ -73,13 +73,13 @@ Everything dcp keeps is in `~/.dcp`.
 
 | Guide | |
 | --- | --- |
-| [Install](https://dev-code-proxy.vercel.app/installation) | Set up local HTTPS and Tailscale |
-| [Local HTTPS names](https://dev-code-proxy.vercel.app/local-https) | `dcp run`, certificates, the boot service |
-| [Share online](https://dev-code-proxy.vercel.app/share) | Tailscale (Funnel or Serve) and Cloudflare, what gets found, what your app sees |
-| [Webhooks & OAuth callbacks](https://dev-code-proxy.vercel.app/webhooks) | Stripe, GitHub, Slack, sign-in redirects |
-| [Use with AI agents](https://dev-code-proxy.vercel.app/agents) | A prompt and an AGENTS.md section |
-| [Commands](https://dev-code-proxy.vercel.app/commands) | Every command and flag |
-| [Troubleshooting](https://dev-code-proxy.vercel.app/troubleshooting) | Symptoms and the fix for each |
+| [Install](https://dev-code-proxy.com/installation) | Set up local HTTPS and Tailscale |
+| [Local HTTPS names](https://dev-code-proxy.com/local-https) | `dcp run`, certificates, the boot service |
+| [Share online](https://dev-code-proxy.com/share) | Tailscale (Funnel or Serve) and Cloudflare, what gets found, what your app sees |
+| [Webhooks & OAuth callbacks](https://dev-code-proxy.com/webhooks) | Stripe, GitHub, Slack, sign-in redirects |
+| [Use with AI agents](https://dev-code-proxy.com/agents) | A prompt and an AGENTS.md section |
+| [Commands](https://dev-code-proxy.com/commands) | Every command and flag |
+| [Troubleshooting](https://dev-code-proxy.com/troubleshooting) | Symptoms and the fix for each |
 
 ## Develop
 

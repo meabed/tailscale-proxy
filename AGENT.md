@@ -36,7 +36,7 @@ cross-platform (macOS, Linux, Windows, WSL). Module `github.com/meabed/dev-code-
 
 | Topic | File |
 | --- | --- |
-| User docs (the one source: install, guides, commands, troubleshooting) | `website/content/*.mdx` → https://dev-code-proxy.vercel.app · [website/README.md](website/README.md) |
+| User docs (the one source: install, guides, commands, troubleshooting) | `website/content/*.mdx` → https://dev-code-proxy.com · [website/README.md](website/README.md) |
 | Internals: both proxies, the supervisor and live updates, logs and metrics | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | Testing approach & helpers | [docs/TESTING.md](docs/TESTING.md) |
 | Release process | [docs/RELEASING.md](docs/RELEASING.md) |
