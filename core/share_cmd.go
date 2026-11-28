@@ -1,0 +1,651 @@
+package core
+
+// tsp share, tsp ls, tsp url, tsp open: every app with its links, and sharing
+// online per provider. Every command can be run again with the same result,
+// asks nothing without a terminal, prints --json for scripts and agents, and
+// ends a failure with the one step that fixes it.
+//
+//   tsp share                                   each provider: online, or why not and the fix
+//   tsp share tailscale on [--tailnet|--public] [--https-port 443]
+//   tsp share tailscale off
+//   tsp share cloudflare on --zone example.com [--env-file .env | --token-stdin] [--host '{app}-{machine}']
+//   tsp share cloudflare off [--purge]          --purge deletes the tunnel and its DNS records
+//   tsp share off                               every provider off
+//   tsp ls [pattern] [--json]                   one line per app and link: local, tailscale, cloudflare
+//   tsp url <app> [--tailscale|--cloudflare]    just the URL (curl $(tsp url api --cloudflare))
+//   tsp open <app> [--tailscale|--cloudflare]
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"os/exec"
+	"runtime"
+	"slices"
+	"strings"
+	"time"
+)
+
+func shareUsage() {
+	fmt.Fprint(os.Stderr, `Usage:
+  tsp share                                    what each provider shares, or why not and the fix (--json)
+  tsp share tailscale on [--tailnet|--public] [--https-port 443]
+  tsp share tailscale off
+  tsp share cloudflare on --zone example.com [--env-file .env | --token-stdin] [--host '{app}-{machine}']
+  tsp share cloudflare off [--purge]           --purge also deletes the tunnel and its DNS records
+  tsp share --check                            open every link from the outside: DNS, certificate, answer
+  tsp share off                                every provider off
+
+Sharing is on by default through Tailscale (anyone with a link). The local HTTPS proxy keeps
+each provider online, after reboots too. A Cloudflare token needs `+tokenPermission+`
+(`+tokenPage+`), or use the Global API Key (CLOUDFLARE_API_KEY with CLOUDFLARE_EMAIL); what
+works is kept in ~/.tsp/secrets.json, readable only by you. The environment overrides it.
+Help: `+docsShare+`
+`)
+}
+
+func cmdShare(argv []string) int {
+	asJSON, check := slices.Contains(argv, "--json"), slices.Contains(argv, "--check")
+	argv = slices.DeleteFunc(slices.Clone(argv), func(a string) bool { return a == "--json" || a == "--check" })
+	if len(argv) == 0 && check {
+		return checkShared(asJSON)
+	}
+	if len(argv) == 0 {
+		return printShareStatus(asJSON)
+	}
+	switch {
+	case argv[0] == "off" && len(argv) == 1:
+		return saveShare(asJSON, func(c *Config) { c.Tailscale, c.Cloudflare = false, false })
+	case argv[0] == providerTailscale && len(argv) >= 2:
+		return shareTailscale(argv[1], argv[2:], asJSON)
+	case argv[0] == providerCloudflare && len(argv) >= 2:
+		return shareCloudflare(argv[1], argv[2:], asJSON)
+	case argv[0] == "-h" || argv[0] == "--help" || argv[0] == "help":
+		shareUsage()
+		return 0
+	}
+	shareUsage()
+	return 2
+}
+
+func shareTailscale(action string, argv []string, asJSON bool) int {
+	cfg, _, _, _ := LoadConfig()
+	fs := flag.NewFlagSet("share tailscale", flag.ContinueOnError)
+	fs.Usage = shareUsage
+	tailnet := fs.Bool("tailnet", false, "your tailnet only (Tailscale Serve)")
+	public := fs.Bool("public", false, "anyone with a link (Tailscale Funnel)")
+	httpsPort := fs.Int("https-port", cfg.HTTPSPort, "the links' HTTPS port (Funnel: 443, 8443, 10000)")
+	if code, stop := parseFlags(fs, argv); stop {
+		return code
+	}
+	switch {
+	case action == "off":
+		return saveShare(asJSON, func(c *Config) { c.Tailscale = false })
+	case action != "on":
+		shareUsage()
+		return 2
+	case *tailnet && *public:
+		fmt.Fprintln(os.Stderr, "tsp share tailscale: --tailnet or --public, not both")
+		return 2
+	case !*tailnet && *httpsPort != 443 && *httpsPort != 8443 && *httpsPort != 10000 && !cfg.Private:
+		fmt.Fprintf(os.Stderr, "tsp share tailscale: Funnel serves only on 443, 8443 or 10000, not %d\n", *httpsPort)
+		return 2
+	}
+	return saveShare(asJSON, func(c *Config) {
+		c.Tailscale, c.HTTPSPort = true, *httpsPort
+		if *tailnet || *public {
+			c.Private = *tailnet
+		}
+	})
+}
+
+func shareCloudflare(action string, argv []string, asJSON bool) int {
+	cfg, _, _, _ := LoadConfig()
+	fs := flag.NewFlagSet("share cloudflare", flag.ContinueOnError)
+	fs.Usage = shareUsage
+	zone := fs.String("zone", cfg.CloudflareZone, "the domain the links are under (a zone in your Cloudflare account)")
+	host := fs.String("host", cmpOr(cfg.CloudflareHost, "{app}-{machine}"), "each app's hostname under the zone: {app} and {machine} are filled in")
+	envFile := fs.String("env-file", "", "read CLOUDFLARE_API_TOKEN (or CLOUDFLARE_API_KEY and CLOUDFLARE_EMAIL) from this file")
+	tokenStdin := fs.Bool("token-stdin", false, "read the API token from stdin")
+	purge := fs.Bool("purge", false, "off: also delete the tunnel and the DNS records tsp made")
+	if code, stop := parseFlags(fs, argv); stop {
+		return code
+	}
+	dir, err := stateDir()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	step := func(format string, a ...any) { fmt.Fprintf(os.Stderr, format+"\n", a...) } // progress on stderr: stdout stays the result
+	switch action {
+	case "off":
+		if code := saveShare(asJSON && !*purge, func(c *Config) { c.Cloudflare = false }); code != 0 || !*purge {
+			return code
+		}
+		auth := cloudflareAuth(dir)
+		if !auth.ok() || cfg.CloudflareZone == "" {
+			step("✗ nothing to purge: no Cloudflare zone or credentials")
+			return 1
+		}
+		step("→ waiting for the proxy to stop the connector…")
+		waitConnectorGone(dir)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		step("→ deleting the tunnel tsp-%s and its DNS records in %s…", machineLabel(), cfg.CloudflareZone)
+		n, err := purgeCloudflare(ctx, cfg, auth)
+		if err != nil {
+			problem, fix, docs := cloudflareProblem(err, cfg.CloudflareZone)
+			step("✗ purge: %s\n  fix: %s\n  help: %s", problem, fix, docs)
+			return 1
+		}
+		step("✓ deleted the tunnel tsp-%s and %d DNS records", machineLabel(), n)
+		return 0
+	case "on":
+	default:
+		shareUsage()
+		return 2
+	}
+
+	*zone = strings.TrimSuffix(strings.TrimSpace(*zone), ".")
+	if *zone == "" {
+		step("✗ tsp share cloudflare on: which domain? --zone example.com (a zone in your Cloudflare account)\n  help: %s", docsCloudflare)
+		return 2
+	}
+	probe := cfg
+	probe.CloudflareZone, probe.CloudflareHost = *zone, *host
+	if _, err := cloudflareHostname(probe, "app", "machine"); err != nil {
+		step("✗ --host: %v\n  help: %s", err, docsCloudflare)
+		return 2
+	}
+
+	// 1. The credentials: --token-stdin, --env-file, the environment, else what is saved.
+	auth, from := cloudflareAuth(dir), "~/.tsp/secrets.json or the environment"
+	switch {
+	case *tokenStdin:
+		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		auth, from = cfAuth{Token: strings.TrimSpace(line)}, "stdin"
+	case *envFile != "":
+		env, err := readEnvFile(*envFile)
+		if err != nil {
+			step("✗ --env-file: %v", err)
+			return 1
+		}
+		auth, from = authFrom(func(k string) string { return env[k] }), *envFile
+	}
+	if !auth.ok() {
+		step("✗ no Cloudflare credentials in %s\n  Create a token at %s with %s for %s, then:\n  tsp share cloudflare on --zone %s --env-file <file with CLOUDFLARE_API_TOKEN>\n  help: %s", from, tokenPage, tokenPermission, *zone, *zone, docsCloudflareToken)
+		return 1
+	}
+
+	// 2. Which of them can manage tunnels and DNS in the zone.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	var kinds []string
+	if auth.Token != "" {
+		kinds = append(kinds, "token")
+	}
+	if auth.Key != "" && auth.Email != "" {
+		kinds = append(kinds, "key")
+	}
+	var use cfAuth
+	var z cfZone
+	var lastErr error
+	for _, k := range kinds {
+		try := auth.only(k)
+		step("→ checking the %s from %s: zone %s, its tunnels and DNS…", try.kind(), from, *zone)
+		if z, lastErr = newCFClient(try).checkAccess(ctx, *zone); lastErr == nil {
+			use = try
+			break
+		}
+		step("  ✗ %v", lastErr)
+	}
+	if !use.ok() {
+		problem, fix, docs := cloudflareProblem(lastErr, *zone)
+		step("✗ %s\n  fix: %s\n  help: %s", problem, fix, docs)
+		return 1
+	}
+	step("✓ %s works: zone %s (%s) in the account %s", use.kind(), z.Name, z.Status, cmpOr(z.Account.Name, z.Account.ID))
+
+	// 3. Saved: the credentials that work, readable only by you; the settings in config.json.
+	s := secrets{CloudflareToken: use.Token, CloudflareKey: use.Key, CloudflareEmail: use.Email}
+	if s != loadSecrets(dir) {
+		if err := saveSecrets(dir, s); err != nil {
+			step("✗ saving the credentials: %v", err)
+			return 1
+		}
+		step("✓ saved them to %s (only you can read it)", secretsPath(dir))
+	}
+	if _, err := SaveConfig(func() Config {
+		c := cfg
+		c.Cloudflare, c.CloudflareZone, c.CloudflareHost = true, *zone, *host
+		return c
+	}()); err != nil {
+		step("✗ saving the config: %v", err)
+		return 1
+	}
+	machine := machineLabel()
+	example, _ := cloudflareHostname(probe, "web", machine)
+	step("✓ cloudflare on: every app at %s.%s (e.g. https://%s)", strings.NewReplacer("{app}", "<app>", "{machine}", machine).Replace(*host), *zone, example)
+
+	// 4. The proxy brings it online: the tunnel, a DNS record per app, the connector.
+	if _, running := runningProxy(dir); !running {
+		step("✗ the local HTTPS proxy runs the tunnel, and it is not running\n  fix: tsp service install\n  help: %s", docsSite+"/installation")
+		return 1
+	}
+	step("→ the local HTTPS proxy sets up the tunnel tsp-%s, a DNS record per app and the connector (tsp logs -f shows each step)…", machine)
+	ps := waitCloudflare(dir, 90*time.Second, func(ps *providerState) {
+		switch {
+		case ps.Problem != "":
+			step("  ✗ %s\n    fix: %s\n    help: %s", ps.Problem, ps.Fix, ps.Docs)
+		case ps.Detail != "":
+			step("  ✓ %s, %s", ps.Detail, plural(len(ps.Apps), "app"))
+		}
+	})
+	if ps == nil || ps.Problem != "" {
+		return printShareStatus(asJSON)
+	}
+
+	// 5. Each link from the outside: DNS, the certificate, the answer.
+	if len(ps.Apps) > 0 {
+		step("→ checking each link from the outside (DNS via 1.1.1.1, the certificate, the answer); new records take up to a minute…")
+	}
+	for _, a := range ps.Apps {
+		c := waitLink(context.Background(), a.URL, 2*time.Minute, func(c linkCheck) {
+			if c.Step != "ok" {
+				step("  %s", c.describe())
+			}
+		})
+		step("  %s", c.describe())
+	}
+	return printShareStatus(asJSON)
+}
+
+// waitCloudflare waits for the proxy's Cloudflare share to be online or name a
+// problem that stays, reporting each new state.
+func waitCloudflare(dir string, d time.Duration, report func(*providerState)) *providerState {
+	since := time.Now()
+	var last string
+	var ps *providerState
+	for deadline := since.Add(d); time.Now().Before(deadline); time.Sleep(500 * time.Millisecond) {
+		st, ok := readOnline(dir)
+		if fi, err := os.Stat(onlinePath(dir)); !ok || err != nil || fi.ModTime().Before(since) || st.Cloudflare == nil {
+			continue
+		}
+		ps = st.Cloudflare
+		if state := ps.Problem + ps.Detail; state != last {
+			report(ps)
+			last = state
+		}
+		if ps.Problem == "" && strings.Contains(ps.Detail, "healthy") {
+			return ps
+		}
+		if ps.Problem != "" && time.Since(since) > 20*time.Second {
+			return ps // it keeps trying; the fix is printed
+		}
+	}
+	return ps
+}
+
+// saveShare saves a sharing change, waits for the proxy to apply it, and says
+// how it went.
+func saveShare(asJSON bool, change func(*Config)) int {
+	cfg, _, _, _ := LoadConfig()
+	change(&cfg)
+	if _, err := SaveConfig(cfg); err != nil {
+		fmt.Fprintln(os.Stderr, "✗ saving the config:", err)
+		return 1
+	}
+	dir, err := stateDir()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	if _, running := runningProxy(dir); running {
+		waitShareSettled(dir, cfg, 45*time.Second)
+	}
+	return printShareStatus(asJSON)
+}
+
+// waitShareSettled waits until each provider the config turns on is online or
+// names a problem, and each one it turns off is gone.
+func waitShareSettled(dir string, cfg Config, d time.Duration) {
+	since := time.Now()
+	for deadline := since.Add(d); time.Now().Before(deadline); time.Sleep(300 * time.Millisecond) {
+		st, ok := readOnline(dir)
+		if !ok {
+			if !sharingOn(cfg) {
+				return
+			}
+			continue
+		}
+		if fi, err := os.Stat(onlinePath(dir)); err != nil || fi.ModTime().Before(since) {
+			continue // not looked since the change
+		}
+		settled := func(on bool, ps *providerState) bool {
+			return !on && ps == nil || on && ps != nil && (ps.Problem != "" || ps.Base != "")
+		}
+		if settled(cfg.Tailscale, st.Tailscale) && settled(cfg.Cloudflare, st.Cloudflare) {
+			return
+		}
+	}
+}
+
+// waitConnectorGone waits a moment for the proxy to stop cloudflared.
+func waitConnectorGone(dir string) {
+	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(300 * time.Millisecond) {
+		if st, ok := readOnline(dir); !ok || st.Cloudflare == nil {
+			return
+		}
+	}
+}
+
+// printShareStatus prints sharing online per provider; 1 when one that is on is not online.
+func printShareStatus(asJSON bool) int {
+	dir, err := stateDir()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	st := readShareStatus(dir)
+	if asJSON {
+		b, _ := json.MarshalIndent(st, "", "  ")
+		fmt.Println(string(b))
+	} else {
+		for _, p := range st.List() {
+			switch {
+			case !p.On:
+				fmt.Printf("  %-11s off          %s turns it on\n", p.Name, p.Enable)
+			case p.Online:
+				who := "anyone with a link"
+				if p.Access == "tailnet" {
+					who = "your tailnet only"
+				}
+				fmt.Printf("✓ %-11s online       %s, %s (%d apps)\n", p.Name, p.Base, who, p.Apps)
+			case p.Problem != "":
+				fmt.Printf("✗ %-11s not online   %s\n                           fix:  %s\n                           help: %s\n", p.Name, p.Problem, p.Fix, p.Docs)
+			default:
+				fmt.Printf("… %-11s starting\n", p.Name)
+			}
+		}
+		fmt.Println("Every app with its links: tsp ls" + boardNote(", or %s"))
+	}
+	if !st.ok() {
+		return 1
+	}
+	return 0
+}
+
+// appLinkRow is one of an app's links, for tsp ls and tsp url.
+type appLinkRow struct {
+	Name     string `json:"name"`
+	Port     int    `json:"port"`
+	PID      int    `json:"pid"`
+	Source   string `json:"source"` // run or found
+	Dir      string `json:"dir"`
+	Provider string `json:"provider"` // local, tailscale, cloudflare
+	URL      string `json:"url"`
+	State    string `json:"state"` // up, online, not shared, exited
+	Public   bool   `json:"public"`
+}
+
+// linkRows is every app's links, those matching pattern (a substring of the
+// name, folder or a URL; "" for all).
+func linkRows(pattern string) ([]appLinkRow, []string, error) {
+	dir, err := stateDir()
+	if err != nil {
+		return nil, nil, err
+	}
+	_, routes, notes := currentRoutes(dir)
+	links, _, _ := appLinks(dir, routes)
+	var rows []appLinkRow
+	for _, rt := range routes {
+		base := appLinkRow{Name: rt.Name, Port: rt.Port, PID: rt.PID, Source: rt.Source, Dir: rt.Dir}
+		local := base
+		local.Provider, local.URL, local.State = "local", rt.URL(), "up"
+		if !pidRunning(rt.PID) {
+			local.State = "exited"
+		}
+		app := []appLinkRow{local}
+		for _, p := range []struct {
+			name string
+			l    *onlineLink
+		}{{providerTailscale, links[rt.Port].Tailscale}, {providerCloudflare, links[rt.Port].Cloudflare}} {
+			if p.l == nil {
+				continue
+			}
+			r := base
+			r.Provider, r.URL, r.Public, r.State = p.name, p.l.URL, p.l.Public, "online"
+			if !p.l.Shared {
+				r.State = "not shared"
+			}
+			app = append(app, r)
+		}
+		if pattern == "" || slices.ContainsFunc(app, func(r appLinkRow) bool {
+			return strings.Contains(r.Name, pattern) || strings.Contains(r.Dir, pattern) || strings.Contains(r.URL, pattern)
+		}) {
+			rows = append(rows, app...)
+		}
+	}
+	return rows, notes, nil
+}
+
+func cmdLs(argv []string) int {
+	fs := flag.NewFlagSet("ls", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "print JSON")
+	if code, stop := parseFlags(fs, argv); stop {
+		return code
+	}
+	pattern := strings.Join(fs.Args(), " ")
+	rows, notes, err := linkRows(pattern)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	if *asJSON {
+		if rows == nil {
+			rows = []appLinkRow{}
+		}
+		b, _ := json.MarshalIndent(rows, "", "  ")
+		fmt.Println(string(b))
+		return 0
+	}
+	if len(rows) == 0 {
+		if pattern != "" {
+			fmt.Printf("No app matches %q: tsp ls lists them all.\n", pattern)
+			return 1
+		}
+		fmt.Println("No apps are running. Start a dev server as usual: tsp finds it and serves it at https://<folder>.localhost")
+		fmt.Println("(name it with .tsp.json { \"name\": \"api.acme\" }), or run one through tsp: tsp run <name> -- '<command>'.")
+	} else {
+		w := 0
+		for _, r := range rows {
+			w = max(w, len(r.Name))
+		}
+		fmt.Printf("%-*s  %-5s  %-10s  %-11s  %s\n", w, "NAME", "PORT", "PROVIDER", "STATE", "URL")
+		for _, r := range rows {
+			state := r.State
+			if r.Provider == providerTailscale && !r.Public {
+				state += ", tailnet"
+			}
+			fmt.Printf("%-*s  %-5d  %-10s  %-11s  %s\n", w, r.Name, r.Port, r.Provider, state, r.URL)
+		}
+	}
+	for _, n := range notes {
+		fmt.Println("note: " + n)
+	}
+	if dir, err := stateDir(); err == nil {
+		for _, p := range readShareStatus(dir).List() {
+			if p.On && !p.Online && p.Problem != "" {
+				fmt.Printf("note: %s is not online: %s (fix: %s)\n", p.Name, p.Problem, p.Fix)
+			}
+		}
+	}
+	return 0
+}
+
+// pickLink is app's URL through provider ("" for the best: Cloudflare, then
+// Tailscale, then local), from rows.
+func pickLink(rows []appLinkRow, app, provider string) (appLinkRow, error) {
+	var mine []appLinkRow
+	for _, r := range rows {
+		if r.Name == app {
+			mine = append(mine, r)
+		}
+	}
+	if len(mine) == 0 {
+		var names []string
+		for _, r := range rows {
+			if r.Provider == "local" {
+				names = append(names, r.Name)
+			}
+		}
+		return appLinkRow{}, fmt.Errorf("no app %q; running: %s", app, strings.Join(names, ", "))
+	}
+	order := []string{providerCloudflare, providerTailscale, "local"}
+	if provider != "" {
+		order = []string{provider}
+	}
+	for _, p := range order {
+		for _, r := range mine {
+			if r.Provider == p && (r.State == "online" || r.State == "up" || provider != "") {
+				return r, nil
+			}
+		}
+	}
+	return appLinkRow{}, fmt.Errorf("%s has no %s link: tsp share shows why", app, provider)
+}
+
+// linkFlags parses tsp url / tsp open: <app> and one of --local, --tailscale, --cloudflare.
+func linkFlags(name string, argv []string) (app, provider string, code int) {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	local := fs.Bool("local", false, "https://<app>.localhost")
+	ts := fs.Bool("tailscale", false, "its Tailscale link")
+	cf := fs.Bool("cloudflare", false, "its Cloudflare link")
+	var args []string
+	for len(argv) > 0 { // flags may follow the app
+		if c, stop := parseFlags(fs, argv); stop {
+			return "", "", c
+		}
+		if fs.NArg() == 0 {
+			break
+		}
+		args, argv = append(args, fs.Arg(0)), fs.Args()[1:]
+	}
+	if len(args) != 1 {
+		fmt.Fprintf(os.Stderr, "usage: tsp %s <app> [--local|--tailscale|--cloudflare]\n", name)
+		return "", "", 2
+	}
+	switch {
+	case *cf:
+		provider = providerCloudflare
+	case *ts:
+		provider = providerTailscale
+	case *local:
+		provider = "local"
+	}
+	return args[0], provider, -1
+}
+
+func cmdURL(argv []string) int {
+	app, provider, code := linkFlags("url", argv)
+	if code >= 0 {
+		return code
+	}
+	rows, _, err := linkRows("")
+	if err == nil {
+		var r appLinkRow
+		if r, err = pickLink(rows, app, provider); err == nil {
+			fmt.Println(r.URL)
+			if r.State == "not shared" {
+				fmt.Fprintln(os.Stderr, "note: not online yet: tsp share shows why")
+				return 1
+			}
+			return 0
+		}
+	}
+	fmt.Fprintln(os.Stderr, "tsp url:", err)
+	return 1
+}
+
+func cmdOpen(argv []string) int {
+	app, provider, code := linkFlags("open", argv)
+	if code >= 0 {
+		return code
+	}
+	rows, _, err := linkRows("")
+	var r appLinkRow
+	if err == nil {
+		r, err = pickLink(rows, app, provider)
+	}
+	if err == nil && r.State == "not shared" {
+		err = errors.New(r.URL + " is not online yet: tsp share shows why")
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "tsp open:", err)
+		return 1
+	}
+	opener := map[string][]string{"darwin": {"open"}, "windows": {"cmd", "/c", "start", ""}}[runtime.GOOS]
+	if opener == nil {
+		opener = []string{"xdg-open"}
+	}
+	if err := exec.Command(opener[0], append(opener[1:], r.URL)...).Start(); err != nil {
+		fmt.Fprintln(os.Stderr, "tsp open:", err, "—", r.URL)
+		return 1
+	}
+	fmt.Println(r.URL)
+	return 0
+}
+
+// checkShared opens every link online from the outside: DNS, certificate, answer.
+func checkShared(asJSON bool) int {
+	dir, err := stateDir()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	st, ok := readOnline(dir)
+	if !ok {
+		fmt.Fprintln(os.Stderr, "nothing is shared online now: tsp share shows why")
+		return 1
+	}
+	var urls []string
+	for _, ps := range []*providerState{st.Tailscale, st.Cloudflare} {
+		if ps.online() {
+			for _, a := range ps.Apps {
+				urls = append(urls, a.URL)
+			}
+		}
+	}
+	results := make([]linkCheck, len(urls))
+	done := make(chan struct{}, len(urls))
+	for i, u := range urls {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			results[i] = checkLink(ctx, u)
+			done <- struct{}{}
+		}()
+	}
+	for range urls {
+		<-done
+	}
+	failed := false
+	if asJSON {
+		b, _ := json.MarshalIndent(results, "", "  ")
+		fmt.Println(string(b))
+	}
+	for _, c := range results {
+		if !asJSON {
+			fmt.Println(c.describe())
+		}
+		failed = failed || c.Step != "ok"
+	}
+	if failed {
+		return 1
+	}
+	return 0
+}

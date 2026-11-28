@@ -114,7 +114,36 @@ func newUpstreamTransport() *http.Transport {
 // otherwise the app only ever sees the local host (so it behaves like localhost).
 // Every response is counted in m, by project slug.
 func newHandler(store *routeStore, logRequests, forwardHost bool, m *proxyMetrics) http.Handler {
-	proxy := &httputil.ReverseProxy{
+	proxy := newAppProxy(forwardHost)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		mw := newMeteredWriter(w)
+
+		// A project that says "share": "private" answers only the tailnet, even while tsp
+		// runs public: Tailscale marks every Funnel request (and drops the header a client
+		// sends itself). To a Funnel caller it is a path that does not exist.
+		funnel := r.Header.Get("Tailscale-Funnel-Request") != ""
+		svc, path, ok := resolveRoute(store, r, w, funnel)
+		if ok {
+			tgt := target{host: svc.upstreamHost(), port: svc.Port, path: path}
+			proxy.ServeHTTP(mw, r.WithContext(context.WithValue(r.Context(), targetKey{}, tgt)))
+		} else {
+			writeIndex(mw, store, funnel)
+		}
+		status, ttfb := mw.result()
+		m.record(svc.Slug, status, ttfb, mw.bytes, mw.failed)
+
+		if logRequests {
+			logRequest(r, status, svc, time.Since(start))
+		}
+	})
+}
+
+// newAppProxy proxies a request to the target in its context, presented as a
+// local request to localhost:<port> (forwardHost: with the public host in
+// X-Forwarded-Host).
+func newAppProxy(forwardHost bool) *httputil.ReverseProxy {
+	return &httputil.ReverseProxy{
 		Transport:     newUpstreamTransport(),
 		BufferPool:    copyBuffers,
 		FlushInterval: -1, // flush immediately: SSE / streaming / chunked
@@ -150,29 +179,6 @@ func newHandler(store *routeStore, logRequests, forwardHost bool, m *proxyMetric
 			fmt.Fprintf(w, "tailscale-proxy: upstream error: %v\n", err)
 		},
 	}
-
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
-		mw := newMeteredWriter(w)
-
-		// A project that says "share": "private" answers only the tailnet, even while tsp
-		// runs public: Tailscale marks every Funnel request (and drops the header a client
-		// sends itself). To a Funnel caller it is a path that does not exist.
-		funnel := r.Header.Get("Tailscale-Funnel-Request") != ""
-		svc, path, ok := resolveRoute(store, r, w, funnel)
-		if ok {
-			tgt := target{host: svc.upstreamHost(), port: svc.Port, path: path}
-			proxy.ServeHTTP(mw, r.WithContext(context.WithValue(r.Context(), targetKey{}, tgt)))
-		} else {
-			writeIndex(mw, store, funnel)
-		}
-		status, ttfb := mw.result()
-		m.record(svc.Slug, status, ttfb, mw.bytes, mw.failed)
-
-		if logRequests {
-			logRequest(r, status, svc, time.Since(start))
-		}
-	})
 }
 
 // newServer wraps the proxy handler in an http.Server with header and idle

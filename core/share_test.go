@@ -111,7 +111,7 @@ func TestSharer_onByDefaultKeepsTheEntryInPlace(t *testing.T) {
 	if !pointsAtTsp(proxy, s.store.snapshotPort(t, s)) || !funnel {
 		t.Fatalf("entry = %q funnel %v, want tsp's Funnel", proxy, funnel)
 	}
-	st, ok := readOnline(dir)
+	st, ok := tsState(dir)
 	if !ok || st.Problem != "" || st.Base != "https://box.tail.ts.net" || st.Mode != "funnel" {
 		t.Fatalf("online.json = %+v, %v", st, ok)
 	}
@@ -135,7 +135,7 @@ func TestSharer_onByDefaultKeepsTheEntryInPlace(t *testing.T) {
 		t.Errorf("private: entry %q funnel %v, want tsp's Serve", proxy, funnel)
 	}
 
-	cfg.Share = false
+	cfg.Tailscale = false
 	_, _ = SaveConfig(cfg)
 	s.look()
 	if proxy, _ := sim.entry(); proxy != "" {
@@ -157,12 +157,12 @@ func TestSharer_leavesAnotherEntryAndSaysWhy(t *testing.T) {
 	if proxy, _ := sim.entry(); proxy != "http://127.0.0.1:9999" {
 		t.Errorf("tsp replaced someone else's entry: %q", proxy)
 	}
-	st, ok := readOnline(dir)
+	st, ok := tsState(dir)
 	if !ok || !strings.Contains(st.Problem, "already forwards to http://127.0.0.1:9999") {
 		t.Errorf("online.json = %+v", st)
 	}
 	cfg, _, _, _ := LoadConfig()
-	cfg.Share = false
+	cfg.Tailscale = false
 	_, _ = SaveConfig(cfg)
 	s.look()
 	if proxy, _ := sim.entry(); proxy == "" {
@@ -174,18 +174,18 @@ func TestSharer_problemsComeWithTheirFix(t *testing.T) {
 	sim := newTailscaleSim("")
 	s, dir := sharing(t, sim, nil)
 	s.look()
-	if st, _ := readOnline(dir); st.Problem != "Tailscale is not signed in" || st.Fix != "tailscale up" {
+	if st, _ := tsState(dir); st.Problem != "Tailscale is not signed in" || st.Fix != "tailscale up" {
 		t.Errorf("logged out: %+v", st)
 	}
 	sim.node = "box.tail.ts.net"
 	sim.failFor = "funnel --bg|Funnel is not enabled on your tailnet.\nTo enable, visit:\n\n         https://login.tailscale.com/f/funnel?node=abc\n"
 	s.look()
-	if st, _ := readOnline(dir); st.Fix != "https://login.tailscale.com/f/funnel?node=abc" {
+	if st, _ := tsState(dir); st.Fix != "https://login.tailscale.com/f/funnel?node=abc" {
 		t.Errorf("funnel off in the tailnet: %+v", st)
 	}
 	sim.failFor = "funnel --bg|Access denied: serve config denied"
 	s.look()
-	if st, _ := readOnline(dir); !strings.HasPrefix(st.Fix, "sudo tailscale set --operator=") {
+	if st, _ := tsState(dir); !strings.HasPrefix(st.Fix, "sudo tailscale set --operator=") {
 		t.Errorf("not the operator: %+v", st)
 	}
 }
@@ -212,4 +212,13 @@ func TestEnsureEntry_flagsBeforeTheTarget(t *testing.T) {
 	if err := ensureEntry(sim, ModeFunnel, "box.tail.ts.net", 18443, 443); err == nil {
 		t.Error("a failed tailscale funnel passed")
 	}
+}
+
+// tsState is the Tailscale part of online.json.
+func tsState(dir string) (providerState, bool) {
+	st, ok := readOnline(dir)
+	if !ok || st.Tailscale == nil {
+		return providerState{}, false
+	}
+	return *st.Tailscale, true
 }

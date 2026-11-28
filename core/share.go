@@ -1,14 +1,17 @@
 package core
 
-// Sharing online is on by default (config "share"). The local HTTPS proxy runs
-// what `tsp start` runs: the routing proxy on 127.0.0.1:<port> (the first path
-// segment picks the dev server) and the Funnel entry (Serve with "private")
-// that points at it. It looks every few seconds and keeps the entry in place: a
-// reboot, a Tailscale restart or a changed setting is mended on the next look.
-// Its own shutdown leaves the entry (the next worker carries on); turning
-// sharing off removes tsp's entry, and so does `tsp uninstall`. What it shares,
-// or why it cannot, is in ~/.tsp/online.json for the dashboard, tsp routes,
-// tsp doctor and the desktop app.
+// Sharing online is on by default: the local HTTPS proxy shares every dev server
+// through each provider the config turns on, Tailscale (config "tailscale", on)
+// and a Cloudflare Tunnel ("cloudflare", off; cloudflare.go). For Tailscale it
+// runs what `tsp start` runs: the routing proxy on 127.0.0.1:<port> (the first
+// path segment picks the dev server) and the Funnel entry (Serve with
+// "private") that points at it. It looks every few seconds and keeps each
+// provider in place: a reboot, a Tailscale restart or a changed setting is
+// mended on the next look. Its own shutdown leaves the Tailscale entry and the
+// tunnel (the next worker carries on); turning a provider off removes tsp's
+// Tailscale entry, or stops the tunnel's connector. What it shares, or why it
+// cannot, is in ~/.tsp/online.json for the dashboard, tsp ls, tsp share, tsp
+// doctor and the desktop app.
 
 import (
 	"context"
@@ -17,6 +20,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"os/user"
 	"regexp"
 	"strconv"
@@ -28,30 +32,35 @@ import (
 var (
 	shareRunner  Runner = execRunner{} // runs tailscale for the share (a test seam)
 	shareEvery          = 5 * time.Second
-	startSharing        = true // tests turn it off: no test may bind the real port or touch Tailscale
+	startSharing        = true // tests turn it off: no test may bind the real ports or touch Tailscale or Cloudflare
 )
 
 // sharer is the share inside one local proxy process.
 type sharer struct {
 	disc    *discoverer
 	metrics *proxyMetrics
+	cf      cloudflareShare
+	ctx     context.Context
 
 	mu       sync.Mutex
 	store    *routeStore
 	storeKey string
-	srv      *http.Server
+	srv      *http.Server // Tailscale's routing proxy
 	addr     string
 	scanned  time.Time
-	blocked  time.Time // since when the port is taken (during a swap: the worker before this one)
-	exposed  bool      // this process put (or found) tsp's entry in place
+	blocked  time.Time // since when the routing port is taken (during a swap: the worker before this one)
+	exposed  bool      // this process put (or found) tsp's Tailscale entry in place
 	dnsSet   bool      // accept-dns was set as configured
 }
 
-func newSharer(r Runner) *sharer { return &sharer{disc: newDiscoverer(r), metrics: newProxyMetrics()} }
+func newSharer(r Runner) *sharer {
+	return &sharer{disc: newDiscoverer(r), metrics: newProxyMetrics(), ctx: context.Background()}
+}
 
-// loop looks now and every shareEvery until ctx ends, then stops serving (the
-// Tailscale entry stays for the next worker).
+// loop looks now and again as each look says until ctx ends, then stops
+// serving (the Tailscale entry and the tunnel stay for the next worker).
 func (s *sharer) loop(ctx context.Context) {
+	s.ctx = ctx
 	if dir, err := stateDir(); err == nil {
 		go historyLoop(ctx, dir, "start", s.metrics) // per-project requests for tsp stats
 	}
@@ -66,32 +75,32 @@ func (s *sharer) loop(ctx context.Context) {
 				cancel()
 			}
 			s.mu.Unlock()
+			s.cf.stop()
 			return
 		case <-time.After(wait):
 		}
 	}
 }
 
-// look brings the share in line with the config: routes, listener, Tailscale,
-// and says when to look next.
+// look brings every provider in line with the config, and says when to look next.
 func (s *sharer) look() time.Duration {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cfg, _, _, _ := LoadConfig()
-	if !cfg.Share {
-		s.stopServing()
-		if s.exposed {
-			if err := removeTspEntry(shareRunner, cfg.Port); err != nil {
-				appLog().Warn("sharing off: the Tailscale entry stays", "err", err)
-			} else {
-				appLog().Info("sharing off: tsp's Tailscale entry removed")
-			}
-			s.exposed = false
-		}
+	dir, err := stateDir()
+	if err != nil {
+		return shareEvery
+	}
+	if !cfg.Tailscale {
+		s.tailscaleOff(cfg)
+	}
+	if !cfg.Cloudflare {
+		s.cf.stop()
+	}
+	if !sharingOn(cfg) {
 		unpublishOnline()
 		return shareEvery
 	}
-	mode := modeOf(cfg.Private)
 
 	// The routes: a scan every interval (the store keeps an app through a restart).
 	if key := fmt.Sprintf("%d/%v", cfg.DeregisterCycles, cfg.MatchSeparators); s.store == nil || key != s.storeKey {
@@ -104,6 +113,31 @@ func (s *sharer) look() time.Duration {
 			appLog().Warn("sharing: discovery failed", "err", err)
 		}
 		s.scanned = time.Now()
+	}
+
+	st := onlineState{PID: os.Getpid()}
+	wait := shareEvery
+	if cfg.Tailscale {
+		st.Tailscale, wait = s.lookTailscale(cfg)
+	}
+	if cfg.Cloudflare {
+		st.Cloudflare = s.cf.look(s.ctx, dir, cfg, s.store.snapshot(), s.metrics)
+	}
+	publishOnlineState(st)
+	return wait
+}
+
+// lookTailscale keeps the routing proxy and tsp's Funnel (or Serve) entry in place.
+func (s *sharer) lookTailscale(cfg Config) (*providerState, time.Duration) {
+	mode := modeOf(cfg.Private)
+	problem := func(base, problem, fix string) *providerState {
+		appLog().Warn("tailscale: not online", "problem", problem, "fix", fix)
+		ps := tailscaleState(mode, base, nil)
+		ps.Problem, ps.Fix, ps.Docs = problem, fix, docsTailscaleSetup
+		if strings.Contains(problem, "listen") || strings.Contains(problem, "already forwards") {
+			ps.Docs = docsShareProblems
+		}
+		return ps
 	}
 
 	// The routing proxy Tailscale forwards to.
@@ -121,10 +155,9 @@ func (s *sharer) look() time.Duration {
 				s.blocked = time.Now()
 			}
 			if time.Since(s.blocked) < 15*time.Second {
-				return 300 * time.Millisecond
+				return tailscaleState(mode, "", nil), 300 * time.Millisecond
 			}
-			s.problem(mode, "", fmt.Sprintf("cannot listen on %s: %v", addr, err), "something else holds the port (a tsp start in a terminal?): stop it, or tsp configure --port <free port>")
-			return shareEvery
+			return problem("", fmt.Sprintf("cannot listen on %s: %v", addr, err), "something else holds the port (a tsp start in a terminal?): stop it, or tsp configure --port <free port>"), shareEvery
 		}
 		s.blocked = time.Time{}
 		s.srv = newServer(addr, newHandler(s.store, false, cfg.ForwardHost, s.metrics))
@@ -136,9 +169,8 @@ func (s *sharer) look() time.Duration {
 	// Tailscale: this machine's name, then tsp's entry.
 	node, err := nodeDNSName(shareRunner)
 	if err != nil {
-		problem, fix := tailscaleProblem(err)
-		s.problem(mode, "", problem, fix)
-		return shareEvery
+		p, fix := tailscaleProblem(err)
+		return problem("", p, fix), shareEvery
 	}
 	base := publicBase(node, cfg.HTTPSPort)
 	if cfg.AcceptDNS != "" && !s.dnsSet {
@@ -150,16 +182,27 @@ func (s *sharer) look() time.Duration {
 		s.dnsSet = true
 	}
 	if err := ensureEntry(shareRunner, mode, node, cfg.Port, cfg.HTTPSPort); err != nil {
-		problem, fix := tailscaleProblem(err)
-		s.problem(mode, base, problem, fix)
-		return shareEvery
+		p, fix := tailscaleProblem(err)
+		return problem(base, p, fix), shareEvery
 	}
 	if !s.exposed {
-		appLog().Info("sharing online", "mode", mode.subcommand(), "base", base)
+		appLog().Info("tailscale: sharing online", "mode", mode.subcommand(), "base", base)
 	}
 	s.exposed = true
-	publishOnlineState(onlineStateOf(mode, base, s.store.snapshot()))
-	return shareEvery
+	return tailscaleState(mode, base, s.store.snapshot()), shareEvery
+}
+
+// tailscaleOff stops the routing proxy and removes tsp's entry.
+func (s *sharer) tailscaleOff(cfg Config) {
+	s.stopServing()
+	if s.exposed {
+		if err := removeTspEntry(shareRunner, cfg.Port); err != nil {
+			appLog().Warn("tailscale off: the entry stays", "err", err)
+		} else {
+			appLog().Info("tailscale off: tsp's entry removed")
+		}
+		s.exposed = false
+	}
 }
 
 // found is one scan for the share: the configured ports, as `tsp start` scans.
@@ -177,14 +220,6 @@ func (s *sharer) stopServing() {
 		_ = s.srv.Close()
 		s.srv, s.addr = nil, ""
 	}
-}
-
-// problem records why the share is not online, for every place that shows it.
-func (s *sharer) problem(mode Mode, base, problem, fix string) {
-	appLog().Warn("sharing: not online", "problem", problem, "fix", fix)
-	st := onlineStateOf(mode, base, nil)
-	st.Problem, st.Fix = problem, fix
-	publishOnlineState(st)
 }
 
 // serveConfig is what `tailscale serve status --json` says, as far as tsp reads it.

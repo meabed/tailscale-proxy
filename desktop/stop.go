@@ -105,12 +105,15 @@ func (u *ui) about() {
 	})
 }
 
-// offerSharing explains a link that is not online yet, and offers to share.
-func (u *ui) offerSharing(link string) {
+// offerSharing explains a link that is not online yet, and offers to turn its
+// provider on.
+func (u *ui) offerSharing(provider, link string) {
 	application.InvokeAsync(func() {
-		d := u.app.Dialog.Question().SetTitle("Not shared yet").
-			SetMessage(link + " is this app's address once your dev servers are shared online. Until then it opens nothing (the address has no DNS record).\n\nTurn Sharing On puts every dev server in your ports online, for " + modeName(u.currentConfig().Private) + ", and keeps it on after reboots.")
-		d.AddButton("Turn Sharing On").SetAsDefault().OnClick(func() { go u.setShare(true) })
+		d := u.app.Dialog.Question().SetTitle("Not online yet").
+			SetMessage(link + " is this app's " + provider + " address once " + provider + " sharing is online. Until then it opens nothing.\n\nThe menu's " + provider + " row says why it is not online, with the fix.")
+		if provider == "tailscale" || u.currentConfig().CloudflareZone != "" {
+			d.AddButton("Turn " + provider + " Sharing On").SetAsDefault().OnClick(func() { go u.setProvider(provider, true) })
+		}
 		d.AddButton("Copy Link").OnClick(func() { u.copy(link) })
 		d.AddButton("Cancel").SetAsCancel()
 		d.Show()

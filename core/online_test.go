@@ -26,18 +26,18 @@ func TestOnline_publishReadAndUnpublish(t *testing.T) {
 	}
 	publishOnline(ModeFunnel, "https://box.tail.ts.net", snap)
 	links, st, ok := appLinks(dir, nil)
-	if !ok || st.Mode != "funnel" || st.PID != os.Getpid() || len(st.Apps) != 3 {
+	if !ok || st.Tailscale == nil || st.Tailscale.Mode != "funnel" || st.PID != os.Getpid() || len(st.Tailscale.Apps) != 3 {
 		t.Fatalf("online = %+v, %v", st, ok)
 	}
-	if l := links[3000]; l.URL != "https://box.tail.ts.net/web/" || !l.Public {
+	if l := links[3000].Tailscale; l == nil || l.URL != "https://box.tail.ts.net/web/" || !l.Public {
 		t.Errorf("port 3000 = %+v, want the shortest slug, public", l)
 	}
-	if l := links[3100]; l.URL != "https://box.tail.ts.net/admin/" || l.Public {
+	if l := links[3100].Tailscale; l == nil || l.URL != "https://box.tail.ts.net/admin/" || l.Public {
 		t.Errorf("a private project is the tailnet's only: %+v", l)
 	}
 
 	publishOnline(ModeServe, "https://box.tail.ts.net", snap)
-	if links, _, _ := appLinks(dir, nil); links[3000].Public || !links[3000].Shared {
+	if l := mustLinks(t, dir)[3000].Tailscale; l.Public || !l.Shared {
 		t.Error("Serve made a public link")
 	}
 
@@ -49,7 +49,7 @@ func TestOnline_publishReadAndUnpublish(t *testing.T) {
 
 func TestOnline_aCrashedShareIsNone(t *testing.T) {
 	dir := t.TempDir()
-	b, _ := json.Marshal(onlineState{PID: 1 << 22, Mode: "funnel", Base: "https://x", Apps: []onlineApp{{Slug: "web", Port: 3000, URL: "https://x/web/"}}})
+	b, _ := json.Marshal(onlineState{PID: 1 << 22, Tailscale: &providerState{Mode: "funnel", Base: "https://x", Apps: []onlineApp{{Slug: "web", Port: 3000, URL: "https://x/web/"}}}})
 	if err := os.WriteFile(onlinePath(dir), b, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestDashboard_showsEachAppsTailscaleLink(t *testing.T) {
 	reg := testRegistry(t)
 	running(t, reg, localRoute{Name: "api", Port: 4200, PID: 42, Dir: "/src/api"})
 	h := newLocalHandler(dir, reg, nil, newProxyMetrics(), everyOption)
-	if html := get(h, "tsp.localhost", "/", "text/html").Body.String(); !strings.Contains(html, "Sharing online starts within seconds") {
+	if html := get(h, "tsp.localhost", "/", "text/html").Body.String(); !strings.Contains(html, "not online") {
 		t.Error("the dashboard does not say nothing is shared")
 	}
 	withMachine(t, "box.tail.ts.net")
@@ -80,15 +80,15 @@ func TestDashboard_showsEachAppsTailscaleLink(t *testing.T) {
 
 	publishOnline(ModeFunnel, "https://box.tail.ts.net", map[string]Service{"api": {Slug: "api", Port: 4200, PID: 42}})
 	html := get(h, "tsp.localhost", "/", "text/html").Body.String()
-	if !strings.Contains(html, `href="https://box.tail.ts.net/api/"`) || !strings.Contains(html, "Funnel: anyone with a link") {
+	if !strings.Contains(html, `href="https://box.tail.ts.net/api/"`) || !strings.Contains(html, "anyone with a link") {
 		t.Errorf("no Tailscale link on the dashboard:\n%s", html)
 	}
 	var st dashboardStatus
 	if err := json.Unmarshal(get(h, "tsp.localhost", "/api/status", "").Body.Bytes(), &st); err != nil {
 		t.Fatal(err)
 	}
-	if st.Proxy.Online == nil || st.Proxy.Online.Base != "https://box.tail.ts.net" || st.Apps[0].Online == nil || !st.Apps[0].Online.Public {
-		t.Errorf("status = %+v / %+v", st.Proxy.Online, st.Apps)
+	if ts := st.Proxy.Sharing.Tailscale; !ts.Online || ts.Base != "https://box.tail.ts.net" || st.Apps[0].Links.Tailscale == nil || !st.Apps[0].Links.Tailscale.Public {
+		t.Errorf("status = %+v / %+v", st.Proxy.Sharing, st.Apps)
 	}
 }
 
@@ -116,10 +116,10 @@ func TestAppLinks_theLinkTspGivesBeforeItShares(t *testing.T) {
 	if sharing {
 		t.Fatal("sharing with no share running")
 	}
-	if l := links[3000]; l.URL != "https://box.tail.ts.net/web/" || !l.Public || l.Shared {
+	if l := links[3000].Tailscale; l == nil || l.URL != "https://box.tail.ts.net/web/" || !l.Public || l.Shared {
 		t.Errorf("web = %+v, want its future public link", l)
 	}
-	if l := links[3100]; l.URL == "" || l.Public {
+	if l := links[3100].Tailscale; l == nil || l.Public {
 		t.Errorf("a private project's link is the tailnet's: %+v", l)
 	}
 	for _, port := range []int{3200, 9000, 3300} {
@@ -132,4 +132,10 @@ func TestAppLinks_theLinkTspGivesBeforeItShares(t *testing.T) {
 	if links, _, _ := appLinks(dir, routes); len(links) != 0 {
 		t.Errorf("no Tailscale, yet links: %+v", links)
 	}
+}
+
+func mustLinks(t *testing.T, dir string) map[int]appLinkSet {
+	t.Helper()
+	links, _, _ := appLinks(dir, nil)
+	return links
 }

@@ -47,52 +47,6 @@ func printServiceURLs(snap map[string]Service, node string, httpsPort int) {
 	}
 }
 
-// printDiscovered lists discovered services with their public URLs (for
-// `tsp list` / `tsp status`). Returns a process exit code.
-func printDiscovered(dcfg discoverConfig, mode Mode, httpsPort int) int {
-	svcs, dups, err := newDiscoverer(execRunner{}).discover(dcfg)
-	if err != nil {
-		fmt.Println("discovery failed:", err)
-		return 1
-	}
-	defer printConfigProblems()
-	if len(svcs) == 0 {
-		fmt.Printf("No services found in %d-%d. Start a dev server, widen --ports, or use --all.\n", dcfg.rng.Lo, dcfg.rng.Hi)
-		return 0
-	}
-	kind := "public Funnel"
-	if mode == ModeServe {
-		kind = "private Serve"
-	}
-	fmt.Printf("Discovered services (ports %d-%d, %s):\n", dcfg.rng.Lo, dcfg.rng.Hi, kind)
-	node, nerr := nodeDNSName(execRunner{})
-	for _, s := range svcs { // sorted by slug
-		fmt.Printf("  %-26s %-6s %-21s pid %d  %s\n", s.Slug, runtimeOr(s.Runtime), targetDisplay(s), s.PID, dirOr(s.Dir))
-		if nerr == nil {
-			fmt.Printf("    %s/%s/\n", publicBase(node, httpsPort), s.Slug)
-		}
-		if s.Share == "private" && mode != ModeServe {
-			fmt.Println("    only your tailnet: its config says \"share\": \"private\"")
-		}
-	}
-	printDuplicateNotes(dups)
-	if dir, err := stateDir(); err == nil {
-		cfg, _, _, _ := LoadConfig()
-		switch st, ok := proxyShare(dir, 0); {
-		case ok && st.Problem == "":
-			fmt.Println("These links are online now: the local HTTPS proxy shares them.")
-		case ok:
-			fmt.Printf("Not online: %s. Fix: %s\n", st.Problem, st.Fix)
-		case !cfg.Share:
-			fmt.Println("Not online: sharing is off (tsp configure --share turns it on).")
-		}
-	}
-	if note := boardNote("Every app with both links: %s"); note != "" {
-		fmt.Println(note)
-	}
-	return 0
-}
-
 // printConfigProblems lists the projects left out because of their config file.
 func printConfigProblems() {
 	for _, p := range projectConfigProblems() {

@@ -13,12 +13,15 @@ type Config struct {
 	Ports            string `json:"ports"`            // "3000-6000" or single "4000"
 	All              bool   `json:"all"`              // include non-web runtimes
 	Runtimes         string `json:"runtimes"`         // CSV, "" = all known
-	Share            bool   `json:"share"`            // the local HTTPS proxy shares every dev server online (default on)
-	Private          bool   `json:"private"`          // Serve (private) instead of Funnel
+	Tailscale        bool   `json:"tailscale"`        // share every dev server online through Tailscale (default on)
+	Private          bool   `json:"private"`          // Tailscale: Serve (your tailnet only) instead of Funnel
 	Bind             string `json:"bind"`             // proxy listen address (127.0.0.1 = host only)
 	Port             int    `json:"port"`             // local proxy HTTP port
 	Interval         int    `json:"interval"`         // re-scan seconds
-	HTTPSPort        int    `json:"httpsPort"`        // public/tailnet HTTPS port
+	HTTPSPort        int    `json:"httpsPort"`        // Tailscale: the HTTPS port of the links (Funnel: 443, 8443, 10000)
+	Cloudflare       bool   `json:"cloudflare"`       // share every dev server online through a Cloudflare Tunnel (default off)
+	CloudflareZone   string `json:"cloudflareZone"`   // Cloudflare: the domain the links are under, e.g. example.com
+	CloudflareHost   string `json:"cloudflareHost"`   // Cloudflare: each app's hostname under the zone; {app} and {machine} are filled in
 	LogRequests      bool   `json:"logRequests"`      // per-request logging
 	DeregisterCycles int    `json:"deregisterCycles"` // missing scans before removal
 	ForwardHost      bool   `json:"forwardHost"`      // forward the external host to the app
@@ -42,7 +45,7 @@ func defaultConfig() Config {
 	return Config{
 		Ports: "3000-6000", Bind: "127.0.0.1", Port: defaultLocalPort, Interval: 20,
 		HTTPSPort: 443, LogRequests: true, DeregisterCycles: 5, MatchSeparators: true, AutoUpdate: true, LocalRequestLog: "errors", Discover: true,
-		LocalDashboard: true, Share: true,
+		LocalDashboard: true, Tailscale: true, CloudflareHost: "{app}-{machine}",
 	}
 }
 

@@ -25,12 +25,6 @@ func Run(argv []string) int {
 	switch argv[0] {
 	case "start":
 		return cmdStart(argv[1:])
-	case "list":
-		return cmdList(argv[1:])
-	case "status":
-		return cmdStatus(argv[1:])
-	case "reset":
-		return cmdReset(argv[1:])
 	case "doctor":
 		return cmdDoctor(argv[1:])
 	case "configure":
@@ -41,8 +35,14 @@ func Run(argv []string) int {
 		return cmdRun(argv[1:])
 	case "proxy":
 		return cmdProxy(argv[1:])
-	case "routes":
-		return cmdRoutes(argv[1:])
+	case "ls":
+		return cmdLs(argv[1:])
+	case "url":
+		return cmdURL(argv[1:])
+	case "open":
+		return cmdOpen(argv[1:])
+	case "share":
+		return cmdShare(argv[1:])
 	case "stop":
 		return cmdStop(argv[1:])
 	case "restart":

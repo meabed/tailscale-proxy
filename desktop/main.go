@@ -11,6 +11,7 @@ package main
 import (
 	"log"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -94,20 +95,22 @@ func (u *ui) loop() {
 		u.readConfig()
 		local := core.LocalStatus(&u.localMeter)
 		u.reconcile(local)
-		sv := u.shareView(local)
-		pids := make([]int, 0, len(sv.Apps))
-		for _, a := range sv.Apps {
-			pids = append(pids, a.PID)
+		pv := u.providers(local)
+		var pids []int
+		for _, p := range pv {
+			for _, a := range p.Apps {
+				pids = append(pids, a.PID)
+			}
 		}
 		online := u.onlineMeter.Measure(pids)
 		u.mu.Lock()
 		u.local, u.online = local, online
 		u.mu.Unlock()
 
-		rows := u.rows(sv)
+		rows := u.rows(pv)
 		application.InvokeSync(func() {
 			u.menu.show(rows)
-			u.showIcon(sv)
+			u.showIcon(pv)
 		})
 		select {
 		case <-t.C:
@@ -147,56 +150,55 @@ func (u *ui) setBusy(what string) {
 	u.refreshSoon()
 }
 
-func (u *ui) showIcon(sv shareView) {
-	if sv.Live {
+func (u *ui) showIcon(pv []core.Provider) {
+	var online []string
+	apps := 0
+	for _, p := range pv {
+		if p.On && p.Online {
+			online = append(online, p.Name)
+			apps = max(apps, len(p.Apps))
+		}
+	}
+	if len(online) > 0 {
 		u.tray.SetIcon(iconRunning)
-	} else {
-		u.tray.SetTemplateIcon(iconIdle)
+		u.tray.SetTooltip(appName + ": " + plural(apps, "app") + " online through " + strings.Join(online, " and "))
+		return
 	}
-	tip := appName + ": not sharing online"
-	if sv.Live {
-		tip = appName + ": sharing " + plural(len(sv.Apps), "app") + " online"
-	}
-	u.tray.SetTooltip(tip)
+	u.tray.SetTemplateIcon(iconIdle)
+	u.tray.SetTooltip(appName + ": not shared online")
 }
 
-// shareView is sharing online as the menu shows it: the local HTTPS proxy's
-// share, or (no proxy here) the app's own.
-type shareView struct {
-	On, Live, Public, ByProxy bool
-	Base, Problem, Fix        string
-	Apps                      []core.SharedApp
-}
-
-func (u *ui) shareView(local core.LocalState) shareView {
+// providers is sharing online as the menu shows it: the local HTTPS proxy's
+// providers, or (no proxy here) Tailscale through the app's own share.
+func (u *ui) providers(local core.LocalState) []core.Provider {
+	if local.Proxy.Running {
+		return local.Providers
+	}
 	u.mu.Lock()
 	cfg := u.cfg
 	u.mu.Unlock()
-	sv := shareView{On: cfg.Share, Public: !cfg.Private, ByProxy: local.Proxy.Running}
-	if local.Proxy.Running {
-		if sh := local.Share; sh != nil {
-			sv.Public, sv.Base, sv.Problem, sv.Fix, sv.Apps = sh.Public, sh.Base, sh.Problem, sh.Fix, sh.Apps
-			sv.Live = sh.Problem == ""
-		}
-		return sv
-	}
+	ts := core.Provider{Name: "tailscale", On: cfg.Tailscale, Public: !cfg.Private, Enable: "tsp share tailscale on"}
 	st := u.ctl.Status()
-	sv.Live, sv.Base = st.Running, st.PublicBase
+	ts.Online, ts.Base = st.Running, st.PublicBase
 	if st.Err != "" {
-		sv.Problem, sv.Fix = st.Err, "tsp doctor"
+		ts.Problem, ts.Fix = st.Err, "tsp doctor"
 	}
 	for _, s := range st.Services {
-		sv.Apps = append(sv.Apps, core.SharedApp{Slug: s.Slug, Port: s.Port, PID: s.PID, Runtime: s.Runtime, Dir: s.Dir, URL: s.URL, Public: sv.Public && s.Share != "private"})
+		ts.Apps = append(ts.Apps, core.SharedApp{Slug: s.Slug, Port: s.Port, PID: s.PID, Runtime: s.Runtime, Dir: s.Dir, URL: s.URL, Public: ts.Public && s.Share != "private"})
 	}
-	return sv
+	cf := core.Provider{Name: "cloudflare", On: cfg.Cloudflare, Public: true, Problem: "the local HTTPS proxy runs the tunnel, and this machine has none", Fix: "tsp service install"}
+	if !cfg.Cloudflare {
+		cf.Problem, cf.Fix, cf.Enable = "", "", "tsp share cloudflare on --zone example.com --env-file .env"
+	}
+	return []core.Provider{ts, cf}
 }
 
-// reconcile runs the app's own share when sharing is on and no local HTTPS
-// proxy shares (no boot service here), and stops it otherwise. A failed start
-// is tried again after a minute.
+// reconcile runs the app's own Tailscale share when it is on and no local
+// HTTPS proxy shares (no boot service here), and stops it otherwise. A failed
+// start is tried again after a minute.
 func (u *ui) reconcile(local core.LocalState) {
 	u.mu.Lock()
-	want, busy, tried := u.cfg.Share && !local.Proxy.Running, u.busy, u.tried
+	want, busy, tried := u.cfg.Tailscale && !local.Proxy.Running, u.busy, u.tried
 	u.mu.Unlock()
 	switch {
 	case busy != "":
@@ -220,12 +222,18 @@ func (u *ui) reconcile(local core.LocalState) {
 	}
 }
 
-// setShare turns sharing online on or off: the proxy (or the app) follows.
-func (u *ui) setShare(on bool) {
+// setProvider turns a provider on or off: the proxy (or the app) follows.
+func (u *ui) setProvider(name string, on bool) {
 	u.mu.Lock()
 	u.tried = time.Time{}
 	u.mu.Unlock()
-	u.save(func(c *core.Config) { c.Share = on })
+	u.save(func(c *core.Config) {
+		if name == "cloudflare" {
+			c.Cloudflare = on
+		} else {
+			c.Tailscale = on
+		}
+	})
 }
 
 // save writes a changed config. The local HTTPS proxy reads it as it changes;
@@ -254,7 +262,8 @@ func (u *ui) save(change func(*core.Config)) {
 
 // onlineSettings is cfg without the local HTTPS proxy's own settings.
 func onlineSettings(cfg core.Config) core.Config {
-	cfg.Share, cfg.Discover, cfg.LocalDashboard, cfg.LocalCatchAll, cfg.LocalRequestLog, cfg.AutoUpdate = false, false, false, false, "", false
+	cfg.Tailscale, cfg.Cloudflare, cfg.CloudflareZone, cfg.CloudflareHost = false, false, "", ""
+	cfg.Discover, cfg.LocalDashboard, cfg.LocalCatchAll, cfg.LocalRequestLog, cfg.AutoUpdate = false, false, false, "", false
 	return cfg
 }
 

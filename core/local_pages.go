@@ -269,6 +269,12 @@ func writeBadGateway(w http.ResponseWriter, r *http.Request, rt localRoute, err 
 
 // ---------------------------------------------------------------- the dashboard
 
+// linkView is one of an app's links online, for the page.
+type linkView struct {
+	Provider string
+	L        *onlineLink
+}
+
 // appStatus is one running name, with its traffic since this proxy started.
 type appStatus struct {
 	Name     string        `json:"name"`
@@ -288,7 +294,7 @@ type appStatus struct {
 	P95ms    float64       `json:"p95ms"`
 	Process  *ProcessStats `json:"process,omitempty"` // CPU and memory of PID and what it started (not on Windows)
 	Exited   bool          `json:"exited,omitempty"`  // its process is gone; a found name stays listed a few scans, in case it restarts
-	Online   *onlineLink   `json:"online,omitempty"`  // its Tailscale link, while tsp (or the desktop app) shares it
+	Links    appLinkSet    `json:"links"`             // its links online: Tailscale, Cloudflare
 }
 
 // proxyStatus is the proxy's health, as `tsp stats` and `tsp doctor` report it.
@@ -306,8 +312,7 @@ type proxyStatus struct {
 	SetAside        map[string]string `json:"setAside,omitempty"` // release → why
 	Discovery       watchStatus       `json:"discovery"`          // the watcher: on/off, interval, range, problems (routes are in apps)
 	CatchAll        bool              `json:"catchAll"`           // a name nothing serves gets a page (off: no answer)
-	Online          *onlineShare      `json:"online,omitempty"`   // the share putting apps online, if one runs
-	Share           bool              `json:"share"`              // sharing online is on in the config
+	Sharing         shareStatus       `json:"sharing"`            // sharing online, per provider
 	HTTPRedirect    bool              `json:"httpRedirect"`
 	HTTPNote        string            `json:"httpNote,omitempty"`
 	AutoUpdate      bool              `json:"autoUpdate"`
@@ -336,7 +341,7 @@ func newDashboardStatus(dir string, reg *localRegistry, w *localWatcher, m *prox
 		Discovery: w.status(),
 	}
 	cfg, _, _, _ := LoadConfig()
-	ps.CatchAll, ps.Share = cfg.LocalCatchAll, cfg.Share
+	ps.CatchAll, ps.Sharing = cfg.LocalCatchAll, readShareStatus(dir)
 	ps.Discovery.Routes = nil
 
 	if ps.Mode == "" {
@@ -353,10 +358,7 @@ func newDashboardStatus(dir string, reg *localRegistry, w *localWatcher, m *prox
 	}
 	ds := dashboardStatus{Proxy: ps, Apps: []appStatus{}, Examples: examplesFor(""), Docs: docsURL}
 	routes := allRoutes(reg, w)
-	links, share, sharing := appLinks(dir, routes)
-	if sharing {
-		ds.Proxy.Online = &onlineShare{Mode: share.Mode, Base: share.Base, PID: share.PID, Problem: share.Problem, Fix: share.Fix}
-	}
+	links, _, _ := appLinks(dir, routes)
 	pids := make([]int, len(routes))
 	for i, rt := range routes {
 		pids[i] = rt.PID
@@ -377,9 +379,7 @@ func newDashboardStatus(dir string, reg *localRegistry, w *localWatcher, m *prox
 				a.Uptime = shortDuration(time.Duration(st.UpSeconds * float64(time.Second)))
 			}
 		}
-		if l, ok := links[rt.Port]; ok {
-			a.Online = &l
-		}
+		a.Links = links[rt.Port]
 		if rs, ok := snap.Routes[rt.Name]; ok {
 			a.Requests, a.Failed, a.S4xx, a.S5xx = rs.Requests, rs.Errors, rs.S4xx, rs.S5xx
 			a.P50ms = float64(rs.percentile(0.50).Microseconds()) / 1000
@@ -567,6 +567,7 @@ var pageTemplates = template.Must(template.New("pages").Funcs(template.FuncMap{
 	"ms":        func(v float64) string { return fmtMs(v) },
 	"keys":      sortedKeys,
 	"hasPrefix": strings.HasPrefix,
+	"link":      func(provider string, l *onlineLink) linkView { return linkView{Provider: provider, L: l} },
 }).Parse(pageHTML))
 
 const pageHTML = `
@@ -584,7 +585,8 @@ table.apps td{vertical-align:middle}table.apps td.n{white-space:nowrap}.app{min-
 .link{display:flex;align-items:center;gap:8px;white-space:nowrap;line-height:1.5}.link+.link{margin-top:2px}.link a{overflow:hidden;text-overflow:ellipsis}
 .link.later .mono{color:var(--muted)}.link.later .tag{border-style:dashed}
 .tag{flex:none;width:52px;text-align:center;font-size:11px;line-height:18px;border-radius:4px;border:1px solid var(--line);color:var(--muted)}
-.tag.public{color:var(--ok);border-color:currentColor}.tag.tailnet{color:var(--accent);border-color:currentColor}
+.tag{width:72px}.tag.tailscale{color:var(--accent);border-color:currentColor}.tag.cloudflare{color:#f38020;border-color:currentColor}.note{font-size:12px;color:var(--muted)}
+.prov{display:flex;align-items:center;gap:8px;flex-wrap:wrap;line-height:1.9}.prov.bad{color:var(--fg)}.prov .cp{margin-left:0}
 .meta{margin-top:4px;font-size:12.5px;color:var(--muted)}.meta .mono{font-size:12px}
 .cp{flex:none;padding:0 7px;font-size:11px;line-height:18px;color:var(--muted)}.cp:hover{color:var(--fg)}tr.gone td{opacity:.6}
 .share{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:0 0 12px}.share.bad{border-color:var(--bad)}.share .cp{margin-left:4px}
@@ -603,6 +605,8 @@ dialog dl{margin:14px 0}dialog dd{word-break:break-all}.cmds{display:grid;grid-t
 dialog[data-state=ready] #sd-force{background:var(--bg);color:var(--bad);border-color:var(--bad)}
 dialog:not([data-state=ready]) #sd-stop,dialog:not([data-state=ready]):not([data-state=failed]) #sd-force,dialog[data-state=manual] .force-runs,dialog:not([data-state=ready]):not([data-state=failed]):not([data-state=manual]) .plan,dialog[data-state=manual] .runs{display:none}
 </style>{{end}}
+
+{{define "link"}}<div class="link{{if not .L.Shared}} later{{end}}" title="{{.Provider}}: {{if .L.Public}}anyone with it reaches the app{{else}}your tailnet only{{end}}{{if not .L.Shared}}. Not online yet: it opens nothing until {{.Provider}} sharing is online{{end}}"><span class="tag {{.Provider}}">{{.Provider}}</span>{{if .L.Shared}}<a class="mono" href="{{.L.URL}}">{{.L.URL}}</a>{{else}}<span class="mono">{{.L.URL}}</span>{{end}}<button type="button" class="cp" data-copy="{{.L.URL}}" aria-label="Copy {{.L.URL}}">Copy</button>{{if not .L.Public}}<span class="note">tailnet</span>{{end}}</div>{{end}}
 
 {{define "examples"}}<div class="wrap"><table><tbody>{{range .}}<tr><td>{{.Stack}}</td><td class="mono">{{.Command}}</td><td class="muted">{{.Note}}</td></tr>{{end}}</tbody></table></div>{{end}}
 
@@ -642,13 +646,13 @@ dialog:not([data-state=ready]) #sd-stop,dialog:not([data-state=ready]):not([data
 <p class="muted">Served by tsp {{.Proxy.Version}} on this machine. Updates by itself every few seconds.</p>
 <div id="live">
 <h2>Running</h2>
-{{if .Apps}}{{with .Proxy.Online}}{{if .Problem}}<p class="share bad"><b>Sharing online is on, but not online:</b> {{.Problem}}. Fix: {{if hasPrefix .Fix "https://"}}<a href="{{.Fix}}">{{.Fix}}</a>{{else}}<code>{{.Fix}}</code><button type="button" class="cp" data-copy="{{.Fix}}" aria-label="Copy {{.Fix}}">Copy</button>{{end}}. tsp keeps trying every few seconds.</p>{{else}}<p class="share">Shared online through Tailscale {{if eq .Mode "funnel"}}Funnel (anyone with a link){{else}}Serve (your tailnet only){{end}} at <a class="mono" href="{{.Base}}/">{{.Base}}</a> <button type="button" class="cp" data-copy="{{.Base}}/" aria-label="Copy {{.Base}}">Copy</button>, by this proxy, after reboots too. Each app's link is under its local name. <code>tsp configure --share=false</code> turns it off.</p>{{end}}{{else}}{{if .Proxy.Share}}<p class="share">Sharing online starts within seconds: each app's Tailscale link (greyed below) opens once it is online.</p>{{else}}<p class="share"><b>Sharing online is off.</b> The Tailscale links below (greyed) open nothing until it is on: <code>tsp configure --share</code><button type="button" class="cp" data-copy="tsp configure --share" aria-label="Copy tsp configure --share">Copy</button> (anyone with a link), add <code>--private</code> for your tailnet only.</p>{{end}}{{end}}<div class="wrap"><table class="apps"><thead><tr><th>App</th><th class="n">Port</th><th class="n">PID</th><th class="n">Up</th><th class="n">CPU</th><th class="n">Memory</th><th class="n">Requests</th><th class="n">Failed</th><th class="n">p50</th><th class="n">p95</th><th><span class="sr">Stop</span></th></tr></thead><tbody>
+{{if .Apps}}<div class="share">{{range .Proxy.Sharing.List}}<div class="prov{{if and .On (not .Online) .Problem}} bad{{end}}"><span class="tag {{.Name}}">{{.Name}}</span>{{if not .On}}<span class="muted">off</span> · <code>{{.Enable}}</code><button type="button" class="cp" data-copy="{{.Enable}}" aria-label="Copy {{.Enable}}">Copy</button> · <a href="{{.Docs}}">how it works</a>{{else if .Online}}<span class="ok">online</span> · {{if eq .Access "tailnet"}}your tailnet only{{else}}anyone with a link{{end}} · <span class="mono">{{.Base}}</span> · {{.Apps}} apps{{if .Detail}} · {{.Detail}}{{end}}{{else if .Problem}}<span class="warn">not online</span>: {{.Problem}}. Fix: {{if hasPrefix .Fix "https://"}}<a href="{{.Fix}}">{{.Fix}}</a>{{else}}<code>{{.Fix}}</code><button type="button" class="cp" data-copy="{{.Fix}}" aria-label="Copy {{.Fix}}">Copy</button>{{end}} (tsp keeps trying) · <a href="{{.Docs}}">help</a>{{else}}<span class="muted">starting…</span>{{end}}</div>{{end}}</div><div class="wrap"><table class="apps"><thead><tr><th>App</th><th class="n">Port</th><th class="n">PID</th><th class="n">Up</th><th class="n">CPU</th><th class="n">Memory</th><th class="n">Requests</th><th class="n">Failed</th><th class="n">p50</th><th class="n">p95</th><th><span class="sr">Stop</span></th></tr></thead><tbody>
 {{range .Apps}}<tr{{if .Exited}} class="gone"{{end}}><td class="app">
 <div class="link"><span class="tag">local</span><a href="{{.URL}}">{{.URL}}</a><button type="button" class="cp" data-copy="{{.URL}}" aria-label="Copy {{.URL}}">Copy</button></div>
-{{with .Online}}<div class="link{{if not .Shared}} later{{end}}" title="{{if .Shared}}Online now{{else}}Not online yet: this address opens nothing (it has no DNS record) until you run tsp{{if not .Public}} --private{{end}}{{end}}: {{if .Public}}anyone with it reaches the app (Tailscale Funnel){{else}}your tailnet only (Tailscale Serve, or the project says private){{end}}"><span class="tag {{if .Public}}public{{else}}tailnet{{end}}">{{if .Public}}public{{else}}tailnet{{end}}</span>{{if .Shared}}<a class="mono" href="{{.URL}}">{{.URL}}</a>{{else}}<span class="mono">{{.URL}}</span>{{end}}<button type="button" class="cp" data-copy="{{.URL}}" aria-label="Copy {{.URL}}">Copy</button></div>{{end}}
+{{with .Links.Tailscale}}{{template "link" (link "tailscale" .)}}{{end}}{{with .Links.Cloudflare}}{{template "link" (link "cloudflare" .)}}{{end}}
 <div class="meta">{{if eq .Source "run"}}tsp run{{else}}found{{end}}{{if .Runtime}} · {{.Runtime}}{{end}}{{if .Dir}} · <span class="mono" title="{{.Dir}}">{{home .Dir}}</span>{{end}}</div></td>
 <td class="n mono">{{.Port}}</td><td class="n mono">{{.PID}}</td><td class="n">{{if .Exited}}<span class="warn" title="Its process is gone; the name stays a few scans in case it restarts">exited</span>{{else}}{{.Uptime}}{{end}}</td>{{with .Process}}<td class="n" title="{{.Procs}} processes">{{.CPUText}}</td><td class="n" title="{{.Procs}} processes">{{.MemoryText}}</td>{{else}}<td class="n muted">–</td><td class="n muted">–</td>{{end}}<td class="n">{{.Requests}}</td><td class="n{{if .Failed}} warn{{end}}">{{.Failed}}</td><td class="n">{{ms .P50ms}}</td><td class="n">{{ms .P95ms}}</td><td>{{if and .PID (ne .Runtime "docker") (not .Exited)}}<button type="button" class="stop" data-stop="{{.Name}}" aria-label="Stop {{.URL}}">Stop</button>{{end}}</td></tr>{{end}}
-</tbody></table></div><p class="muted"><b>local</b>: this machine. <b>public</b> or <b>tailnet</b>: its Tailscale link, for anyone with it (Funnel) or your tailnet only (Serve); greyed, with a dashed tag and not clickable, until you share with <code>tsp</code>: before that the address opens nothing. <b>tsp run</b>: started with tsp run; <b>found</b>: a dev server tsp found by itself. CPU and memory are the app's process and every process it started, now. Requests since this proxy started; p50 and p95 are times to the first byte. <b>Stop</b> shows what it ends and the command it runs before it does.</p>
+</tbody></table></div><p class="muted"><b>local</b>: this machine. <b>tailscale</b> and <b>cloudflare</b>: its links online (marked <i>tailnet</i> when only your tailnet reaches it); greyed, with a dashed tag and not clickable, until that provider is online: before that the address opens nothing. <code>tsp ls</code> prints them all, <code>tsp url &lt;app&gt; --cloudflare</code> one. <b>tsp run</b>: started with tsp run; <b>found</b>: a dev server tsp found by itself. CPU and memory are the app's process and every process it started, now. Requests since this proxy started; p50 and p95 are times to the first byte. <b>Stop</b> shows what it ends and the command it runs before it does.</p>
 {{else}}<p class="muted">No apps are running. Start one below.</p>{{end}}
 <h2>Proxy</h2><dl>
 <dt>Serving</dt><dd>tsp {{.Proxy.Version}} ({{.Proxy.Mode}}, pid {{.Proxy.PID}}), up {{.Proxy.Uptime}}{{if .Proxy.Supervisor}}; boot service tsp {{.Proxy.Supervisor}}{{end}}</dd>
@@ -656,7 +660,7 @@ dialog:not([data-state=ready]) #sd-stop,dialog:not([data-state=ready]):not([data
 {{with .Proxy.SetAside}}<dt>Set aside</dt><dd>{{range $v := keys .}}<div class="mono">{{$v}}: {{index $.Proxy.SetAside $v}}</div>{{end}}</dd>{{end}}
 <dt>Discovery</dt><dd>{{if .Proxy.Discovery.Enabled}}finds dev servers on ports {{.Proxy.Discovery.Range}}: scans every {{.Proxy.Discovery.Every}}, and at once for a name it does not know{{else}}off: only tsp run apps (tsp configure --discover turns it on){{end}}</dd>
 {{range .Proxy.Discovery.Problems}}<dt>Skipped</dt><dd class="warn">{{.}}</dd>{{end}}
-<dt>Online</dt><dd>{{with .Proxy.Online}}{{if .Problem}}<span class="warn">on, not online</span>: {{.Problem}} (fix: {{.Fix}}){{else}}shared through Tailscale {{if eq .Mode "funnel"}}Funnel: anyone with a link{{else}}Serve: your tailnet only{{end}} at <a class="mono" href="{{.Base}}/">{{.Base}}</a> (pid {{.PID}}){{end}}{{else}}{{if .Proxy.Share}}on: starting{{else}}off (tsp configure --share turns it on){{end}}{{end}}</dd>
+<dt>Online</dt><dd>{{range .Proxy.Sharing.List}}<div>{{.Name}}: {{if not .On}}off ({{.Enable}}){{else if .Online}}online, {{if eq .Access "tailnet"}}your tailnet only{{else}}anyone with a link{{end}}, {{.Base}}{{else if .Problem}}<span class="warn">not online</span>: {{.Problem}} (fix: {{.Fix}}){{else}}starting{{end}}</div>{{end}}</dd>
 <dt>Other names</dt><dd>{{if .Proxy.CatchAll}}a name nothing serves gets a page listing what runs (tsp configure --catch-all=false: no answer){{else}}a name nothing serves gets no answer, as if nothing listened (tsp configure --catch-all: a page listing what runs){{end}}</dd>
 <dt>http://</dt><dd>{{if .Proxy.HTTPRedirect}}<span class="ok">redirects to https</span>: http://&lt;name&gt;.localhost opens the same page over https{{else}}<span class="warn">not redirected</span>: {{.Proxy.HTTPNote}}{{end}}</dd>
 <dt>Updates</dt><dd>{{if .Proxy.AutoUpdate}}automatic{{if .Proxy.UpdateChecked}}, checked {{.Proxy.UpdateChecked}}{{end}}{{if .Proxy.Latest}}, latest {{.Proxy.Latest}}{{end}}{{else}}off (tsp configure --auto-update turns them on){{end}}</dd>

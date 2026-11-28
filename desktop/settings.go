@@ -53,8 +53,7 @@ func (u *ui) settingsRows(cfg core.Config) row {
 		group("Scan Every "+strconv.Itoa(cfg.Interval)+"s", interval...),
 		group("Drop a Stopped App", drop...),
 
-		heading("Sharing online"),
-		flag("Share Every Dev Server Online", cfg.Share, func(c *core.Config, v bool) { c.Share = v }).withTip("On: each gets its Tailscale link, after reboots too"),
+		heading("Tailscale"),
 		group("HTTPS Port: "+strconv.Itoa(cfg.HTTPSPort), https...),
 		flag("Send the Public Host to Apps (X-Forwarded-Host)", cfg.ForwardHost, func(c *core.Config, v bool) { c.ForwardHost = v }),
 		flag("Treat - and _ Alike in Paths", cfg.MatchSeparators, func(c *core.Config, v bool) { c.MatchSeparators = v }),

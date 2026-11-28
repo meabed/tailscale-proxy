@@ -1,0 +1,232 @@
+package core
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// fakeCloudflare is the slice of the Cloudflare API the share uses.
+type fakeCloudflare struct {
+	mu      sync.Mutex
+	token   string            // the token it accepts (or the key, with email "me@x")
+	tunnels map[string]string // id → name
+	records map[string]cfRecord
+	ingress string
+	n       int
+}
+
+func newFakeCloudflare(t *testing.T, token string) *fakeCloudflare {
+	f := &fakeCloudflare{token: token, tunnels: map[string]string{}, records: map[string]cfRecord{}}
+	srv := httptest.NewServer(http.HandlerFunc(f.serve))
+	t.Cleanup(srv.Close)
+	saved := cloudflareAPI
+	cloudflareAPI = srv.URL
+	t.Cleanup(func() { cloudflareAPI = saved })
+	return f
+}
+
+func (f *fakeCloudflare) serve(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	reply := func(code int, result any) {
+		w.WriteHeader(code)
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": code < 300, "result": result, "errors": []map[string]string{{"message": http.StatusText(code)}}})
+	}
+	authed := r.Header.Get("Authorization") == "Bearer "+f.token || r.Header.Get("X-Auth-Key") == f.token && r.Header.Get("X-Auth-Email") == "me@x"
+	if !authed {
+		reply(403, nil)
+		return
+	}
+	p, q := r.URL.Path, r.URL.Query()
+	switch {
+	case p == "/zones":
+		if q.Get("name") != "tag.ai" {
+			reply(200, []any{})
+			return
+		}
+		reply(200, []map[string]any{{"id": "z1", "name": "tag.ai", "status": "active", "account": map[string]string{"id": "a1", "name": "Acme"}}})
+	case p == "/accounts/a1/cfd_tunnel" && r.Method == http.MethodGet:
+		var out []map[string]string
+		for id, name := range f.tunnels {
+			if q.Get("name") == "" || q.Get("name") == name {
+				out = append(out, map[string]string{"id": id, "name": name})
+			}
+		}
+		reply(200, out)
+	case p == "/accounts/a1/cfd_tunnel" && r.Method == http.MethodPost:
+		var b map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		f.n++
+		id := "t" + string(rune('0'+f.n))
+		f.tunnels[id] = b["name"]
+		reply(200, map[string]string{"id": id, "name": b["name"]})
+	case strings.HasSuffix(p, "/token"):
+		reply(200, "connector-token")
+	case strings.HasSuffix(p, "/configurations"):
+		b, _ := io.ReadAll(r.Body)
+		f.ingress = string(b)
+		reply(200, nil)
+	case strings.HasPrefix(p, "/accounts/a1/cfd_tunnel/") && r.Method == http.MethodDelete:
+		delete(f.tunnels, strings.Split(strings.TrimPrefix(p, "/accounts/a1/cfd_tunnel/"), "/")[0])
+		reply(200, nil)
+	case p == "/zones/z1/dns_records" && r.Method == http.MethodGet:
+		var out []cfRecord
+		for _, rec := range f.records {
+			if (q.Get("content") == "" || rec.Content == q.Get("content")) && (q.Get("name") == "" || rec.Name == q.Get("name")) {
+				out = append(out, rec)
+			}
+		}
+		reply(200, out)
+	case p == "/zones/z1/dns_records" && r.Method == http.MethodPost:
+		var rec cfRecord
+		_ = json.NewDecoder(r.Body).Decode(&rec)
+		f.n++
+		rec.ID = "r" + string(rune('0'+f.n))
+		f.records[rec.ID] = rec
+		reply(200, rec)
+	case strings.HasPrefix(p, "/zones/z1/dns_records/") && r.Method == http.MethodDelete:
+		delete(f.records, strings.TrimPrefix(p, "/zones/z1/dns_records/"))
+		reply(200, nil)
+	default:
+		reply(404, nil)
+	}
+}
+
+func (f *fakeCloudflare) names() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for _, r := range f.records {
+		out = append(out, r.Name)
+	}
+	return out
+}
+
+func TestCloudflareHostname(t *testing.T) {
+	cfg := Config{CloudflareZone: "tag.ai", CloudflareHost: "{app}-{machine}"}
+	if h, err := cloudflareHostname(cfg, "api.any-xyz", "bigfoot"); err != nil || h != "api-any-xyz-bigfoot.tag.ai" {
+		t.Errorf("got %q, %v", h, err)
+	}
+	cfg.CloudflareHost = "{app}.{machine}"
+	if h, _ := cloudflareHostname(cfg, "web", "bigfoot"); h != "web.bigfoot.tag.ai" {
+		t.Errorf("two levels: %q", h)
+	}
+	cfg.CloudflareHost = "{app}_x"
+	if _, err := cloudflareHostname(cfg, "web", "m"); err == nil {
+		t.Error("a hostname with _ passed")
+	}
+}
+
+func TestCloudflareSync_tunnelIngressAndOnlyItsOwnRecords(t *testing.T) {
+	f := newFakeCloudflare(t, "tok")
+	f.records["other"] = cfRecord{ID: "other", Type: "CNAME", Name: "taken-box.tag.ai", Content: "elsewhere.example.com"}
+	cfg := Config{CloudflareZone: "tag.ai", CloudflareHost: "{app}-{machine}"}
+	var c cloudflareShare
+	ctx := context.Background()
+	if err := c.sync(ctx, cfg, "box", "127.0.0.1:18444", cfAuth{Token: "tok"}, []string{"web-box.tag.ai", "api-box.tag.ai"}); err != nil {
+		t.Fatal(err)
+	}
+	if c.tunnel.Name != "tsp-box" || c.token != "connector-token" || !strings.Contains(f.ingress, "http://127.0.0.1:18444") {
+		t.Fatalf("tunnel %+v token %q ingress %s", c.tunnel, c.token, f.ingress)
+	}
+	if got := f.names(); len(got) != 3 {
+		t.Fatalf("records = %v", got)
+	}
+	// An app gone, one whose name someone else holds: tsp removes only its own.
+	err := c.sync(ctx, cfg, "box", "127.0.0.1:18444", cfAuth{Token: "tok"}, []string{"web-box.tag.ai", "taken-box.tag.ai"})
+	if err == nil || !strings.Contains(err.Error(), "taken-box.tag.ai") {
+		t.Errorf("a name tsp did not make: %v", err)
+	}
+	got := strings.Join(f.names(), ",")
+	if strings.Contains(got, "api-box") || !strings.Contains(got, "taken-box") || !strings.Contains(got, "web-box") {
+		t.Errorf("records = %s", got)
+	}
+	// Again: the same tunnel, nothing new.
+	if err := c.sync(ctx, cfg, "box", "127.0.0.1:18444", cfAuth{Token: "tok"}, []string{"web-box.tag.ai"}); err != nil || len(f.tunnels) != 1 {
+		t.Errorf("second sync: %v, tunnels %v", err, f.tunnels)
+	}
+}
+
+func TestCloudflareAuth_tokenThenKeyAndEnvFile(t *testing.T) {
+	f := newFakeCloudflare(t, "the-key")
+	ctx := context.Background()
+	if _, err := newCFClient(cfAuth{Token: "wrong"}).checkAccess(ctx, "tag.ai"); err == nil {
+		t.Error("a refused token passed")
+	} else if problem, fix, docs := cloudflareProblem(err, "tag.ai"); !strings.Contains(problem, "refused") || fix != tokenPage || docs != docsCloudflareToken {
+		t.Errorf("problem %q fix %q docs %q", problem, fix, docs)
+	}
+	if z, err := newCFClient(cfAuth{Key: "the-key", Email: "me@x"}).checkAccess(ctx, "tag.ai"); err != nil || z.Account.ID != "a1" {
+		t.Errorf("the Global API Key: %+v %v", z, err)
+	}
+	if _, err := newCFClient(cfAuth{Key: "the-key", Email: "me@x"}).checkAccess(ctx, "nope.ai"); err == nil {
+		t.Error("an unknown zone passed")
+	}
+	_ = f
+
+	env := filepath.Join(t.TempDir(), ".env")
+	_ = os.WriteFile(env, []byte("# infra\nexport CLOUDFLARE_API_TOKEN=\"abc\"\nCLOUDFLARE_EMAIL=me@x # who\nCLOUDFLARE_API_KEY='k'\n"), 0o600)
+	vals, err := readEnvFile(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := authFrom(func(k string) string { return vals[k] })
+	if a.Token != "abc" || a.Key != "k" || a.Email != "me@x" || a.only("key").Token != "" {
+		t.Errorf("env file = %+v", a)
+	}
+}
+
+func TestSecrets_onlyTheUserReadsThem(t *testing.T) {
+	dir := t.TempDir()
+	if err := saveSecrets(dir, secrets{CloudflareToken: "abc"}); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(secretsPath(dir))
+	if err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("secrets.json mode = %v, %v", fi.Mode().Perm(), err)
+	}
+	if loadSecrets(dir).CloudflareToken != "abc" {
+		t.Error("the token did not round-trip")
+	}
+}
+
+func TestCloudflarePurge_deletesTheTunnelAndItsRecords(t *testing.T) {
+	f := newFakeCloudflare(t, "tok")
+	withMachine(t, "box.tail.ts.net")
+	cfg := Config{CloudflareZone: "tag.ai", CloudflareHost: "{app}-{machine}"}
+	var c cloudflareShare
+	if err := c.sync(context.Background(), cfg, "box", "127.0.0.1:1", cfAuth{Token: "tok"}, []string{"web-box.tag.ai"}); err != nil {
+		t.Fatal(err)
+	}
+	n, err := purgeCloudflare(context.Background(), cfg, cfAuth{Token: "tok"})
+	if err != nil || n != 1 || len(f.tunnels) != 0 || len(f.names()) != 0 {
+		t.Errorf("purge: %d %v tunnels %v records %v", n, err, f.tunnels, f.names())
+	}
+}
+
+func TestCloudflareHostHandler_routesByHostnameAndListsNothing(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "app "+r.Host+" "+r.URL.Path) }))
+	t.Cleanup(up.Close)
+	port := up.Listener.Addr().(*net.TCPAddr).Port
+	var c cloudflareShare
+	c.routes.Store("web-box.tag.ai", Service{Slug: "web", Port: port})
+	h := c.hostHandler(false, newProxyMetrics())
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "https://web-box.tag.ai/pricing", nil))
+	if !strings.Contains(rec.Body.String(), "/pricing") || !strings.Contains(rec.Body.String(), "localhost:") {
+		t.Errorf("routed: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "https://other-box.tag.ai/", nil))
+	if rec.Code != 404 || strings.Contains(rec.Body.String(), "web") {
+		t.Errorf("unknown host: %d %s", rec.Code, rec.Body.String())
+	}
+}

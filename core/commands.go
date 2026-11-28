@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"time"
 )
 
 func cmdConfigure(argv []string) int {
@@ -15,12 +14,9 @@ func cmdConfigure(argv []string) int {
 	fs.StringVar(&cfg.Ports, "ports", cfg.Ports, "port range or single port to scan")
 	fs.BoolVar(&cfg.All, "all", cfg.All, "include all listeners")
 	fs.StringVar(&cfg.Runtimes, "runtimes", cfg.Runtimes, "comma-separated runtimes")
-	fs.BoolVar(&cfg.Share, "share", cfg.Share, "the local HTTPS proxy shares every dev server online, after reboots too (default on; --share=false: off)")
-	fs.BoolVar(&cfg.Private, "private", cfg.Private, "share privately via Serve (your tailnet only) instead of Funnel")
 	fs.StringVar(&cfg.Bind, "bind", cfg.Bind, "proxy listen address")
 	fs.IntVar(&cfg.Port, "port", cfg.Port, "local proxy HTTP port")
 	fs.IntVar(&cfg.Interval, "interval", cfg.Interval, "re-scan period (seconds)")
-	fs.IntVar(&cfg.HTTPSPort, "https-port", cfg.HTTPSPort, "public/tailnet HTTPS port")
 	fs.IntVar(&cfg.DeregisterCycles, "deregister-cycles", cfg.DeregisterCycles, "missing scans before removal")
 	fs.BoolVar(&cfg.LogRequests, "log-requests", cfg.LogRequests, "log each proxied request")
 	fs.BoolVar(&cfg.ForwardHost, "forward-host", cfg.ForwardHost, "forward the public host to apps")
@@ -60,89 +56,46 @@ func cmdConfigure(argv []string) int {
 	return 0
 }
 
-func cmdReset(argv []string) int {
-	cfg, _, _, _ := LoadConfig()
-	fs := flag.NewFlagSet("reset", flag.ContinueOnError)
-	private := fs.Bool("private", cfg.Private, "reset the Serve entry instead of Funnel")
-	if code, stop := parseFlags(fs, argv); stop {
-		return code
-	}
-	mode := modeOf(*private)
-	if dir, err := stateDir(); err == nil {
-		if _, ok := proxyShare(dir, 0); ok {
-			fmt.Fprintln(os.Stderr, "tsp reset: the local HTTPS proxy shares online and would put the entry back: tsp configure --share=false turns sharing off and removes it")
-			return 1
-		}
-	}
-	if err := exposeReset(execRunner{}, mode); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	fmt.Printf("%s reset.\n", mode.label())
-	return 0
-}
-
-func cmdStatus(argv []string) int {
-	mode, dcfg, httpsPort, exit := queryConfig(argv)
-	if exit >= 0 {
-		return exit
-	}
-	if out, err := exposeStatus(execRunner{}, mode); err != nil {
-		fmt.Fprintln(os.Stderr, "status:", err)
-	} else {
-		fmt.Printf("%s status:\n%s\n", mode.label(), out)
-	}
-	code := printDiscovered(dcfg, mode, httpsPort)
-	if dir, err := stateDir(); err == nil {
-		if rows := summarize(readHistory(dir, time.Now().Add(-time.Hour)), "start"); len(rows) > 0 {
-			printSummaries("Requests per project, last hour (tsp stats --since 24h for more)", rows)
-		}
-	}
-	return code
-}
-
-func cmdList(argv []string) int {
-	mode, dcfg, httpsPort, exit := queryConfig(argv)
-	if exit >= 0 {
-		return exit
-	}
-	return printDiscovered(dcfg, mode, httpsPort)
-}
-
-// shareCheck is sharing online as the local HTTPS proxy runs it.
-func shareCheck() check {
-	cfg, _, _, _ := LoadConfig()
+// shareChecks are sharing online, one check per provider.
+func shareChecks() []check {
 	dir, err := stateDir()
-	switch {
-	case err != nil:
-		return check{Name: "sharing online", Detail: err.Error()}
-	case !cfg.Share:
-		return check{Name: "sharing online is off", OK: true, Note: "tsp configure --share turns it on: every dev server gets a Tailscale link, after reboots too"}
+	if err != nil {
+		return []check{{Name: "sharing online", Detail: err.Error()}}
 	}
-	px, running := runningProxy(dir)
-	st, ok := proxyShare(dir, 0)
-	switch {
-	case !running:
-		return check{Name: "sharing online: the local HTTPS proxy runs it, and it is not running", Fix: "tsp service install"}
-	case !ok:
-		return check{Name: "sharing online: the proxy (tsp " + px.Version + ") has not shared yet", OK: true, Note: "a tsp before 1.22 does not share: it moves to this one by itself within a minute"}
-	case st.Problem != "":
-		return check{Name: "sharing online: " + st.Problem, Fix: st.Fix}
+	var checks []check
+	for _, p := range readShareStatus(dir).List() {
+		switch {
+		case !p.On:
+			checks = append(checks, check{Name: p.Name + ": off", OK: true, Note: p.Enable + " turns it on"})
+		case p.Online:
+			who := "anyone with a link"
+			if p.Access == "tailnet" {
+				who = "your tailnet only"
+			}
+			checks = append(checks, check{Name: fmt.Sprintf("%s: online at %s, %s (%s)", p.Name, p.Base, who, plural(p.Apps, "app")), OK: true})
+		case p.Problem != "":
+			checks = append(checks, check{Name: p.Name + ": not online: " + p.Problem, Fix: p.Fix})
+		default:
+			checks = append(checks, check{Name: p.Name + ": starting", OK: true, Note: "the local HTTPS proxy brings it online within seconds"})
+		}
 	}
-	scope := "Funnel, anyone with a link"
-	if st.Mode == "serve" {
-		scope = "Serve, your tailnet only"
-	}
-	return check{Name: fmt.Sprintf("sharing online (%s) at %s/: %s", scope, st.Base, plural(len(st.Apps), "app")), OK: true}
+	return checks
 }
 
 func cmdDoctor(argv []string) int {
-	mode, dcfg, _, exit := queryConfig(argv)
-	if exit >= 0 {
-		return exit
+	if code, stop := parseFlags(flag.NewFlagSet("doctor", flag.ContinueOnError), argv); stop {
+		return code
 	}
+	cfg, _, _, _ := LoadConfig()
+	rng, err := parsePortRange(cfg.Ports)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	mode := modeOf(cfg.Private)
+	dcfg := discoverConfig{rng: rng, all: cfg.All, runtimes: parseRuntimes(cfg.Runtimes), docker: cfg.Docker}
 	fmt.Println("Sharing online (https://<machine>.<tailnet>.ts.net/<project>/, through Tailscale)")
-	exposeOK := printChecks(append(runDoctor(execRunner{}, newDiscoverer(execRunner{}), dcfg, mode), shareCheck()))
+	exposeOK := printChecks(append(runDoctor(execRunner{}, newDiscoverer(execRunner{}), dcfg, mode), shareChecks()...))
 	fmt.Println("\nLocal HTTPS names (https://<name>.localhost: every dev server found, and tsp run apps)")
 	s, supported := servicePlatform()
 	checks, err := localHTTPSChecks(s, supported)
@@ -180,97 +133,4 @@ func parseFlags(fs *flag.FlagSet, argv []string) (code int, stop bool) {
 		return 0, true
 	}
 	return 2, true
-}
-
-// queryConfig parses the shared discovery/mode flags (seeded from saved config)
-// for list/status/doctor. exit >= 0: stop with that code (help, a bad flag or
-// a bad --ports, which is printed).
-func queryConfig(argv []string) (mode Mode, dcfg discoverConfig, httpsPort, exit int) {
-	cfg, _, _, _ := LoadConfig()
-	fs := flag.NewFlagSet("query", flag.ContinueOnError)
-	portsRaw := fs.String("ports", cfg.Ports, "port range or single port")
-	all := fs.Bool("all", cfg.All, "include all listeners")
-	runtimesRaw := fs.String("runtimes", cfg.Runtimes, "comma-separated runtimes")
-	private := fs.Bool("private", cfg.Private, "private (Serve) mode")
-	port := fs.Int("https-port", cfg.HTTPSPort, "public/tailnet HTTPS port")
-	docker := fs.Bool("docker", cfg.Docker, "also query Docker API for containers")
-	if code, stop := parseFlags(fs, argv); stop {
-		return 0, discoverConfig{}, 0, code
-	}
-	rng, err := parsePortRange(*portsRaw)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 0, discoverConfig{}, 0, 2
-	}
-	return modeOf(*private), discoverConfig{rng: rng, all: *all, runtimes: parseRuntimes(*runtimesRaw), docker: *docker}, *port, -1
-}
-
-// cmdRoutes lists the names served at https://<name>.localhost: tsp run's (from
-// the route files) and the ones the proxy found (from its admin socket).
-func cmdRoutes(argv []string) int {
-	fs := flag.NewFlagSet("routes", flag.ContinueOnError)
-	asJSON := fs.Bool("json", false, "print JSON")
-	if err := fs.Parse(argv); err != nil {
-		if err == flag.ErrHelp {
-			return 0
-		}
-		return 2
-	}
-	dir, err := stateDir()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	_, routes, notes := currentRoutes(dir)
-	links, _, sharing := appLinks(dir, routes)
-	if *asJSON {
-		type routeJSON struct {
-			localRoute
-			Online *onlineLink `json:"online,omitempty"` // its Tailscale link, while tsp shares it
-		}
-		out := []routeJSON{}
-		for _, rt := range routes {
-			r := routeJSON{localRoute: rt}
-			if l, ok := links[rt.Port]; ok {
-				r.Online = &l
-			}
-			out = append(out, r)
-		}
-		b, _ := json.MarshalIndent(out, "", "  ")
-		fmt.Println(string(b))
-		return 0
-	}
-	if len(routes) == 0 {
-		fmt.Println("No apps are running. Start a dev server as usual: tsp finds it and serves it at https://<folder>.localhost")
-		fmt.Println("(name it with .tsp.json { \"name\": \"api.acme\" }), or run one through tsp: tsp run <name> -- '<command>'.")
-	} else {
-		fmt.Printf("%-44s %-6s %-6s %s\n", "NAME", "FROM", "PORT", "FOLDER")
-		for _, rt := range routes {
-			folder := homeShort(rt.Dir)
-			if rt.Runtime != "" {
-				folder += " (" + rt.Runtime + ")"
-			}
-			fmt.Printf("%-44s %-6s %-6d %s\n", rt.URL(), rt.Source, rt.Port, folder)
-			if l, ok := links[rt.Port]; ok {
-				scope := "tailnet only"
-				if l.Public {
-					scope = "public link"
-				}
-				if !l.Shared {
-					scope += ", once you run tsp"
-				}
-				fmt.Printf("  online: %s (%s)\n", l.URL, scope)
-			}
-		}
-		if !sharing {
-			fmt.Println("Not shared online: tsp (or tsp --private) gives each app a Tailscale link.")
-		}
-	}
-	for _, n := range notes {
-		fmt.Println("note: " + n)
-	}
-	if note := boardNote("Live, with requests per name: %s"); note != "" {
-		fmt.Println(note)
-	}
-	return 0
 }

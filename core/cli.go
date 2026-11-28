@@ -17,20 +17,30 @@ import (
 
 func printHelp() {
 	fmt.Print(`tailscale-proxy (tsp): real HTTPS addresses for local dev servers
-  https://<name>.localhost             on this machine: every dev server it finds, or tsp run
-  https://<node>.ts.net/<project>/     online, through Tailscale (tsp)
+  https://<name>.localhost                 on this machine: every dev server it finds, or tsp run
+  https://<machine>.<tailnet>.ts.net/<app>/   online through Tailscale (on by default)
+  https://<app>-<machine>.<your domain>       online through a Cloudflare Tunnel (tsp share cloudflare on)
 
 Usage:
-  tsp [flags]              # default: run "start" with your saved config
   tsp <command> [flags]
+
+Every app and its links:
+  ls         One line per app and link: local, tailscale, cloudflare (tsp ls web, --json)
+  url        Just one URL: tsp url api --cloudflare (or --tailscale, --local)
+  open       Open it in the browser
+  stop       Stop the app behind a name or a port (asks first; --force, --yes)
+
+Sharing online (on by default: the local HTTPS proxy keeps it up, after reboots too):
+  share      Each provider: online, or why not and the fix (--json, --check opens every link)
+             tsp share tailscale on|off [--tailnet|--public]
+             tsp share cloudflare on --zone example.com --env-file .env | off [--purge]
+  start      Without the boot service: share through Tailscale from this terminal
 
 Local HTTPS names (https://<name>.localhost):
              Start a dev server as usual: the local proxy finds it and serves it, named after its
              folder or by the project's config (.tsp.json, or "tsp" in package.json, deno.json,
              pyproject.toml [tool.tsp], Cargo.toml, composer.json). https://tsp.localhost lists them.
   run        Run an app at https://<name>.localhost with PORT and HOST set for it
-  routes     Print the names served: found, and started with tsp run (--json)
-  stop       Stop the app behind a name or a port (asks first; --force, --yes)
   restart    Restart the local HTTPS proxy: a fresh copy takes over live (no sudo, no dropped requests)
   reload     Read config.json again and look for dev servers now (settings also apply by themselves)
   service    install | uninstall | status: the local HTTPS proxy from boot (install once
@@ -38,31 +48,23 @@ Local HTTPS names (https://<name>.localhost):
   trust      Add the local CA to the OS trust store (browsers, curl)
   proxy      Run the local HTTPS proxy in the foreground (what the service runs)
 
-Online links through Tailscale (https://<node>.ts.net/<project>/), on by default:
-             The local HTTPS proxy shares every dev server it finds, after reboots too, and keeps
-             the Funnel entry in place (tsp configure --private: your tailnet only; --share=false: off).
-  start      What is shared; without the boot service, share from this terminal (--private: Serve)
-  list       Print the dev servers that would be shared, with their links
-  status     Print the Funnel or Serve entry, the map, and requests per project
-  reset      Remove the Funnel or Serve entry
-
 Both:
   doctor     Check everything; each ✗ comes with the command that fixes it
   stats      Health and requests per name (--since 1h, --json)
-  logs       The local HTTPS proxy's events: updates, rollbacks, failed or slow requests (-f)
+  logs       The proxy's events: sharing steps, updates, failed or slow requests (-f)
   configure  Save defaults to ~/.tsp/config.json
   update     Update tsp now (runs brew or npm when that installed it)
   uninstall  Remove everything tsp set up (asks first)
 
 Examples:
-  tsp service install        # once per machine: https://*.localhost, then it updates itself
+  tsp service install        # once per machine: https://*.localhost and sharing, then it updates itself
   echo '{"name":"api.acme"}' > .tsp.json   # name this project https://api.acme.localhost
-  tsp run api -- 'vite --port $PORT --host $HOST'   # or run one through tsp
+  tsp ls                     # every app with every link
+  tsp url api --tailscale    # one link, for scripts: curl $(tsp url api --tailscale)
+  tsp share cloudflare on --zone example.com --env-file .env   # links on your own domain too
+  tsp share --check          # open every link from the outside: DNS, certificate, answer
   tsp stop 3000              # stop what listens on port 3000 (or a name: tsp stop api)
-  tsp                        # what is shared online, with each link
-  tsp configure --private    # share with devices on your Tailscale network only (Serve)
-  tsp stats --since 1h       # how the proxy has been doing
-  tsp logs -f                # follow its events
+  tsp logs -f                # follow what the proxy does
 
 Finding dev servers is on by default (tsp configure --discover=false: tsp run apps only).
 Everything tsp keeps is in ~/.tsp. The local HTTPS proxy installs new releases itself
@@ -207,14 +209,8 @@ func cmdStart(argv []string) int {
 	}
 
 	if dir, err := stateDir(); err == nil && !o.proxyOnly {
-		if st, ok := proxyShare(dir, 6*time.Second); ok { // sharing is on by default: the local HTTPS proxy runs it
-			if !printShare(st) {
-				return 1
-			}
-			if note := boardNote("Every app with its links: %s"); note != "" {
-				fmt.Println(note)
-			}
-			return 0
+		if _, ok := proxyShare(dir, 6*time.Second); ok { // sharing is on by default: the local HTTPS proxy runs it
+			return printShareStatus(false)
 		}
 	}
 

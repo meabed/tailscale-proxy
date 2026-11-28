@@ -9,16 +9,18 @@ import (
 	"github.com/meabed/tailscale-proxy/core"
 )
 
-// rows is the whole tray menu: sharing online, its apps, this machine's
-// https://*.localhost apps, settings, and the app itself.
-func (u *ui) rows(sv shareView) []row {
+// rows is the whole tray menu: sharing online per provider, this machine's
+// apps with every link, settings, and the app itself.
+func (u *ui) rows(pv []core.Provider) []row {
 	u.mu.Lock()
 	cfg, health, update, local, online, busy := u.cfg, u.health, u.update, u.local, u.online, u.busy
 	u.mu.Unlock()
 
-	rows := u.sharingRows(sv, cfg, health, busy)
-	rows = append(rows, line())
-	rows = append(rows, u.onlineRows(sv, cfg, online, local)...)
+	rows := u.sharingRows(pv, cfg, health, busy)
+	if !local.Proxy.Running { // the app shares by itself: its apps are not in the local list
+		rows = append(rows, line())
+		rows = append(rows, u.ownShareRows(pv[0], online)...)
+	}
 	rows = append(rows, line())
 	rows = append(rows, u.localRows(local, cfg)...)
 	rows = append(rows, line(), u.settingsRows(cfg))
@@ -36,47 +38,73 @@ func (u *ui) rows(sv shareView) []row {
 	return rows
 }
 
-// sharingRows: is it online, as what, what to fix, and the switch.
-func (u *ui) sharingRows(sv shareView, cfg core.Config, health core.TailscaleHealth, busy string) []row {
-	var rows []row
-	switch {
-	case !health.Installed && health.Detail != "":
-		rows = append(rows,
-			info("Tailscale is not installed").withIcon(dotRed),
-			action("Get Tailscale…", func() { u.open("https://tailscale.com/download") }),
-		)
-	case busy != "":
-		rows = append(rows, info(busy).withIcon(dotAmber))
-	case !sv.On:
-		rows = append(rows, info("Sharing online is off").withIcon(dotGray))
-	case sv.Problem != "":
-		rows = append(rows, info("Not online: "+clip(sv.Problem, 60)).withIcon(dotRed).withTip(sv.Problem))
-		fix := sv.Fix
-		if strings.HasPrefix(fix, "https://") {
-			rows = append(rows, action("Fix: Open "+clip(strings.TrimPrefix(fix, "https://"), 50), func() { u.open(fix) }).withTip(fix))
-		} else if fix != "" {
-			rows = append(rows, action("Fix: Copy “"+clip(fix, 50)+"”", func() { u.copy(fix) }).withTip("Run it in a terminal; tsp tries again every few seconds"))
+// sharingRows: one row per provider, its state at a glance, and a submenu to
+// switch it, fix it or read about it.
+func (u *ui) sharingRows(pv []core.Provider, cfg core.Config, health core.TailscaleHealth, busy string) []row {
+	rows := []row{heading("Sharing online")}
+	for _, p := range pv {
+		title := map[string]string{"tailscale": "Tailscale", "cloudflare": "Cloudflare"}[p.Name]
+		var label string
+		var dot []byte
+		switch {
+		case p.Name == "tailscale" && !health.Installed && health.Detail != "":
+			label, dot = "not installed", dotRed
+		case p.Name == "tailscale" && busy != "":
+			label, dot = strings.TrimSuffix(strings.ToLower(busy), "…")+"…", dotAmber
+		case !p.On:
+			label, dot = "off", dotGray
+		case p.Online:
+			label, dot = modeName(!p.Public)+" · "+plural(len(p.Apps), "app"), dotGreen
+		case p.Problem != "":
+			label, dot = "not online", dotRed
+		default:
+			label, dot = "starting…", dotAmber
 		}
-	case sv.Live:
-		rows = append(rows, info("Sharing online: "+modeName(!sv.Public)).withIcon(dotGreen))
-	default:
-		rows = append(rows, info("Sharing online starts…").withIcon(dotAmber))
+		sub := []row{}
+		if p.Online && p.Base != "" {
+			base := p.Base
+			sub = append(sub, action(base, func() { u.copy(base) }).withTip("Copy"))
+		}
+		if p.Detail != "" {
+			sub = append(sub, info(p.Detail))
+		}
+		if p.On && !p.Online && p.Problem != "" {
+			sub = append(sub, info(clip(p.Problem, 70)).withTip(p.Problem))
+			fix := p.Fix
+			if strings.HasPrefix(fix, "https://") {
+				sub = append(sub, action("Fix: Open "+clip(strings.TrimPrefix(fix, "https://"), 50), func() { u.open(fix) }).withTip(fix))
+			} else if fix != "" {
+				sub = append(sub, action("Fix: Copy “"+clip(fix, 50)+"”", func() { u.copy(fix) }).withTip("Run it in a terminal; tsp tries again every few seconds"))
+			}
+		}
+		if len(sub) > 0 {
+			sub = append(sub, line())
+		}
+		name := p.Name
+		switch {
+		case p.Name == "tailscale" && p.On:
+			sub = append(sub,
+				choice("Anyone with the Link (Funnel)", !cfg.Private, func() { u.save(func(c *core.Config) { c.Private = false }) }),
+				choice("My Tailnet Only (Serve)", cfg.Private, func() { u.save(func(c *core.Config) { c.Private = true }) }),
+				line(),
+				action("Turn Tailscale Sharing Off", func() { u.setProvider(name, false) }).withTip("Removes tsp's Funnel entry: the links stop working"),
+			)
+		case p.On:
+			sub = append(sub, action("Turn Cloudflare Sharing Off", func() { u.setProvider(name, false) }).withTip("Stops the tunnel's connector; its DNS records stay"))
+		case p.Name == "cloudflare" && cfg.CloudflareZone == "":
+			setup := "tsp share cloudflare on --zone example.com --env-file .env"
+			sub = append(sub, action("Set Up: Copy “"+setup+"”", func() { u.copy(setup) }).withTip("Run it in a terminal once: it checks the credentials, saves them and brings the tunnel up"))
+		default:
+			sub = append(sub, action("Turn "+title+" Sharing On", func() { u.setProvider(name, true) }))
+		}
+		docs := p.Docs
+		if docs == "" {
+			docs = docsURL
+		}
+		sub = append(sub, action("Help: How "+title+" Sharing Works", func() { u.open(docs) }).withTip(docs))
+		rows = append(rows, group(title+": "+label, sub...).withIcon(dot).withKey("provider:"+p.Name))
 	}
-	if sv.Live && sv.Base != "" {
-		base := sv.Base
-		rows = append(rows, action(strings.TrimPrefix(base, "https://"), func() { u.copy(base) }).withTip("Copy "+base))
-	}
-	label, tip := "Turn Sharing On", "Every dev server gets its Tailscale link, after reboots too"
-	if sv.On {
-		label, tip = "Turn Sharing Off", "Removes tsp's Tailscale entry; the links stop working"
-	}
-	return append(rows,
-		action(label, func() { u.setShare(!sv.On) }).withTip(tip).disabled(busy != ""),
-		group("Share With",
-			choice("Anyone with the link (Funnel)", !cfg.Private, func() { u.save(func(c *core.Config) { c.Private = false }) }),
-			choice("My tailnet only (Serve)", cfg.Private, func() { u.save(func(c *core.Config) { c.Private = true }) }),
-		),
-	)
+	return rows
 }
 
 func modeName(private bool) string {
@@ -86,38 +114,23 @@ func modeName(private bool) string {
 	return "anyone with the link"
 }
 
-// onlineRows are the apps shared online, one submenu each.
-func (u *ui) onlineRows(sv shareView, cfg core.Config, stats map[int]core.ProcessStats, local core.LocalState) []row {
-	names := map[int]string{} // the same dev server's https://<name>.localhost, by port
-	for _, a := range local.Apps {
-		if !a.Exited {
-			names[a.Port] = a.URL
-		}
+// ownShareRows are the apps the app itself shares (no local HTTPS proxy here).
+func (u *ui) ownShareRows(ts core.Provider, stats map[int]core.ProcessStats) []row {
+	rows := []row{heading("Online")}
+	if len(ts.Apps) == 0 {
+		return append(rows, info("No dev servers shared yet"))
 	}
-	title := "Online"
-	if sv.Live && len(sv.Apps) > 0 {
-		title += " · " + plural(len(sv.Apps), "app")
-	}
-	rows := []row{heading(title)}
-	switch {
-	case !sv.On:
-		return append(rows, info("Turn Sharing On to give each dev server its link"))
-	case !sv.Live:
-		return append(rows, info("Each app's link opens once sharing is online"))
-	case len(sv.Apps) == 0:
-		return append(rows, info("No dev servers on ports "+cfg.Ports+" yet"))
-	}
-	for _, s := range sv.Apps {
+	for _, s := range ts.Apps {
 		var ps *core.ProcessStats
 		if v, ok := stats[s.PID]; ok {
 			ps = &v
 		}
 		v := appView{
-			Name: s.Slug, Local: names[s.Port], Online: s.URL, OnlineShared: true, OnlinePublic: s.Public,
+			Name: s.Slug, Links: []namedLink{{"Tailscale", &core.Link{URL: s.URL, Public: s.Public, Shared: true}}},
 			Address: "http://127.0.0.1:" + strconv.Itoa(s.Port), Facts: facts(s.Runtime, "", s.Port, s.PID), Stats: ps, Dir: s.Dir,
 			Stop: strconv.Itoa(s.Port), PID: s.PID,
 		}
-		rows = append(rows, group(appLabel(s.Slug, s.Port, ps), u.appMenu(v)...).withKey("online:"+s.Slug+":"+strconv.Itoa(s.Port)+":"+v.Local))
+		rows = append(rows, group(appLabel(s.Slug, s.Port, ps), u.appMenu(v)...).withKey("online:"+s.Slug+":"+strconv.Itoa(s.Port)))
 	}
 	return rows
 }
@@ -138,11 +151,17 @@ func (u *ui) localRows(local core.LocalState, cfg core.Config) []row {
 			continue
 		}
 		v := appView{
-			Name: a.Name, Local: a.URL, Online: a.Online, OnlineShared: a.Shared, OnlinePublic: a.Public,
+			Name: a.Name, Local: a.URL, Links: []namedLink{{"Tailscale", a.Tailscale}, {"Cloudflare", a.Cloudflare}},
 			Address: a.Local(), Facts: facts(a.Runtime, a.Source, a.Port, a.PID), Stats: a.Stats, Dir: a.Dir,
 			Stop: a.Name, PID: a.PID,
 		}
-		rows = append(rows, group(appLabel(a.Name+".localhost", a.Port, a.Stats), u.appMenu(v)...).withKey("local:"+a.Name+":"+strconv.Itoa(a.Port)+":"+a.Online))
+		key := "local:" + a.Name + ":" + strconv.Itoa(a.Port)
+		for _, l := range v.Links {
+			if l.Link != nil {
+				key += ":" + l.Link.URL
+			}
+		}
+		rows = append(rows, group(appLabel(a.Name+".localhost", a.Port, a.Stats), u.appMenu(v)...).withKey(key))
 	}
 	if !local.Proxy.Running {
 		return append(rows,
@@ -157,7 +176,7 @@ func (u *ui) localRows(local core.LocalState, cfg core.Config) []row {
 		rows = append(rows, info(clip(n, 70)).withTip(n))
 	}
 	if cfg.LocalDashboard {
-		rows = append(rows, action("Open Dashboard", func() { u.open("https://tsp.localhost") }).withTip("https://tsp.localhost: requests, latency and logs"))
+		rows = append(rows, action("Open Dashboard", func() { u.open("https://tsp.localhost") }).withTip("https://tsp.localhost: every app, its links, requests, latency"))
 	}
 	return append(rows,
 		action("Rescan Now", u.reload).withTip("tsp reload: read the settings again and look for dev servers now"),
@@ -165,18 +184,23 @@ func (u *ui) localRows(local core.LocalState, cfg core.Config) []row {
 	)
 }
 
+// namedLink is one of an app's links online.
+type namedLink struct {
+	Provider string
+	Link     *core.Link
+}
+
 // appView is one app as its submenu shows it.
 type appView struct {
-	Name                       string
-	Local                      string // https://<name>.localhost, "" when it has none
-	Online                     string // its Tailscale link, "" when it has none
-	OnlineShared, OnlinePublic bool
-	Address                    string // http://127.0.0.1:<port>
-	Facts                      string
-	Stats                      *core.ProcessStats
-	Dir                        string
-	Stop                       string // what core.PlanStop gets: a name or a port
-	PID                        int
+	Name    string
+	Local   string      // https://<name>.localhost, "" when it has none
+	Links   []namedLink // online, by provider (nil links are skipped)
+	Address string      // http://127.0.0.1:<port>
+	Facts   string
+	Stats   *core.ProcessStats
+	Dir     string
+	Stop    string // what core.PlanStop gets: a name or a port
+	PID     int
 }
 
 // appMenu is an app's submenu: its links to open, what to copy, and its
@@ -186,25 +210,36 @@ func (u *ui) appMenu(v appView) []row {
 	if v.Local != "" {
 		rows = append(rows, action(v.Local, func() { u.open(v.Local) }).withTip("This computer"))
 	}
-	if v.Online != "" {
-		label, tip, open := v.Online, onlineScope(v.OnlinePublic), func() { u.open(v.Online) }
-		if !v.OnlineShared {
-			label += "   (not shared)"
-			tip += ". It opens nothing until sharing is on"
-			open = func() { u.offerSharing(v.Online) }
+	for _, l := range v.Links {
+		if l.Link == nil {
+			continue
+		}
+		link, label, tip, open := l.Link.URL, l.Link.URL, l.Provider+": "+onlineScope(l.Link.Public), func() {}
+		open = func() { u.open(link) }
+		if !l.Link.Shared {
+			label += "   (not online)"
+			tip += ". It opens nothing until " + l.Provider + " sharing is online"
+			provider := strings.ToLower(l.Provider)
+			open = func() { u.offerSharing(provider, link) }
 		}
 		rows = append(rows, action(label, open).withTip(tip))
 	}
 	rows = append(rows, action(v.Address, func() { u.open(v.Address) }).withTip("The app itself, without tsp"))
 
 	rows = append(rows, heading("Copy"))
+	details := []string{v.Name, "URL: " + v.Local}
 	if v.Local != "" {
 		rows = append(rows, action("Local URL", func() { u.copy(v.Local) }))
 	}
-	if v.Online != "" {
-		rows = append(rows, action("Tailscale Link", func() { u.copy(v.Online) }).withTip(v.Online))
+	for _, l := range v.Links {
+		if l.Link == nil {
+			continue
+		}
+		link := l.Link.URL
+		rows = append(rows, action(l.Provider+" Link", func() { u.copy(link) }).withTip(link))
+		details = append(details, l.Provider+": "+link)
 	}
-	details := []string{v.Name, "URL: " + v.Local, "Tailscale: " + v.Online, "Address: " + v.Address, v.Facts, statsText(v.Stats), "Folder: " + v.Dir}
+	details = append(details, "Address: "+v.Address, v.Facts, statsText(v.Stats), "Folder: "+v.Dir)
 	rows = append(rows, action("All Details", func() { u.copy(joinLines(details)) }))
 
 	rows = append(rows, heading("Process"))

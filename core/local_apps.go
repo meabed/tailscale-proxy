@@ -29,18 +29,31 @@ func (s ProcessStats) UpText() string {
 
 // LocalApp is one https://<name>.localhost app.
 type LocalApp struct {
-	Name    string
-	URL     string // https://<name>.localhost
-	Source  string // "run" (tsp run) or "found" (a dev server tsp found)
-	Runtime string // found apps: node, python, …
-	Port    int
-	PID     int // tsp run's process (run), or the server's own (found)
-	Dir     string
-	Stats   *ProcessStats // nil when ps does not show it (it exited, or Windows)
-	Exited  bool          // found apps stay listed a few scans after they exit
-	Online  string        // its Tailscale link: the share's, else the one tsp gives it once sharing starts ("" when it has none)
-	Public  bool          // Online is a public link (Funnel); false: the tailnet only
-	Shared  bool          // Online works now; false: once sharing starts
+	Name       string
+	URL        string // https://<name>.localhost
+	Source     string // "run" (tsp run) or "found" (a dev server tsp found)
+	Runtime    string // found apps: node, python, …
+	Port       int
+	PID        int // tsp run's process (run), or the server's own (found)
+	Dir        string
+	Stats      *ProcessStats // nil when ps does not show it (it exited, or Windows)
+	Exited     bool          // found apps stay listed a few scans after they exit
+	Tailscale  *Link         // its Tailscale link (nil: none)
+	Cloudflare *Link         // its Cloudflare link (nil: none)
+}
+
+// Link is an app's link through one provider.
+type Link struct {
+	URL    string
+	Public bool // anyone with it; false: the tailnet only
+	Shared bool // online now; false: once its provider is online
+}
+
+func linkOf(l *onlineLink) *Link {
+	if l == nil {
+		return nil
+	}
+	return &Link{URL: l.URL, Public: l.Public, Shared: l.Shared}
 }
 
 // Local is where the app listens: 127.0.0.1:<port>.
@@ -56,20 +69,26 @@ type LocalProxy struct {
 
 // LocalState is the local HTTPS half: the proxy, its apps by name, notes on
 // why the list may be short (the proxy is not running, discovery is off), and
-// the proxy's share online (nil when it does not share).
+// sharing online per provider (Tailscale, then Cloudflare).
 type LocalState struct {
-	Proxy LocalProxy
-	Apps  []LocalApp
-	Notes []string
-	Share *Share
+	Proxy     LocalProxy
+	Apps      []LocalApp
+	Notes     []string
+	Providers []Provider
 }
 
-// Share is sharing online as the local HTTPS proxy runs it.
-type Share struct {
-	Public  bool   // Funnel: anyone with a link; false: Serve, the tailnet only
-	Base    string // https://<machine>.<tailnet>.ts.net
-	Problem string // why it is not online ("" when it is)
+// Provider is sharing online through one provider.
+type Provider struct {
+	Name    string // tailscale, cloudflare
+	On      bool   // the config turns it on
+	Online  bool
+	Public  bool   // anyone with a link; false: the tailnet only
+	Base    string // https://bigfoot.tail1234.ts.net, https://*-bigfoot.example.com
+	Detail  string
+	Problem string // why it is not online
 	Fix     string // the command to run, or the page (https://…) to open
+	Docs    string // the docs section that explains it
+	Enable  string // the command that turns it on
 	Apps    []SharedApp
 }
 
@@ -96,11 +115,19 @@ func LocalStatus(m *ProcessMeter) LocalState {
 		Proxy: LocalProxy{Running: running, Version: st.Version, Started: st.Started, HTTPError: st.HTTPError},
 		Notes: notes,
 	}
-	if sh, ok := proxyShare(dir, 0); ok {
-		out.Share = &Share{Public: sh.Mode == "funnel", Base: sh.Base, Problem: sh.Problem, Fix: sh.Fix}
-		for _, a := range sh.Apps {
-			out.Share.Apps = append(out.Share.Apps, SharedApp{Slug: a.Slug, Port: a.Port, PID: a.PID, Runtime: a.Runtime, Dir: a.Dir, URL: a.URL, Public: a.Public})
+	online, _ := readOnline(dir)
+	for _, p := range readShareStatus(dir).List() {
+		pv := Provider{Name: p.Name, On: p.On, Online: p.Online, Public: p.Access != "tailnet", Base: p.Base, Detail: p.Detail, Problem: p.Problem, Fix: p.Fix, Docs: p.Docs, Enable: p.Enable}
+		ps := online.Tailscale
+		if p.Name == providerCloudflare {
+			ps = online.Cloudflare
 		}
+		if ps.online() {
+			for _, a := range ps.Apps {
+				pv.Apps = append(pv.Apps, SharedApp{Slug: a.Slug, Port: a.Port, PID: a.PID, Runtime: a.Runtime, Dir: a.Dir, URL: a.URL, Public: a.Public})
+			}
+		}
+		out.Providers = append(out.Providers, pv)
 	}
 	pids := make([]int, 0, len(routes))
 	for _, rt := range routes {
@@ -115,9 +142,7 @@ func LocalStatus(m *ProcessMeter) LocalState {
 		} else {
 			app.Exited = !pidRunning(rt.PID)
 		}
-		if l, ok := links[rt.Port]; ok {
-			app.Online, app.Public, app.Shared = l.URL, l.Public, l.Shared
-		}
+		app.Tailscale, app.Cloudflare = linkOf(links[rt.Port].Tailscale), linkOf(links[rt.Port].Cloudflare)
 		out.Apps = append(out.Apps, app)
 	}
 	return out
