@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -190,7 +191,7 @@ func TestSecrets_onlyTheUserReadsThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	fi, err := os.Stat(secretsPath(dir))
-	if err != nil || fi.Mode().Perm() != 0o600 {
+	if err != nil || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 { // Windows: the profile folder's ACL
 		t.Errorf("secrets.json mode = %v, %v", fi.Mode().Perm(), err)
 	}
 	if loadSecrets(dir).CloudflareToken != "abc" {
@@ -259,7 +260,7 @@ func TestShareStatus_cloudflareCredentialsStateAndForget(t *testing.T) {
 
 	_ = saveSecrets(dir, secrets{CloudflareKey: "k", CloudflareEmail: "me@x"})
 	saveCloudflareState(dir, cloudflareState{Zone: "tag.ai", Tunnel: "tsp-box", TunnelID: "t1", Status: "healthy", Connections: 4, Records: []string{"web-box.tag.ai"}})
-	if fi, err := os.Stat(cloudflareStatePath(dir)); err != nil || fi.Mode().Perm() != 0o600 {
+	if fi, err := os.Stat(cloudflareStatePath(dir)); err != nil || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("cloudflare.json mode = %v, %v", fi.Mode().Perm(), err)
 	}
 	cf = readShareStatus(dir).Cloudflare
