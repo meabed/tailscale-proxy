@@ -32,8 +32,8 @@ Everything tsp keeps for a user is in `~/.tsp` (`statedir.go`).
 ## Online links
 
 `tailscale funnel|serve --bg <port>` sends plain HTTP to tsp's routing proxy on `127.0.0.1:18443`. With `share` on
-(the default) the local HTTPS proxy runs it (`share.go`): each worker listens on the port with `SO_REUSEPORT` (so a
-new one serves beside the one it replaces), scans every `interval`, and every 5 seconds reads `tailscale serve status
+(the default) the local HTTPS proxy runs it (`share.go`): one process holds the port (never `SO_REUSEPORT`, which
+would let another program listen beside it; a new worker retries every 300ms until the one it replaces lets go), scans every `interval`, and every 5 seconds reads `tailscale serve status
 --json` and puts tsp's entry back if it is missing or in the other mode (a reboot, a Tailscale restart, `--private`).
 It replaces only an entry that points at tsp; a worker's exit leaves the entry for the next one, and `share` off
 removes it. Each failure becomes a problem with its one fix (signed out → `tailscale up`; Funnel off in the tailnet →

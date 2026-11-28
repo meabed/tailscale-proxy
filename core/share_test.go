@@ -56,7 +56,7 @@ func (s *tailscaleSim) Run(name string, args ...string) (string, string, error) 
 		s.web, s.funnel = map[string]string{}, map[string]bool{}
 		return "", "", nil
 	case strings.HasPrefix(cmd, "funnel --bg") || strings.HasPrefix(cmd, "serve --bg"):
-		port, httpsPort := args[len(args)-2], "443"
+		port, httpsPort := args[len(args)-1], "443"
 		for i, a := range args {
 			if a == "--https" {
 				httpsPort = args[i+1]
@@ -196,4 +196,20 @@ func (r *routeStore) snapshotPort(t *testing.T, s *sharer) int {
 	_, p, _ := net.SplitHostPort(s.addr)
 	n, _ := strconv.Atoi(p)
 	return n
+}
+
+func TestEnsureEntry_flagsBeforeTheTarget(t *testing.T) {
+	sim := newTailscaleSim("box.tail.ts.net")
+	if err := ensureEntry(sim, ModeFunnel, "box.tail.ts.net", 18443, 8443); err != nil {
+		t.Fatal(err)
+	}
+	last := sim.calls[len(sim.calls)-1]
+	if last != "funnel --bg --https 8443 --yes 18443" {
+		t.Errorf("ran tailscale %q, want the target last", last)
+	}
+	sim.failFor = "funnel --bg|"
+	sim.web, sim.funnel = map[string]string{}, map[string]bool{}
+	if err := ensureEntry(sim, ModeFunnel, "box.tail.ts.net", 18443, 443); err == nil {
+		t.Error("a failed tailscale funnel passed")
+	}
 }

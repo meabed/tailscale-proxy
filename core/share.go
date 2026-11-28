@@ -13,6 +13,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -41,8 +42,9 @@ type sharer struct {
 	srv      *http.Server
 	addr     string
 	scanned  time.Time
-	exposed  bool // this process put (or found) tsp's entry in place
-	dnsSet   bool // accept-dns was set as configured
+	blocked  time.Time // since when the port is taken (during a swap: the worker before this one)
+	exposed  bool      // this process put (or found) tsp's entry in place
+	dnsSet   bool      // accept-dns was set as configured
 }
 
 func newSharer(r Runner) *sharer { return &sharer{disc: newDiscoverer(r), metrics: newProxyMetrics()} }
@@ -53,10 +55,8 @@ func (s *sharer) loop(ctx context.Context) {
 	if dir, err := stateDir(); err == nil {
 		go historyLoop(ctx, dir, "start", s.metrics) // per-project requests for tsp stats
 	}
-	t := time.NewTicker(shareEvery)
-	defer t.Stop()
 	for {
-		s.look()
+		wait := s.look()
 		select {
 		case <-ctx.Done():
 			s.mu.Lock()
@@ -67,13 +67,14 @@ func (s *sharer) loop(ctx context.Context) {
 			}
 			s.mu.Unlock()
 			return
-		case <-t.C:
+		case <-time.After(wait):
 		}
 	}
 }
 
-// look brings the share in line with the config: routes, listener, Tailscale.
-func (s *sharer) look() {
+// look brings the share in line with the config: routes, listener, Tailscale,
+// and says when to look next.
+func (s *sharer) look() time.Duration {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cfg, _, _, _ := LoadConfig()
@@ -88,7 +89,7 @@ func (s *sharer) look() {
 			s.exposed = false
 		}
 		unpublishOnline()
-		return
+		return shareEvery
 	}
 	mode := modeOf(cfg.Private)
 
@@ -111,11 +112,21 @@ func (s *sharer) look() {
 		s.stopServing()
 	}
 	if s.srv == nil {
-		ln, err := listenShared(addr)
+		// One process holds the port: during a swap the new worker waits for the old
+		// one to let go (a fraction of a second). Never SO_REUSEPORT: another
+		// program could then listen beside tsp and take a share of the requests.
+		ln, err := net.Listen("tcp", addr)
 		if err != nil {
-			s.problem(mode, "", fmt.Sprintf("cannot listen on %s: %v", addr, err), "another tsp start may run: stop it, or tsp configure --port <free port>")
-			return
+			if s.blocked.IsZero() {
+				s.blocked = time.Now()
+			}
+			if time.Since(s.blocked) < 15*time.Second {
+				return 300 * time.Millisecond
+			}
+			s.problem(mode, "", fmt.Sprintf("cannot listen on %s: %v", addr, err), "something else holds the port (a tsp start in a terminal?): stop it, or tsp configure --port <free port>")
+			return shareEvery
 		}
+		s.blocked = time.Time{}
 		s.srv = newServer(addr, newHandler(s.store, false, cfg.ForwardHost, s.metrics))
 		s.srv.ConnState = s.metrics.connState
 		s.addr = addr
@@ -127,7 +138,7 @@ func (s *sharer) look() {
 	if err != nil {
 		problem, fix := tailscaleProblem(err)
 		s.problem(mode, "", problem, fix)
-		return
+		return shareEvery
 	}
 	base := publicBase(node, cfg.HTTPSPort)
 	if cfg.AcceptDNS != "" && !s.dnsSet {
@@ -141,13 +152,14 @@ func (s *sharer) look() {
 	if err := ensureEntry(shareRunner, mode, node, cfg.Port, cfg.HTTPSPort); err != nil {
 		problem, fix := tailscaleProblem(err)
 		s.problem(mode, base, problem, fix)
-		return
+		return shareEvery
 	}
 	if !s.exposed {
 		appLog().Info("sharing online", "mode", mode.subcommand(), "base", base)
 	}
 	s.exposed = true
 	publishOnlineState(onlineStateOf(mode, base, s.store.snapshot()))
+	return shareEvery
 }
 
 // found is one scan for the share: the configured ports, as `tsp start` scans.
@@ -219,9 +231,18 @@ func ensureEntry(r Runner, mode Mode, node string, port, httpsPort int) error {
 			return err
 		}
 	}
-	args := append(exposeArgs(mode, port, httpsPort), "--yes")
-	if _, stderr, err := r.Run("tailscale", args...); err != nil {
-		return fmt.Errorf("tailscale %s: %v\n%s", mode.subcommand(), err, stderr)
+	args := exposeArgs(mode, port, httpsPort)
+	args = append(append(args[:len(args)-1:len(args)-1], "--yes"), args[len(args)-1]) // flags before the target
+	out, stderr, err := r.Run("tailscale", args...)
+	if err == nil && strings.Contains(out+stderr, "rror") { // some tailscale versions exit 0 on a usage error
+		err = errors.New("failed")
+	}
+	if err != nil {
+		why := strings.TrimSpace(stderr + "\n" + out)
+		if why == "" {
+			why = err.Error()
+		}
+		return fmt.Errorf("tailscale %s: %s", mode.subcommand(), why)
 	}
 	return nil
 }

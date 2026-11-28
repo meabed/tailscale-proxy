@@ -104,7 +104,7 @@ sequenceDiagram
     participant W as local HTTPS proxy (from boot)
     participant Px as routing proxy (127.0.0.1:18443)
     participant Ts as tailscale
-    W->>Px: listen (SO_REUSEPORT: a new worker listens beside the old)
+    W->>Px: listen (a new worker waits for the old one to let go)
     loop every 5 seconds
         W->>Ts: serve status --json
         alt tsp's entry missing or in the other mode
