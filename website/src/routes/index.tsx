@@ -102,7 +102,7 @@ const terminal: { prompt?: string; command?: string; out?: string; tone?: 'local
   { out: '  VITE ready in 412 ms  ➜  Local: http://localhost:5173/', tone: 'muted' },
   {},
   { prompt: '~/acme', command: 'dcp status' },
-  { out: '✓ tailscale   online       https://bigfoot.tail1234.ts.net, anyone with a link (2 apps)', tone: 'muted' },
+  { out: 'Tailscale    ✓ online · https://bigfoot.tail1234.ts.net · anyone with a link · 2 apps', tone: 'muted' },
   {},
   { prompt: '~/acme', command: 'dcp ls' },
   { out: 'NAME      PORT   PROVIDER    STATE        URL' },

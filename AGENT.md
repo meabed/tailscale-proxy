@@ -44,7 +44,8 @@ cross-platform (macOS, Linux, Windows, WSL). Module `github.com/meabed/dev-code-
 | Entry point (short; links to the site) | [README.md](README.md) |
 
 When a flag or behavior changes, update the site page that describes it, the CLI's
-help, and ARCHITECTURE.md when internals change. The README stays short.
+help, and ARCHITECTURE.md when internals change. The README is the front page on GitHub and npm: the value, the
+animated pictures, a quick start, diagrams and a command table; details link to the site.
 
 ## Repo map
 
@@ -89,7 +90,7 @@ module** under `desktop/` that imports `core` and drives it in-process.
 | `core/local_run.go` | `dcp run`: the project config or an explicit command (one quoted command runs in the shell), env, registration, signal pass-through |
 | `core/project_config.go` | The project config resolver (`.dcp.json`, package.json, deno.json(c), pyproject.toml, Cargo.toml, composer.json), cached per file; minimal TOML table reader |
 | `core/local_watch.go` | The local proxy's watcher: discovery into an in-memory store keyed by name, adaptive interval, on-demand rescan for unknown names |
-| `core/local_pages.go` | What the local proxy answers itself: the `dcp.localhost` dashboard (a banner row per provider, a link row per app and provider), `/api/status` (`proxy.sharing`, per app `links`) and the stop API, 404/502 pages (HTML or text), port 80 (same pages over https) |
+| `core/local_pages.go` | What the local proxy answers itself: the `dcp.localhost` dashboard (template `core/assets/pages.html`: a card per provider with its problem, fix and Cloudflare tunnel/heartbeat/API budget, a link row per app and provider, a filter), `/api/status` (`proxy.sharing`, per app `links`), the stop, rescan and restart APIs, the embedded Martian Mono font, 404/502 pages (HTML or text), port 80 (same pages over https) |
 | `core/local_options.go` | The local proxy's settings, live from config.json: `localDashboard` (on), `localCatchAll` (off: unknown names get no certificate, port 80 closes), `discover`, `localRequestLog` |
 | `core/restart.go` | `dcp restart` (the supervisor swaps in a fresh copy of the release serving, over the admin socket) and `dcp reload` (re-read settings, scan now); `RestartLocalProxy`/`ReloadLocalProxy` for the desktop app |
 | `core/tool_path.go` | `toolPath`: finds tailscale and docker outside a bare PATH (the boot service, an app opened from the Finder) |
@@ -190,6 +191,10 @@ See [docs/TESTING.md](docs/TESTING.md).
   (all pages + Pagefind index), then `bun run lint` · `bun run format:check` · `bun run typecheck`. Pages are
   `website/content/*.mdx`; sidebar order and titles are `website/src/lib/pages.ts`. See
   [website/README.md](website/README.md).
+- Animated pictures (README, npm, the site): `bun run art` (`scripts/readme-art.mjs`) writes
+  `website/public/readme/{flow,terminal}-{light,dark}.svg`, served at `https://dev-code-proxy.com/readme/`. Plain
+  SVG with CSS and SMIL (GitHub shows them as `<img>`), still under reduced motion. The site's own request figure
+  (`website/src/components/request-flow.tsx`) draws the same flow: change both together.
 - **Branching:** work on `master` (the default branch). Pushes to `master`/`main`
   trigger semantic-release. Branch first if asked to commit on the default branch;
   push/commit only when the user asks.

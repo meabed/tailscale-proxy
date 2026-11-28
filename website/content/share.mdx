@@ -16,6 +16,24 @@ turn it on: a public link under your own domain. Sharing stays on: the local HTT
   ]}
 />
 
+<img className="theme-light" src="/readme/terminal-light.svg" alt="A terminal: dcp status shows Tailscale online and Cloudflare off; dcp cloudflare on --zone example.com --env-file .env sets up the tunnel and checks each link; dcp ls api lists its local, Tailscale and Cloudflare links." width="920" />
+<img className="theme-dark" src="/readme/terminal-dark.svg" alt="" width="920" />
+
+Each provider is on or off by itself, and an app can have both links at once:
+
+```mermaid
+flowchart LR
+    app(["your dev server<br/>found by its port"])
+    app --> local["https://api.acme.localhost<br/>this machine only, always on"]
+    app --> ts{"Tailscale<br/>on by default"}
+    app --> cf{"Cloudflare<br/>off until set up"}
+    ts -->|"dcp tailscale on --public"| funnel["Funnel: anyone with the link<br/>bigfoot.tail1234.ts.net/api/"]
+    ts -->|"dcp tailscale on --tailnet"| serve["Serve: your tailnet only"]
+    ts -->|"dcp tailscale off"| tsoff["no Tailscale link"]
+    cf -->|"dcp cloudflare on --zone example.com"| tunnel["Tunnel: anyone with the link<br/>api-acme-bigfoot.example.com"]
+    cf -->|"dcp cloudflare off"| cfoff["no Cloudflare link"]
+```
+
 ## Share what is running
 
 Start your dev servers the way you always do, each from its own project folder. After `dcp service install` (once
@@ -23,13 +41,22 @@ per machine, the same step as the [local HTTPS names](/local-https)), every one 
 
 ```
 $ dcp status
-✓ tailscale   online       https://bigfoot.tail1234.ts.net, anyone with a link (3 apps)
-  cloudflare  off          dcp cloudflare on --zone example.com turns it on
-Every app with its links: dcp ls, or https://dcp.localhost
+dcp 4.0.1 on bigfoot
+
+Local HTTPS  ✓ running · dcp 4.0.1 · pid 10350 · up 2h · https://dcp.localhost
+Tailscale    ✓ online · https://bigfoot.tail1234.ts.net · anyone with a link · 3 apps
+Cloudflare   off · dcp cloudflare on --zone example.com turns it on
+
+Apps (3)     api    :4100  local ✓  tailscale ✓
+             docs   :3001  local ✓  tailscale ✓
+             web    :4000  local ✓  tailscale ✓
+
+Next         nothing to fix
+More         dcp ls · dcp tailscale · dcp cloudflare · dcp check · dcp doctor · dcp logs -f
 ```
 
 `dcp status` prints one line per provider: online, not online with the problem, its fix and a help link, or off with
-the command that turns it on. It exits 1 when a provider that is on is not online; `--json` prints the same for
+the command that turns it on; then each app and where it is up, and the next thing to fix. It exits 1 when a provider that is on is not online; `--json` prints the same for
 scripts. A plain `dcp` prints it too.
 
 ```

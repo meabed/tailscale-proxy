@@ -212,7 +212,9 @@
 
 :root[data-theme='dark'] .shiki span {
   color: var(--shiki-dark) !important;
+}
 
+@layer components {
   /* The hero terminal's cursor blinks; it stays solid under reduced motion. */
   .terminal-cursor {
     animation: terminal-cursor 1.1s steps(1) infinite;
@@ -247,5 +249,28 @@
     .terminal-cursor {
       animation: none;
     }
+  }
+
+  /* A picture drawn twice, light and dark (website/public/readme, scripts/readme-art.mjs): show the theme's. */
+  .theme-dark {
+    display: none;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) .theme-light {
+      display: none;
+    }
+
+    :root:not([data-theme]) .theme-dark {
+      display: block;
+    }
+  }
+
+  :root[data-theme='dark'] .theme-light {
+    display: none;
+  }
+
+  :root[data-theme='dark'] .theme-dark {
+    display: block;
   }
 }

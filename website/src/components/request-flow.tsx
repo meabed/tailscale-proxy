@@ -1,20 +1,20 @@
 // The figure that explains dcp: two kinds of caller reach the same app on your Mac. A browser on the Mac goes through
-// the local HTTPS proxy (green); Stripe, a phone or a teammate go through Tailscale and dcp (blue). Packets travel
-// each lane to the app and a reply travels back. Two drawings of the same graph: wide (a row) and narrow (a column);
+// the local HTTPS proxy (green); a phone and a teammate through Tailscale Funnel, a Stripe webhook through Cloudflare's
+// edge and the tunnel's connector, then dcp (blue). Packets travel each lane to the app and a reply travels back. Two drawings of the same graph: wide (a row) and narrow (a column);
 // the container picks one. Motion is SVG-native (animateMotion) and stops under reduced motion.
 
 type Lane = 'local' | 'online';
 type Box = { x: number; y: number; w: number; h: number };
-type Node = Box & { lane: Lane | 'app'; title: string; lines: string[]; icon: IconName };
+type Node = Box & { lane: Lane | 'app'; title: string; lines: string[]; icon: IconName; mono?: number };
 type Route = { lane: Lane; d: string; delay: number };
 type Layout = { width: number; height: number; mac: Box; macLabel: { x: number; y: number }; browser: Box; callers: Box[]; nodes: Node[]; routes: Route[] };
 
-type IconName = 'lock' | 'globe' | 'server' | 'card' | 'phone' | 'person' | 'laptop';
+type IconName = 'lock' | 'globe' | 'cloud' | 'tunnel' | 'route' | 'server' | 'card' | 'phone' | 'person' | 'laptop';
 
 const callers: { title: string; detail: string; icon: IconName }[] = [
-  { title: 'Stripe webhook', detail: 'POST /api/webhooks', icon: 'card' },
   { title: 'Your phone', detail: 'on mobile data', icon: 'phone' },
   { title: 'A teammate', detail: 'reviewing your branch', icon: 'person' },
+  { title: 'Stripe webhook', detail: 'POST /webhooks/stripe', icon: 'card' },
 ];
 
 const tone = {
@@ -23,28 +23,32 @@ const tone = {
   app: 'var(--fg-strong)',
 };
 
+// The same drawing as website/public/readme/flow-*.svg (scripts/readme-art.mjs), which the README embeds.
+const routerToApp = 'M996 373 C1022 373 1020 252 1046 252';
 const wide: Layout = {
-  width: 1120,
-  height: 440,
-  mac: { x: 380, y: 16, w: 724, h: 408 },
-  macLabel: { x: 404, y: 48 },
-  browser: { x: 16, y: 40, w: 304, h: 136 },
+  width: 1240,
+  height: 528,
+  mac: { x: 572, y: 8, w: 652, h: 512 },
+  macLabel: { x: 596, y: 38 },
+  browser: { x: 24, y: 28, w: 280, h: 136 },
   callers: [
-    { x: 16, y: 252, w: 276, h: 46 },
-    { x: 16, y: 310, w: 276, h: 46 },
-    { x: 16, y: 368, w: 276, h: 46 },
+    { x: 24, y: 236, w: 280, h: 56 },
+    { x: 24, y: 304, w: 280, h: 56 },
+    { x: 24, y: 372, w: 280, h: 56 },
   ],
   nodes: [
-    { lane: 'local', x: 470, y: 73, w: 210, h: 76, title: 'dcp proxy', lines: ['port 443, from boot', 'a certificate per name'], icon: 'lock' },
-    { lane: 'online', x: 410, y: 295, w: 236, h: 76, title: 'Tailscale Funnel', lines: ['bigfoot.tail1234.ts.net', 'TLS ends here'], icon: 'globe' },
-    { lane: 'online', x: 682, y: 295, w: 168, h: 76, title: 'dcp', lines: ['/api/ → project api', 'found by its port'], icon: 'server' },
-    { lane: 'app', x: 900, y: 172, w: 188, h: 96, title: 'api', lines: ['bun dev', '127.0.0.1:4417'], icon: 'server' },
+    { lane: 'local', x: 600, y: 64, w: 210, h: 78, title: 'dcp proxy', lines: ['port 443, from boot', 'a certificate per name'], icon: 'lock' },
+    { lane: 'online', x: 600, y: 250, w: 210, h: 78, title: 'Tailscale Funnel', lines: ['bigfoot.tail1234.ts.net', 'TLS ends on your Mac'], icon: 'globe', mono: 0 },
+    { lane: 'online', x: 352, y: 420, w: 186, h: 86, title: 'Cloudflare', lines: ['*-bigfoot.example.com', 'TLS at the edge'], icon: 'cloud', mono: 0 },
+    { lane: 'online', x: 600, y: 424, w: 210, h: 78, title: 'cloudflared', lines: ['tunnel dcp-bigfoot', 'outbound only, no open port'], icon: 'tunnel', mono: 0 },
+    { lane: 'online', x: 846, y: 334, w: 150, h: 78, title: 'dcp', lines: ['by path or hostname', "to the app's port"], icon: 'route' },
+    { lane: 'app', x: 1046, y: 176, w: 160, h: 104, title: 'api', lines: ['bun dev', '127.0.0.1:4100'], icon: 'server', mono: 1 },
   ],
   routes: [
-    { lane: 'local', d: 'M320 111 H470 M680 111 C810 111 810 200 900 200', delay: 0 },
-    { lane: 'online', d: 'M292 275 C351 275 351 333 410 333 H682 M850 333 C880 333 866 240 900 240', delay: 0.9 },
-    { lane: 'online', d: 'M292 333 H410 H682 M850 333 C880 333 866 240 900 240', delay: 2.1 },
-    { lane: 'online', d: 'M292 391 C351 391 351 333 410 333 H682 M850 333 C880 333 866 240 900 240', delay: 3.3 },
+    { lane: 'local', d: 'M304 96 H600 M810 103 C930 103 930 212 1046 212', delay: 0 },
+    { lane: 'online', d: `M304 264 C330 264 330 289 356 289 H600 M810 289 C828 289 828 360 846 360 ${routerToApp}`, delay: 0.9 },
+    { lane: 'online', d: `M304 332 C330 332 330 289 356 289 H600 M810 289 C828 289 828 360 846 360 ${routerToApp}`, delay: 2.1 },
+    { lane: 'online', d: `M304 400 C328 400 328 463 352 463 M538 463 H600 M810 463 C828 463 828 386 846 386 ${routerToApp}`, delay: 3.2 },
   ],
 };
 
@@ -61,9 +65,9 @@ const narrow: Layout = {
   ],
   nodes: [
     { lane: 'local', x: 15, y: 300, w: 178, h: 74, title: 'dcp proxy', lines: ['port 443, from boot', 'a cert per name'], icon: 'lock' },
-    { lane: 'online', x: 227, y: 300, w: 178, h: 74, title: 'Tailscale Funnel', lines: ['bigfoot.tail1234', 'TLS ends here'], icon: 'globe' },
-    { lane: 'online', x: 227, y: 450, w: 178, h: 74, title: 'dcp', lines: ['/api/ → api', 'found by its port'], icon: 'server' },
-    { lane: 'app', x: 110, y: 660, w: 200, h: 96, title: 'api', lines: ['bun dev', '127.0.0.1:4417'], icon: 'server' },
+    { lane: 'online', x: 227, y: 300, w: 178, h: 74, title: 'Online', lines: ['Tailscale Funnel, or', 'a Cloudflare Tunnel'], icon: 'globe' },
+    { lane: 'online', x: 227, y: 450, w: 178, h: 74, title: 'dcp', lines: ['by path or hostname', 'found by its port'], icon: 'route' },
+    { lane: 'app', x: 110, y: 660, w: 200, h: 96, title: 'api', lines: ['bun dev', '127.0.0.1:4100'], icon: 'server', mono: 1 },
   ],
   routes: [
     { lane: 'local', d: 'M104 128 V300 M104 374 V560 C104 610 160 620 160 660', delay: 0 },
@@ -74,6 +78,9 @@ const narrow: Layout = {
 const iconPaths: Record<IconName, string> = {
   lock: 'M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z',
   globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3 12h18M12 3c2.6 2.8 2.6 15.2 0 18M12 3c-2.6 2.8-2.6 15.2 0 18',
+  cloud: 'M7 18a5 5 0 0 1-.6-9.96A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z',
+  tunnel: 'M4 20V11a8 8 0 0 1 16 0v9M8 20v-8a4 4 0 0 1 8 0v8',
+  route: 'M6 4v16M6 8h8a4 4 0 0 1 4 4v8M14 16l4 4 4-4',
   server: 'M5 4h14v7H5zM5 13h14v7H5zM8 7.5h.01M8 16.5h.01',
   card: 'M3 6h18v12H3zM3 10h18M7 15h4',
   phone: 'M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2',
@@ -132,7 +139,7 @@ function Drawing({ layout, className }: { layout: Layout; className: string }) {
         ))}
         <rect x={browser.x + 12} y={browser.y + 32} width={browser.w - 24} height={30} rx={15} fill='var(--paper-2)' stroke='var(--border)' />
         <Icon name='lock' x={browser.x + 21} y={browser.y + 39} size={15} color='var(--local)' />
-        <text x={browser.x + 42} y={browser.y + 52} fill='var(--fg-strong)' fontSize={big ? 12 : 11} fontFamily='var(--font-address)' fontWeight={500}>
+        <text x={browser.x + 42} y={browser.y + 52} fill='var(--fg-strong)' fontSize={big ? 11 : 10.5} fontFamily='var(--font-address)' fontWeight={500}>
           {big ? 'https://api.acme.localhost' : 'api.acme.localhost'}
         </text>
         <rect x={browser.x + 14} y={browser.y + 78} width={browser.w * 0.62} height={8} rx={4} fill='var(--paper-3)' />
@@ -169,14 +176,7 @@ function Drawing({ layout, className }: { layout: Layout; className: string }) {
             {node.title}
           </text>
           {node.lines.map((line, index) => (
-            <text
-              key={line}
-              x={node.x + 14}
-              y={node.y + 26 + (node.lane === 'app' ? 26 : 20) + index * 16}
-              fill='var(--muted)'
-              fontSize={12}
-              fontFamily={line.includes('127.0.0.1') || line.includes('ts.net') || line.includes('tail1234') ? 'var(--font-address)' : undefined}
-            >
+            <text key={line} x={node.x + 14} y={node.y + 26 + (node.lane === 'app' ? 26 : 20) + index * 16} fill='var(--muted)' fontSize={node.mono === index ? 10 : 12} fontFamily={node.mono === index ? 'var(--font-address)' : undefined}>
               {line}
             </text>
           ))}
@@ -204,13 +204,14 @@ export function RequestFlow() {
         <span className='inline-flex items-center gap-2'>
           <span className='bg-accent size-2.5 rounded-full' aria-hidden='true' />
           <span>
-            <span className='text-fg-strong font-medium'>Online:</span> anyone with the link, through Tailscale, then dcp
+            <span className='text-fg-strong font-medium'>Online:</span> anyone with the link, through Tailscale or a Cloudflare Tunnel, then dcp
           </span>
         </span>
       </figcaption>
       <p className='sr-only'>
-        A browser on your Mac opens https://api.acme.localhost; the dcp proxy on port 443 passes the request to the app on 127.0.0.1:4417. A Stripe webhook, your phone or a teammate opens https://bigfoot.tail1234.ts.net/api/; Tailscale
-        Funnel ends TLS on your Mac and dcp sends /api/ to the same app.
+        A browser on your Mac opens https://api.acme.localhost; the dcp proxy on port 443 passes the request to the app on 127.0.0.1:4100. Your phone or a teammate opens https://bigfoot.tail1234.ts.net/api/; Tailscale Funnel ends TLS on
+        your Mac and dcp sends /api/ to the same app. A Stripe webhook opens https://api-acme-bigfoot.example.com; Cloudflare ends TLS at its edge, the cloudflared tunnel brings the request to your Mac, and dcp picks the app by its
+        hostname.
       </p>
     </figure>
   );

@@ -154,6 +154,18 @@ With `cloudflare` on, the local HTTPS proxy keeps three things in place, next to
   record it did not make.
 - **The connector**, `cloudflared`, started with the tunnel's token in its environment and restarted when it exits.
 
+```mermaid
+flowchart TD
+    look["every look of the local HTTPS proxy"] --> beat["connector heartbeat<br/>cloudflared /ready on this machine, no API call"]
+    beat -->|"exited"| restart["start the connector again"]
+    beat --> due{"apps changed (sync in 2 s),<br/>a problem (retry in 30 s),<br/>or 5 minutes passed?"}
+    due -->|no| write
+    due -->|yes| budget{"under 300 API calls<br/>in 5 minutes, no 429 pause?"}
+    budget -->|no| write
+    budget -->|yes| sync["sync: the tunnel (made again if deleted),<br/>its ingress and token when they changed,<br/>one CNAME per app"]
+    sync --> write["write online.json and cloudflare.json:<br/>online, or the problem, its fix and a docs link"]
+```
+
 The tunnel, its ingress and DNS are checked every 5 minutes and whenever the set of apps changes; the tunnel's health
 every 30 seconds. Turning Cloudflare off stops the connector and keeps the tunnel and DNS, so it comes back fast;
 `dcp cloudflare off --purge` deletes them. Setup and the token: [Cloudflare](/share#cloudflare).

@@ -1,7 +1,7 @@
 {
   "name": "dev-code-proxy",
   "version": "4.0.1",
-  "description": "Discover local dev servers by port and expose them through one Tailscale Serve/Funnel entry, routed by project name, and serve them locally at https://<name>.localhost.",
+  "description": "Real HTTPS addresses for local dev servers: a trusted https://<name>.localhost on your machine, and stable links online through Tailscale Funnel/Serve or a Cloudflare Tunnel under your own domain. For webhooks, OAuth callbacks, phones and teammates.",
   "keywords": [
     "tailscale",
     "tailscale-funnel",
@@ -16,11 +16,19 @@
     "https",
     "local-https",
     "tunnel",
+    "cloudflare",
+    "cloudflare-tunnel",
+    "cloudflared",
+    "webhooks",
+    "oauth",
+    "dev-server",
+    "developer-tools",
+    "cli",
     "ngrok",
     "ngrok-alternative",
     "localtunnel"
   ],
-  "homepage": "https://github.com/meabed/dev-code-proxy#readme",
+  "homepage": "https://dev-code-proxy.com",
   "bugs": {
     "url": "https://github.com/meabed/dev-code-proxy/issues",
     "email": "mo@meabed.com"
@@ -57,7 +65,8 @@
     "prepare": "if [ -z \"$CI\" ] && [ -e .git ] && [ -x ./node_modules/.bin/husky ]; then ./node_modules/.bin/husky; fi",
     "release": "semantic-release",
     "release:dry": "semantic-release --dry-run",
-    "release:local": "node scripts/release-local.mjs"
+    "release:local": "node scripts/release-local.mjs",
+    "art": "bun scripts/readme-art.mjs"
   },
   "lint-staged": {
     "*.go": [
