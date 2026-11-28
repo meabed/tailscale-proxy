@@ -20,14 +20,14 @@
     "ngrok-alternative",
     "localtunnel"
   ],
-  "homepage": "https://github.com/meabed/tailscale-proxy#readme",
+  "homepage": "https://github.com/meabed/dev-server-proxy#readme",
   "bugs": {
-    "url": "https://github.com/meabed/tailscale-proxy/issues",
+    "url": "https://github.com/meabed/dev-server-proxy/issues",
     "email": "mo@meabed.com"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/meabed/tailscale-proxy.git"
+    "url": "git+https://github.com/meabed/dev-server-proxy.git"
   },
   "funding": {
     "type": "github",

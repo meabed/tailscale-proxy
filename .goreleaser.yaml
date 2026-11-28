@@ -26,7 +26,7 @@ homebrew_casks:
     repository:
       owner: meabed
       name: homebrew-tap
-    homepage: "https://github.com/meabed/tailscale-proxy"
+    homepage: "https://github.com/meabed/dev-server-proxy"
     description: "Discover local dev servers and expose them through Tailscale Serve/Funnel"
     license: "MIT"
     binaries: [tsp]

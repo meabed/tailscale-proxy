@@ -50,7 +50,7 @@ for (const [os, arch, archiveFile, exe, isZip] of targets) {
     license: "MIT",
     repository: {
       type: "git",
-      url: "git+https://github.com/meabed/tailscale-proxy.git",
+      url: "git+https://github.com/meabed/dev-server-proxy.git",
     },
     files: [`bin/${exe}`],
   };

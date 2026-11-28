@@ -5,7 +5,7 @@ web view. It drives [`core.Controller`](../core/controller.go) **in-process** to
 local HTTPS names with [`core.LocalStatus`](../core/local_apps.go), and edits the shared `~/.tsp/config.json`, so
 the app and the `tsp` CLI always agree.
 
-> **Download a build:** [the desktop release](https://github.com/meabed/tailscale-proxy/releases/tag/desktop-latest) ·
+> **Download a build:** [the desktop release](https://github.com/meabed/dev-server-proxy/releases/tag/desktop-latest) ·
 > [docs page](https://tailscaleproxy.vercel.app/desktop).
 
 Built with [Wails v3](https://v3alpha.wails.io) for its native tray menus and alerts. It is a separate Go module, so

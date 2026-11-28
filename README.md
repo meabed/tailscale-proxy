@@ -1,6 +1,6 @@
 # tailscale-proxy (`tsp`)
 
-[![ci](https://github.com/meabed/tailscale-proxy/actions/workflows/ci.yml/badge.svg)](https://github.com/meabed/tailscale-proxy/actions/workflows/ci.yml)
+[![ci](https://github.com/meabed/dev-server-proxy/actions/workflows/ci.yml/badge.svg)](https://github.com/meabed/dev-server-proxy/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/tailscale-proxy)](https://www.npmjs.com/package/tailscale-proxy)
 [![docs](https://img.shields.io/badge/docs-tailscaleproxy.vercel.app-blue)](https://tailscaleproxy.vercel.app)
 

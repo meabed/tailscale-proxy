@@ -25,8 +25,8 @@ Release artifacts).
 `GITHUB_TOKEN` is provided automatically by Actions.
 
 ```bash
-gh secret set NPM_TOKEN --repo meabed/tailscale-proxy
-gh secret set HOMEBREW_TAP_GITHUB_TOKEN --repo meabed/tailscale-proxy
+gh secret set NPM_TOKEN --repo meabed/dev-server-proxy
+gh secret set HOMEBREW_TAP_GITHUB_TOKEN --repo meabed/dev-server-proxy
 gh repo create meabed/homebrew-tap --public --description "Homebrew tap"
 ```
 
@@ -40,8 +40,8 @@ git push origin v0.1.0
 Watch it:
 
 ```bash
-gh run watch --repo meabed/tailscale-proxy
-gh release view v0.1.0 --repo meabed/tailscale-proxy
+gh run watch --repo meabed/dev-server-proxy
+gh release view v0.1.0 --repo meabed/dev-server-proxy
 npm view tailscale-proxy version
 ```
 

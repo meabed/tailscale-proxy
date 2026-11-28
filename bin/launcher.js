@@ -11,7 +11,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-const REPO = "meabed/tailscale-proxy";
+const REPO = "meabed/dev-server-proxy";
 const VERSION = require("../package.json").version;
 
 const PLATFORM = process.platform; // 'darwin' | 'linux' | 'win32'

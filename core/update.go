@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-const repoSlug = "meabed/tailscale-proxy"
+const repoSlug = "meabed/dev-server-proxy"
 
 // cmdUpdate updates tsp to the latest release, or prints the right command for
 // Homebrew/npm installs.

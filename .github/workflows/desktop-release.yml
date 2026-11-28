@@ -108,9 +108,9 @@ jobs:
 
             | Platform | Download |
             | --- | --- |
-            | macOS (Apple Silicon & Intel) | [Tailscale-Proxy-macOS.dmg](https://github.com/meabed/tailscale-proxy/releases/download/desktop-latest/Tailscale-Proxy-macOS.dmg) |
-            | Windows | [Tailscale-Proxy-Windows.zip](https://github.com/meabed/tailscale-proxy/releases/download/desktop-latest/Tailscale-Proxy-Windows.zip) |
-            | Linux | [Tailscale-Proxy-Linux.tar.gz](https://github.com/meabed/tailscale-proxy/releases/download/desktop-latest/Tailscale-Proxy-Linux.tar.gz) |
+            | macOS (Apple Silicon & Intel) | [Tailscale-Proxy-macOS.dmg](https://github.com/meabed/dev-server-proxy/releases/download/desktop-latest/Tailscale-Proxy-macOS.dmg) |
+            | Windows | [Tailscale-Proxy-Windows.zip](https://github.com/meabed/dev-server-proxy/releases/download/desktop-latest/Tailscale-Proxy-Windows.zip) |
+            | Linux | [Tailscale-Proxy-Linux.tar.gz](https://github.com/meabed/dev-server-proxy/releases/download/desktop-latest/Tailscale-Proxy-Linux.tar.gz) |
 
             ### Install
             - **macOS** — open the `.dmg`, drag **Tailscale Proxy** to Applications. It's unsigned, so the first launch needs: right-click the app → **Open** (or `xattr -dr com.apple.quarantine "/Applications/Tailscale Proxy.app"`). It lives in the **menu bar** (no Dock icon).

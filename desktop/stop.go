@@ -13,7 +13,7 @@ import (
 // (SIGKILL to every process of it) or Copy Command. A stop that times out
 // offers Force Stop.
 
-const releasesURL = "https://github.com/meabed/tailscale-proxy/releases/tag/desktop-latest"
+const releasesURL = "https://github.com/meabed/dev-server-proxy/releases/tag/desktop-latest"
 
 // confirmStop asks before stopping the app at a name or a port.
 func (u *ui) confirmStop(target string) {

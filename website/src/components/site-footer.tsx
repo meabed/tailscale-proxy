@@ -1,5 +1,5 @@
 const links = [
-  { href: 'https://github.com/meabed/tailscale-proxy', label: 'Source on GitHub' },
+  { href: 'https://github.com/meabed/dev-server-proxy', label: 'Source on GitHub' },
   { href: 'https://www.npmjs.com/package/tailscale-proxy', label: 'npm' },
   { href: '/llms.txt', label: 'llms.txt' },
   { href: '/llms-full.txt', label: 'llms-full.txt' },
