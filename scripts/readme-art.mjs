@@ -87,50 +87,72 @@ const icon = (name, x, y, size, color) =>
   `<path d="${icons[name]}" transform="translate(${x} ${y}) scale(${size / 24})" fill="none" stroke="${color}" stroke-width="${(1.8 * 24) / size}" stroke-linecap="round" stroke-linejoin="round"/>`;
 
 // ---------------------------------------------------------------------------------------------------------------
-// flow: a browser on the Mac reaches the app through the local HTTPS proxy (green); a phone and a teammate through
-// Tailscale Funnel, a Stripe webhook through Cloudflare's edge and the tunnel (blue). Packets ride each lane to the
-// app and a smaller reply rides back.
+// flow: a browser on the Mac reaches the app through the local HTTPS proxy (green). Anyone online (a phone, a teammate,
+// a Stripe webhook) can open either link (blue): the Tailscale one comes through Funnel's relays still encrypted and
+// ends at tailscaled on the Mac; the Cloudflare one ends at Cloudflare's edge and comes in through cloudflared. dcp
+// routes the first by path and the second by hostname, to the same app. Packets ride each lane and a reply rides back.
 function flow(t) {
   const W = 1240;
-  const H = 560;
+  const H = 528;
   const lane = { local: t.local, online: t.accent, app: t.strong };
   const nodes = [
     { lane: "local", x: 600, y: 64, w: 210, h: 78, icon: "lock", title: "dcp proxy", lines: ["port 443, from boot", "a certificate per name"] },
-    { lane: "online", x: 600, y: 250, w: 210, h: 78, icon: "globe", title: "Tailscale Funnel", lines: ["bigfoot.tail1234.ts.net", "TLS ends on your Mac"], monoLine: 0 },
-    { lane: "online", x: 600, y: 424, w: 210, h: 78, icon: "tunnel", title: "cloudflared", lines: ["tunnel dcp-bigfoot", "outbound only, no open port"], monoLine: 0 },
-    { lane: "online", x: 846, y: 334, w: 150, h: 78, icon: "route", title: "dcp", lines: ["by path or hostname", "to the app's port"] },
+    { lane: "online", x: 600, y: 221, w: 210, h: 78, icon: "globe", title: "tailscaled", lines: ["Funnel on port 443", "TLS ends on your Mac"] },
+    { lane: "online", x: 600, y: 404, w: 210, h: 78, icon: "tunnel", title: "cloudflared", lines: ["tunnel dcp-bigfoot", "outbound only, no open port"], monoLine: 0 },
+    { lane: "online", x: 846, y: 306, w: 172, h: 98, icon: "route", title: "dcp", lines: ["/api/ → by path", "api-acme-… → by host", "to the app's port"] },
     { lane: "app", x: 1046, y: 176, w: 160, h: 104, icon: "server", title: "api", lines: ["bun dev", "127.0.0.1:4100"], monoLine: 1 },
+    // Outside the Mac: where each link meets the internet.
+    { lane: "online", x: 368, y: 216, w: 190, h: 88, icon: "globe", title: "Tailscale Funnel", lines: ["bigfoot.tail1234.ts.net", "relays it, still encrypted"], monoLine: 0 },
+    { lane: "online", x: 368, y: 399, w: 190, h: 88, icon: "cloud", title: "Cloudflare", lines: ["*-bigfoot.example.com", "TLS ends at the edge"], monoLine: 0 },
   ];
-  const edge = { x: 352, y: 420, w: 186, h: 86 };
   const callers = [
     { y: 236, icon: "phone", title: "Your phone", detail: "on mobile data" },
     { y: 304, icon: "person", title: "A teammate", detail: "reviewing your branch" },
     { y: 372, icon: "card", title: "Stripe webhook", detail: "POST /webhooks/stripe" },
   ];
-  const routerToApp = "M996 373 C1022 373 1020 252 1046 252";
+  // Each caller joins the others at one point and can take either link from there.
+  const toHub = (y) => `M304 ${y} C324 ${y} 324 330 344 330`;
+  const tailscale = "C356 330 356 260 368 260 M558 260 H600 M810 260 C830 260 830 336 846 336";
+  const cloudflare = "C356 330 356 443 368 443 M558 443 H600 M810 443 C830 443 830 380 846 380";
+  const routerToApp = "M1018 355 C1032 355 1032 252 1046 252";
+  const segments = [
+    { lane: "local", d: "M304 96 H600 M810 103 C930 103 930 212 1046 212" },
+    ...callers.map((c) => ({ lane: "online", d: toHub(c.y + 28) })),
+    { lane: "online", d: `M344 330 ${tailscale}` },
+    { lane: "online", d: `M344 330 ${cloudflare}` },
+    { lane: "online", d: routerToApp },
+  ];
+  const via = { tailscale, cloudflare };
   const routes = [
     { lane: "local", delay: 0, d: "M304 96 H600 M810 103 C930 103 930 212 1046 212" },
-    { lane: "online", delay: 0.9, d: `M304 264 C330 264 330 289 356 289 H600 M810 289 C828 289 828 360 846 360 ${routerToApp}` },
-    { lane: "online", delay: 2.1, d: `M304 332 C330 332 330 289 356 289 H600 M810 289 C828 289 828 360 846 360 ${routerToApp}` },
-    { lane: "online", delay: 3.2, d: `M304 400 C328 400 328 463 352 463 M538 463 H600 M810 463 C828 463 828 386 846 386 ${routerToApp}` },
+    ...[
+      [0, "tailscale", 0.6],
+      [2, "cloudflare", 1.5],
+      [1, "tailscale", 2.4],
+      [0, "cloudflare", 3.3],
+      [2, "tailscale", 4.2],
+      [1, "cloudflare", 5.1],
+    ].map(([i, link, delay]) => ({ lane: "online", delay, d: `${toHub(callers[i].y + 28)} ${via[link]} ${routerToApp}` })),
   ];
   // A path with its jumps joined, so a packet travels under each node it passes.
   const joined = (d) => d.replaceAll(/ M/g, " L");
 
   const parts = [];
-  parts.push(`<rect x="572" y="16" width="652" height="528" rx="22" fill="${t.paper2}" stroke="${t.borderStrong}" stroke-dasharray="6 6"/>`);
-  parts.push(icon("laptop", 596, 28, 20, t.muted));
-  parts.push(`<text x="624" y="44" class="s" fill="${t.muted}" font-size="14" font-weight="600">Your Mac</text>`);
+  parts.push(`<rect x="578" y="16" width="646" height="496" rx="22" fill="${t.paper2}" stroke="${t.borderStrong}" stroke-dasharray="6 6"/>`);
+  parts.push(icon("laptop", 600, 28, 20, t.muted));
+  parts.push(`<text x="628" y="44" class="s" fill="${t.muted}" font-size="14" font-weight="600">Your Mac</text>`);
 
-  for (const r of routes) {
+  for (const r of segments) {
     parts.push(`<path d="${r.d}" fill="none" stroke="${lane[r.lane]}" stroke-opacity=".22" stroke-width="6" stroke-linecap="round"/>`);
     parts.push(`<path class="dash" d="${r.d}" fill="none" stroke="${lane[r.lane]}" stroke-width="1.6" stroke-dasharray="2 9" stroke-linecap="round"/>`);
   }
+  parts.push(`<circle cx="344" cy="330" r="4.5" fill="${t.accent}"/>`);
+  parts.push(`<text x="366" y="356" class="s" fill="${t.muted}" font-size="12">either link works</text>`);
   for (const r of routes) {
     const c = lane[r.lane];
+    // Each packet crosses its whole path in the first two thirds of a 5.4-second cycle, then rests unseen.
     parts.push(
-      `<g class="packet"><circle r="5.5" fill="${c}" opacity="0"><animateMotion dur="3.6s" begin="${r.delay}s" repeatCount="indefinite" path="${joined(r.d)}"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.08;.9;1" dur="3.6s" begin="${r.delay}s" repeatCount="indefinite"/></circle>` +
-        `<circle r="3" fill="${c}" opacity="0"><animateMotion dur="3.6s" begin="${r.delay + 1.8}s" repeatCount="indefinite" path="${joined(r.d)}" keyPoints="1;0" keyTimes="0;1" calcMode="linear"/><animate attributeName="opacity" values="0;.85;.85;0" keyTimes="0;.1;.88;1" dur="3.6s" begin="${r.delay + 1.8}s" repeatCount="indefinite"/></circle></g>`,
+      `<g class="packet"><circle r="5.5" fill="${c}" opacity="0"><animateMotion dur="5.4s" begin="${r.delay}s" repeatCount="indefinite" path="${joined(r.d)}" keyPoints="0;1;1" keyTimes="0;.66;1" calcMode="linear"/><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;.04;.6;.66;1" dur="5.4s" begin="${r.delay}s" repeatCount="indefinite"/></circle></g>`,
     );
   }
 
@@ -150,13 +172,6 @@ function flow(t) {
     parts.push(`<text x="66" y="${c.y + 42}" class="s" fill="${t.muted}" font-size="12">${esc(c.detail)}</text>`);
   }
 
-  // Cloudflare's edge, outside the Mac: TLS for your own domain ends there.
-  parts.push(`<rect x="${edge.x}" y="${edge.y}" width="${edge.w}" height="${edge.h}" rx="12" fill="${t.paper}" stroke="${t.accent}" stroke-width="1.3"/>`);
-  parts.push(icon("cloud", edge.x + 12, edge.y + 12, 18, t.accent));
-  parts.push(`<text x="${edge.x + 38}" y="${edge.y + 26}" class="s" fill="${t.strong}" font-size="14" font-weight="650">Cloudflare</text>`);
-  parts.push(`<text x="${edge.x + 14}" y="${edge.y + 50}" class="m" fill="${t.muted}" font-size="11.5">*-bigfoot.example.com</text>`);
-  parts.push(`<text x="${edge.x + 14}" y="${edge.y + 70}" class="s" fill="${t.muted}" font-size="12">TLS at the edge</text>`);
-
   for (const n of nodes) {
     const app = n.lane === "app";
     parts.push(`<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="12" fill="${t.paper}" stroke="${lane[n.lane]}" stroke-width="${app ? 1.6 : 1.3}"/>`);
@@ -171,10 +186,10 @@ function flow(t) {
 
   // The legend: what each colour means.
   parts.push(`<circle cx="31" cy="474" r="5" fill="${t.local}"/><text x="44" y="478" class="s" fill="${t.fg}" font-size="13"><tspan font-weight="600" fill="${t.strong}">Local</tspan>  only this Mac</text>`);
-  parts.push(`<circle cx="31" cy="500" r="5" fill="${t.accent}"/><text x="44" y="504" class="s" fill="${t.fg}" font-size="13"><tspan font-weight="600" fill="${t.strong}">Online</tspan>  anyone with the link</text>`);
+  parts.push(`<circle cx="31" cy="500" r="5" fill="${t.accent}"/><text x="44" y="504" class="s" fill="${t.fg}" font-size="13"><tspan font-weight="600" fill="${t.strong}">Online</tspan>  anyone with a link (or only your tailnet)</text>`);
 
   const css = `.s{font-family:${sans}}.m{font-family:${mono}}.dash{animation:dash 1.4s linear infinite}@keyframes dash{to{stroke-dashoffset:-11}}@media (prefers-reduced-motion:reduce){.dash{animation:none}.packet{display:none}}`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-labelledby="t d"><title id="t">How requests reach your dev server with dcp</title><desc id="d">A browser on your Mac opens https://api.acme.localhost and the dcp proxy on port 443 passes it to the app on 127.0.0.1:4100. Your phone and a teammate open the Tailscale link, which Funnel ends on your Mac; a Stripe webhook opens the Cloudflare link, which comes through the cloudflared tunnel. dcp routes both to the same app.</desc><style>${css}</style><rect width="${W}" height="${H}" rx="18" fill="${t.paper}"/>${parts.join("")}</svg>\n`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-labelledby="t d"><title id="t">How requests reach your dev server with dcp</title><desc id="d">A browser on your Mac opens https://api.acme.localhost and the dcp proxy on port 443 passes it to the app on 127.0.0.1:4100. Anyone online, a phone, a teammate or a Stripe webhook, can open either link: the Tailscale link passes through Funnel's relays still encrypted and its TLS ends at tailscaled on your Mac; the Cloudflare link's TLS ends at Cloudflare's edge and the request comes in through the cloudflared tunnel. dcp routes the first by path and the second by hostname, to the same app.</desc><style>${css}</style><rect width="${W}" height="${H}" rx="18" fill="${t.paper}"/>${parts.join("")}</svg>\n`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

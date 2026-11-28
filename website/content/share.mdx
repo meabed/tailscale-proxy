@@ -159,8 +159,8 @@ What the proxy sets up, and keeps in place:
 - **The connector** `cloudflared`: the one on your `PATH`, else a copy downloaded into `~/.dcp/tools`, checked against
   the release's SHA-256. Its log is `~/.dcp/logs/cloudflared.log`.
 
-The tunnel and DNS are checked every 5 minutes and whenever the set of apps changes; the tunnel's health every 30
-seconds. `dcp logs` shows each step: `cloudflare: tunnel created`, `DNS record added`, `cloudflared installed`,
+The tunnel and DNS are checked every 5 minutes and whenever the set of apps changes; the connector's heartbeat every
+few seconds, on this machine. `dcp logs` shows each step: `cloudflare: tunnel created`, `DNS record added`, `cloudflared installed`,
 `connector started`, `tunnel healthy`.
 
 ```bash

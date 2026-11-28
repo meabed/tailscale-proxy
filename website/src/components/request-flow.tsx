@@ -1,13 +1,17 @@
 // The figure that explains dcp: two kinds of caller reach the same app on your Mac. A browser on the Mac goes through
-// the local HTTPS proxy (green); a phone and a teammate through Tailscale Funnel, a Stripe webhook through Cloudflare's
-// edge and the tunnel's connector, then dcp (blue). Packets travel each lane to the app and a reply travels back. Two drawings of the same graph: wide (a row) and narrow (a column);
-// the container picks one. Motion is SVG-native (animateMotion) and stops under reduced motion.
+// the local HTTPS proxy (green). Anyone online (a phone, a teammate, a Stripe webhook) can open either link (blue): the
+// Tailscale one passes Funnel's relays still encrypted and ends at tailscaled on the Mac; the Cloudflare one ends at
+// Cloudflare's edge and comes in through cloudflared. dcp routes the first by path and the second by hostname. Packets
+// travel to the app. Two drawings of the same graph: wide (a row) and narrow (a column); the container picks one.
+// Motion is SVG-native (animateMotion) and stops under reduced motion.
 
 type Lane = 'local' | 'online';
 type Box = { x: number; y: number; w: number; h: number };
 type Node = Box & { lane: Lane | 'app'; title: string; lines: string[]; icon: IconName; mono?: number };
 type Route = { lane: Lane; d: string; delay: number };
-type Layout = { width: number; height: number; mac: Box; macLabel: { x: number; y: number }; browser: Box; callers: Box[]; nodes: Node[]; routes: Route[] };
+type Track = { lane: Lane; d: string };
+// tracks are drawn once each; routes are what packets travel (a track may carry several).
+type Layout = { width: number; height: number; mac: Box; macLabel: { x: number; y: number }; browser: Box; callers: Box[]; nodes: Node[]; tracks: Track[]; routes: Route[]; hub?: { x: number; y: number } };
 
 type IconName = 'lock' | 'globe' | 'cloud' | 'tunnel' | 'route' | 'server' | 'card' | 'phone' | 'person' | 'laptop';
 
@@ -23,13 +27,19 @@ const tone = {
   app: 'var(--fg-strong)',
 };
 
-// The same drawing as website/public/readme/flow-*.svg (scripts/readme-art.mjs), which the README embeds.
-const routerToApp = 'M996 373 C1022 373 1020 252 1046 252';
+// The same drawing as website/public/readme/flow-*.svg (scripts/readme-art.mjs), which the README embeds. Each caller
+// joins the others at one point and can take either link from there.
+const toHub = (y: number) => `M304 ${y} C324 ${y} 324 330 344 330`;
+const viaTailscale = 'C356 330 356 260 368 260 M558 260 H600 M810 260 C830 260 830 336 846 336';
+const viaCloudflare = 'C356 330 356 443 368 443 M558 443 H600 M810 443 C830 443 830 380 846 380';
+const routerToApp = 'M1018 355 C1032 355 1032 252 1046 252';
+const localLane = 'M304 96 H600 M810 103 C930 103 930 212 1046 212';
+const callerY = [264, 332, 400];
 const wide: Layout = {
   width: 1240,
   height: 528,
-  mac: { x: 572, y: 8, w: 652, h: 512 },
-  macLabel: { x: 596, y: 38 },
+  mac: { x: 578, y: 16, w: 646, h: 496 },
+  macLabel: { x: 600, y: 44 },
   browser: { x: 24, y: 28, w: 280, h: 136 },
   callers: [
     { x: 24, y: 236, w: 280, h: 56 },
@@ -38,18 +48,34 @@ const wide: Layout = {
   ],
   nodes: [
     { lane: 'local', x: 600, y: 64, w: 210, h: 78, title: 'dcp proxy', lines: ['port 443, from boot', 'a certificate per name'], icon: 'lock' },
-    { lane: 'online', x: 600, y: 250, w: 210, h: 78, title: 'Tailscale Funnel', lines: ['bigfoot.tail1234.ts.net', 'TLS ends on your Mac'], icon: 'globe', mono: 0 },
-    { lane: 'online', x: 352, y: 420, w: 186, h: 86, title: 'Cloudflare', lines: ['*-bigfoot.example.com', 'TLS at the edge'], icon: 'cloud', mono: 0 },
-    { lane: 'online', x: 600, y: 424, w: 210, h: 78, title: 'cloudflared', lines: ['tunnel dcp-bigfoot', 'outbound only, no open port'], icon: 'tunnel', mono: 0 },
-    { lane: 'online', x: 846, y: 334, w: 150, h: 78, title: 'dcp', lines: ['by path or hostname', "to the app's port"], icon: 'route' },
+    { lane: 'online', x: 368, y: 216, w: 190, h: 88, title: 'Tailscale Funnel', lines: ['bigfoot.tail1234.ts.net', 'relays it, still encrypted'], icon: 'globe', mono: 0 },
+    { lane: 'online', x: 368, y: 399, w: 190, h: 88, title: 'Cloudflare', lines: ['*-bigfoot.example.com', 'TLS ends at the edge'], icon: 'cloud', mono: 0 },
+    { lane: 'online', x: 600, y: 221, w: 210, h: 78, title: 'tailscaled', lines: ['Funnel on port 443', 'TLS ends on your Mac'], icon: 'globe' },
+    { lane: 'online', x: 600, y: 404, w: 210, h: 78, title: 'cloudflared', lines: ['tunnel dcp-bigfoot', 'outbound only, no open port'], icon: 'tunnel', mono: 0 },
+    { lane: 'online', x: 846, y: 306, w: 172, h: 98, title: 'dcp', lines: ['/api/ → by path', 'api-acme-… → by host', "to the app's port"], icon: 'route' },
     { lane: 'app', x: 1046, y: 176, w: 160, h: 104, title: 'api', lines: ['bun dev', '127.0.0.1:4100'], icon: 'server', mono: 1 },
   ],
-  routes: [
-    { lane: 'local', d: 'M304 96 H600 M810 103 C930 103 930 212 1046 212', delay: 0 },
-    { lane: 'online', d: `M304 264 C330 264 330 289 356 289 H600 M810 289 C828 289 828 360 846 360 ${routerToApp}`, delay: 0.9 },
-    { lane: 'online', d: `M304 332 C330 332 330 289 356 289 H600 M810 289 C828 289 828 360 846 360 ${routerToApp}`, delay: 2.1 },
-    { lane: 'online', d: `M304 400 C328 400 328 463 352 463 M538 463 H600 M810 463 C828 463 828 386 846 386 ${routerToApp}`, delay: 3.2 },
+  tracks: [
+    { lane: 'local', d: localLane },
+    ...callerY.map((y): Track => ({ lane: 'online', d: toHub(y) })),
+    { lane: 'online', d: `M344 330 ${viaTailscale}` },
+    { lane: 'online', d: `M344 330 ${viaCloudflare}` },
+    { lane: 'online', d: routerToApp },
   ],
+  routes: [
+    { lane: 'local', d: localLane, delay: 0 },
+    ...(
+      [
+        [0, viaTailscale, 0.6],
+        [2, viaCloudflare, 1.5],
+        [1, viaTailscale, 2.4],
+        [0, viaCloudflare, 3.3],
+        [2, viaTailscale, 4.2],
+        [1, viaCloudflare, 5.1],
+      ] as const
+    ).map(([caller, via, delay]): Route => ({ lane: 'online', d: `${toHub(callerY[caller] ?? 0)} ${via} ${routerToApp}`, delay })),
+  ],
+  hub: { x: 344, y: 330 },
 };
 
 const narrow: Layout = {
@@ -68,6 +94,10 @@ const narrow: Layout = {
     { lane: 'online', x: 227, y: 300, w: 178, h: 74, title: 'Online', lines: ['Tailscale Funnel, or', 'a Cloudflare Tunnel'], icon: 'globe' },
     { lane: 'online', x: 227, y: 450, w: 178, h: 74, title: 'dcp', lines: ['by path or hostname', 'found by its port'], icon: 'route' },
     { lane: 'app', x: 110, y: 660, w: 200, h: 96, title: 'api', lines: ['bun dev', '127.0.0.1:4100'], icon: 'server', mono: 1 },
+  ],
+  tracks: [
+    { lane: 'local', d: 'M104 128 V300 M104 374 V560 C104 610 160 620 160 660' },
+    { lane: 'online', d: 'M316 214 V300 M316 374 V450 M316 524 V560 C316 610 260 620 260 660' },
   ],
   routes: [
     { lane: 'local', d: 'M104 128 V300 M104 374 V560 C104 610 160 620 160 660', delay: 0 },
@@ -110,24 +140,28 @@ function Drawing({ layout, className }: { layout: Layout; className: string }) {
       </text>
 
       {/* The lanes, under the nodes: a quiet track, and a brighter dash that drifts toward the app. */}
-      {layout.routes.map((route) => (
-        <g key={route.d}>
-          <path d={route.d} fill='none' stroke={tone[route.lane]} strokeOpacity={0.22} strokeWidth={6} strokeLinecap='round' />
-          <path d={route.d} fill='none' stroke={tone[route.lane]} strokeWidth={1.6} strokeDasharray='2 9' strokeLinecap='round' className='flow-dash' />
+      {layout.tracks.map((track) => (
+        <g key={track.d}>
+          <path d={track.d} fill='none' stroke={tone[track.lane]} strokeOpacity={0.22} strokeWidth={6} strokeLinecap='round' />
+          <path d={track.d} fill='none' stroke={tone[track.lane]} strokeWidth={1.6} strokeDasharray='2 9' strokeLinecap='round' className='flow-dash' />
         </g>
       ))}
+      {layout.hub && (
+        <>
+          <circle cx={layout.hub.x} cy={layout.hub.y} r={4.5} fill='var(--accent)' />
+          <text x={layout.hub.x + 22} y={layout.hub.y + 26} fill='var(--muted)' fontSize={12}>
+            either link works
+          </text>
+        </>
+      )}
 
-      {/* Requests travel to the app, passing under each node that handles them; each reply comes back on the same track,
-          smaller. */}
+      {/* Requests travel to the app, passing under each node that handles them: each crosses its whole path in the first
+          two thirds of a 5.4-second cycle, then rests unseen. */}
       {layout.routes.map((route) => (
-        <g key={`packets-${route.d}`} className='flow-packets'>
+        <g key={`packets-${route.d}-${route.delay}`} className='flow-packets'>
           <circle r={5.5} fill={tone[route.lane]} opacity={0}>
-            <animateMotion dur='3.6s' begin={`${route.delay}s`} repeatCount='indefinite' path={route.d.replaceAll(/ M/g, ' L')} keyPoints='0;1' keyTimes='0;1' calcMode='linear' />
-            <animate attributeName='opacity' values='0;1;1;0' keyTimes='0;0.08;0.9;1' dur='3.6s' begin={`${route.delay}s`} repeatCount='indefinite' />
-          </circle>
-          <circle r={3} fill={tone[route.lane]} opacity={0}>
-            <animateMotion dur='3.6s' begin={`${route.delay + 1.8}s`} repeatCount='indefinite' path={route.d.replaceAll(/ M/g, ' L')} keyPoints='1;0' keyTimes='0;1' calcMode='linear' />
-            <animate attributeName='opacity' values='0;0.85;0.85;0' keyTimes='0;0.1;0.88;1' dur='3.6s' begin={`${route.delay + 1.8}s`} repeatCount='indefinite' />
+            <animateMotion dur='5.4s' begin={`${route.delay}s`} repeatCount='indefinite' path={route.d.replaceAll(/ M/g, ' L')} keyPoints='0;1;1' keyTimes='0;0.66;1' calcMode='linear' />
+            <animate attributeName='opacity' values='0;1;1;0;0' keyTimes='0;0.04;0.6;0.66;1' dur='5.4s' begin={`${route.delay}s`} repeatCount='indefinite' />
           </circle>
         </g>
       ))}
@@ -204,14 +238,14 @@ export function RequestFlow() {
         <span className='inline-flex items-center gap-2'>
           <span className='bg-accent size-2.5 rounded-full' aria-hidden='true' />
           <span>
-            <span className='text-fg-strong font-medium'>Online:</span> anyone with the link, through Tailscale or a Cloudflare Tunnel, then dcp
+            <span className='text-fg-strong font-medium'>Online:</span> anyone with a link, through Tailscale, a Cloudflare Tunnel or both (or only your tailnet), then dcp
           </span>
         </span>
       </figcaption>
       <p className='sr-only'>
-        A browser on your Mac opens https://api.acme.localhost; the dcp proxy on port 443 passes the request to the app on 127.0.0.1:4100. Your phone or a teammate opens https://bigfoot.tail1234.ts.net/api/; Tailscale Funnel ends TLS on
-        your Mac and dcp sends /api/ to the same app. A Stripe webhook opens https://api-acme-bigfoot.example.com; Cloudflare ends TLS at its edge, the cloudflared tunnel brings the request to your Mac, and dcp picks the app by its
-        hostname.
+        A browser on your Mac opens https://api.acme.localhost; the dcp proxy on port 443 passes the request to the app on 127.0.0.1:4100. Anyone online, a phone, a teammate or a Stripe webhook, can open either link. The Tailscale link,
+        https://bigfoot.tail1234.ts.net/api/, passes Funnel's relays still encrypted, TLS ends at tailscaled on your Mac, and dcp sends /api/ to the app. The Cloudflare link, https://api-acme-bigfoot.example.com, ends TLS at Cloudflare's
+        edge, the cloudflared tunnel brings the request to your Mac, and dcp picks the app by its hostname.
       </p>
     </figure>
   );

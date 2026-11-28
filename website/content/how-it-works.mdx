@@ -170,6 +170,6 @@ flowchart TD
     sync --> write["write online.json and cloudflare.json:<br/>online, or the problem, its fix and a docs link"]
 ```
 
-The tunnel, its ingress and DNS are checked every 5 minutes and whenever the set of apps changes; the tunnel's health
-every 30 seconds. Turning Cloudflare off stops the connector and keeps the tunnel and DNS, so it comes back fast;
+The tunnel, its ingress and DNS are checked every 5 minutes and whenever the set of apps changes; the connector's
+heartbeat every few seconds, on this machine, without the API. Turning Cloudflare off stops the connector and keeps the tunnel and DNS, so it comes back fast;
 `dcp cloudflare off --purge` deletes them. Setup and the token: [Cloudflare](/share#cloudflare).
