@@ -9,8 +9,10 @@ import (
 	"testing"
 )
 
-// everyOption is the local proxy with the dashboard and the catch-all on.
-func everyOption() localOptions { return localOptions{Dashboard: true, CatchAll: true} }
+// everyOption is the local proxy with the dashboard, the catch-all and discovery on.
+func everyOption() localOptions {
+	return localOptions{Dashboard: true, CatchAll: true, Discover: true, RequestLog: "errors"}
+}
 
 func TestRedirectHandler_httpAnswersWhatHTTPSAnswers(t *testing.T) {
 	h := redirectHandler(func(string) bool { return true }, everyOption)
@@ -41,7 +43,7 @@ func TestRedirectHandler_httpAnswersWhatHTTPSAnswers(t *testing.T) {
 }
 
 func TestLocalHandler_bareLocalhostOpensTheDashboard(t *testing.T) {
-	h := newLocalHandler(t.TempDir(), testRegistry(t), nil, newProxyMetrics(), "errors", everyOption)
+	h := newLocalHandler(t.TempDir(), testRegistry(t), nil, newProxyMetrics(), everyOption)
 	rec := get(h, "localhost", "/", "text/html")
 	if rec.Code != http.StatusTemporaryRedirect || rec.Header().Get("Location") != dashboardURL+"/" {
 		t.Errorf("https://localhost: %d %q", rec.Code, rec.Header().Get("Location"))
@@ -77,7 +79,7 @@ func get(h http.Handler, host, path, accept string) *httptest.ResponseRecorder {
 func TestNotFound_textForClientsHTMLForBrowsers(t *testing.T) {
 	reg := testRegistry(t)
 	running(t, reg, localRoute{Name: "web", Port: 4100, PID: 1, Dir: "/src/<web>"})
-	h := newLocalHandler(t.TempDir(), reg, nil, newProxyMetrics(), "errors", everyOption)
+	h := newLocalHandler(t.TempDir(), reg, nil, newProxyMetrics(), everyOption)
 
 	text := get(h, "nope.localhost", "/", "")
 	body := text.Body.String()
@@ -117,7 +119,7 @@ func TestBadGateway_namesTheExpectedPort(t *testing.T) {
 	_ = ln.Close()
 	reg := testRegistry(t)
 	running(t, reg, localRoute{Name: "gone", Port: port, PID: 7, Dir: "/src/gone"})
-	h := newLocalHandler(t.TempDir(), reg, nil, newProxyMetrics(), "errors", everyOption)
+	h := newLocalHandler(t.TempDir(), reg, nil, newProxyMetrics(), everyOption)
 
 	text := get(h, "gone.localhost", "/", "")
 	if text.Code != 502 || !strings.Contains(text.Body.String(), "PORT=") || !strings.Contains(text.Body.String(), "tsp logs") {
@@ -134,7 +136,7 @@ func TestDashboard_pageAndStatus(t *testing.T) {
 	running(t, reg, localRoute{Name: "api", Port: 4200, PID: 42, Dir: `/src/"><script>alert(1)</script>`})
 	m := newProxyMetrics()
 	m.record("api", 200, 0, 10, false)
-	h := newLocalHandler(t.TempDir(), reg, nil, m, "errors", everyOption)
+	h := newLocalHandler(t.TempDir(), reg, nil, m, everyOption)
 
 	page := get(h, "tsp.localhost", "/", "text/html")
 	html := page.Body.String()

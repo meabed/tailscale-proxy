@@ -36,11 +36,11 @@ var runPorts = portRange{Lo: 4000, Hi: 4999}
 
 // localWatcher keeps the found routes for the local proxy.
 type localWatcher struct {
-	reg     *localRegistry
-	disc    *discoverer
-	store   *routeStore // keyed by local name
-	enabled bool
-	asked   atomic.Int64 // unix nanos of the last request for a name
+	reg   *localRegistry
+	disc  *discoverer
+	store *routeStore         // keyed by local name
+	opts  func() localOptions // Discover: finding dev servers is on (it can change while the proxy runs)
+	asked atomic.Int64        // unix nanos of the last request for a name
 
 	mu       sync.Mutex
 	inflight chan struct{} // closed when the running scan ends
@@ -50,25 +50,34 @@ type localWatcher struct {
 	scans    int
 }
 
-// newLocalWatcher reads the user's config: discovery on or off, the port range,
-// runtimes, docker, and the debounce.
-func newLocalWatcher(reg *localRegistry, r Runner) *localWatcher {
+// newLocalWatcher finds dev servers while opts says Discover. Each scan reads
+// the port range, runtimes and docker from the user's config as it is then.
+func newLocalWatcher(reg *localRegistry, r Runner, opts func() localOptions) *localWatcher {
 	cfg, _, _, _ := LoadConfig()
-	w := &localWatcher{reg: reg, disc: newDiscoverer(r), enabled: cfg.Discover}
+	w := &localWatcher{reg: reg, disc: newDiscoverer(r), opts: opts}
+	w.store = newRouteStore(w.found, cfg.DeregisterCycles, false)
+	return w
+}
+
+// on reports whether finding dev servers is on.
+func (w *localWatcher) on() bool { return w != nil && w.opts().Discover }
+
+// scanConfig is what a scan looks for: the configured ports (with tsp run's),
+// runtimes and docker.
+func scanConfig() discoverConfig {
+	cfg, _, _, _ := LoadConfig()
 	rng, err := parsePortRange(cfg.Ports)
 	if err != nil {
 		rng = runPorts
 	}
 	rng = portRange{Lo: min(rng.Lo, runPorts.Lo), Hi: max(rng.Hi, runPorts.Hi)}
-	dcfg := discoverConfig{rng: rng, all: cfg.All, runtimes: parseRuntimes(cfg.Runtimes), docker: cfg.Docker, local: true}
-	w.store = newRouteStore(func() ([]Service, []duplicate, error) { return w.found(dcfg) }, cfg.DeregisterCycles, false)
-	return w
+	return discoverConfig{rng: rng, all: cfg.All, runtimes: parseRuntimes(cfg.Runtimes), docker: cfg.Docker, local: true}
 }
 
 // found is one scan: discovered services keyed by local name, leaving out the
 // ports tsp run apps hold (they have their names already).
-func (w *localWatcher) found(dcfg discoverConfig) ([]Service, []duplicate, error) {
-	svcs, dups, err := w.disc.discover(dcfg)
+func (w *localWatcher) found() ([]Service, []duplicate, error) {
+	svcs, dups, err := w.disc.discover(scanConfig())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -121,12 +130,12 @@ func (w *localWatcher) scan() {
 	}
 }
 
-// loop scans until ctx ends (nothing when discovery is off).
+// loop scans until ctx ends, while discovery is on (turned on, it scans on the
+// next tick).
 func (w *localWatcher) loop(ctx context.Context) {
-	if !w.enabled {
-		return
+	if w.on() {
+		w.scan()
 	}
-	w.scan()
 	t := time.NewTicker(watchEvery)
 	defer t.Stop()
 	for {
@@ -134,6 +143,9 @@ func (w *localWatcher) loop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+			if !w.on() {
+				continue
+			}
 			w.mu.Lock()
 			since := time.Since(w.last)
 			w.mu.Unlock()
@@ -158,7 +170,7 @@ func (w *localWatcher) busy() bool {
 
 // lookup returns the found route for name.
 func (w *localWatcher) lookup(name string) (localRoute, bool) {
-	if w == nil || !w.enabled {
+	if !w.on() {
 		return localRoute{}, false
 	}
 	svc, ok := w.store.lookup(name)
@@ -174,7 +186,7 @@ func (w *localWatcher) lookup(name string) (localRoute, bool) {
 // gap, however many requests wait. A request waits at most rescanMinGap +
 // rescanWaitMost.
 func (w *localWatcher) rescanSoon() {
-	if w == nil || !w.enabled {
+	if !w.on() {
 		return
 	}
 	w.mu.Lock()
@@ -204,14 +216,14 @@ func (w *localWatcher) rescanSoon() {
 // forget drops a found name whose process tsp just stopped, so lists show it
 // gone now, not after the de-register debounce.
 func (w *localWatcher) forget(name string) {
-	if w != nil && w.enabled {
+	if w.on() {
 		w.store.forget(name)
 	}
 }
 
 // routes are the found routes, by name.
 func (w *localWatcher) routes() []localRoute {
-	if w == nil || !w.enabled {
+	if !w.on() {
 		return nil
 	}
 	var out []localRoute
@@ -243,7 +255,7 @@ func (w *localWatcher) status() watchStatus {
 		return watchStatus{Routes: []localRoute{}}
 	}
 	w.mu.Lock()
-	st := watchStatus{Enabled: w.enabled, Every: watchEvery.String() + " while in use, " + watchIdle.String() + " idle", LastScan: w.last, Scans: w.scans, LastError: w.lastErr}
+	st := watchStatus{Enabled: w.on(), Every: watchEvery.String() + " while in use, " + watchIdle.String() + " idle", LastScan: w.last, Scans: w.scans, LastError: w.lastErr}
 	w.mu.Unlock()
 	if cfg, _, _, _ := LoadConfig(); cfg.Ports != "" {
 		if rng, err := parsePortRange(cfg.Ports); err == nil {

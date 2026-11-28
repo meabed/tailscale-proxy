@@ -40,8 +40,12 @@ cd ~/acme/web && npm run dev          # Vite on 5173, as always
 $ tsp routes
 NAME                                         FROM   PORT   FOLDER
 https://web.localhost                        found  5173   ~/acme/web (node)
+  online: https://laptop.tail1234.ts.net/web/ (public link)
 Live, with requests per name: https://tsp.localhost
 ```
+
+The `online:` line is the same app's Tailscale link, while `tsp` (or the [desktop app](/desktop)'s Start Sharing)
+shares your dev servers online; see [Its Tailscale link](#its-tailscale-link).
 
 No script changes, and nobody else on the project needs tsp. The local proxy looks for dev servers in your port range
 (the one in [Configuration](/configuration), plus 4000–4999) and gives each the name of its project folder. It looks
@@ -214,9 +218,24 @@ sets `PORT` and `HOST`; several arguments run as they are, for servers that read
 A `tsp run` name wins over a found one. `tsp run --force` takes a name over from another terminal; `TSP=0 npm run dev`
 runs the `dev:app` script as it is, without tsp. The name `tsp` is reserved for the dashboard.
 
+## Its Tailscale link
+
+The `.localhost` name is for this machine. To reach the same app from a phone, a teammate's laptop or a webhook, share
+it online with `tsp` (public, through Tailscale Funnel) or `tsp --private` (your tailnet only, through Serve). Each app
+then has a link like `https://laptop.tail1234.ts.net/web/`, and tsp shows it next to the local name everywhere:
+
+- `tsp routes` prints it under the name (`online: … (public link)` or `(tailnet only)`), and `tsp routes --json` has
+  it as `online: {url, public}`.
+- The dashboard shows it under each name, and says whether Funnel or Serve shares them and at which address.
+- The [desktop app](/desktop)'s menu has **Open** and **Copy Online Link** for each app.
+
+A project whose config says `"share": "private"` stays tailnet-only even under Funnel, and its link says so. Nothing
+shared, nothing shown: the dashboard says how to start sharing. The share writes what it puts online to
+`~/.tsp/online.json` after every scan and removes it when it stops.
+
 ## The dashboard
 
-`https://tsp.localhost` shows what runs (how each was started, port, folder, uptime), the CPU and memory of each app
+`https://tsp.localhost` shows what runs (how each was started, port, folder, uptime, its Tailscale link while shared), the CPU and memory of each app
 with every process it started (macOS, Linux), requests, failures and p50/p95 per name, the proxy's version, live updates and set-aside releases, discovery and update status, and any config file
 it skipped, with how to fix it. It updates itself every few seconds and is reachable only from this machine. The same
 data as JSON for scripts and agents: `https://tsp.localhost/api/status`. It is on by default; `tsp configure
@@ -267,7 +286,8 @@ still looks again before it gives up, so a server started a moment ago answers o
 With the catch-all on (`tsp configure --catch-all`), tsp answers every `.localhost` name: one nothing serves shows the
 names that do run and how to start an app under that one. Either way, a name whose app stopped answering shows its
 port, process, folder and the likely cause. A browser gets a page, curl gets the same as text. Both settings apply to
-the running proxy within a second, without a restart.
+the running proxy within a second, without a restart, as do `--discover` and `--local-request-log`; the ports,
+runtimes and Docker setting apply from the next scan.
 
 ## Plain HTTP
 

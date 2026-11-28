@@ -10,8 +10,8 @@ import (
 )
 
 func TestDefaults_dashboardOnCatchAllOff(t *testing.T) {
-	if o := optionsOf(defaultConfig()); !o.Dashboard || o.CatchAll {
-		t.Errorf("defaults = %+v, want the dashboard on and the catch-all off", o)
+	if o := optionsOf(defaultConfig()); !o.Dashboard || o.CatchAll || !o.Discover || o.RequestLog != "errors" {
+		t.Errorf("defaults = %+v, want the dashboard and discovery on, the catch-all off, errors logged", o)
 	}
 }
 
@@ -49,7 +49,7 @@ func TestLocalHandler_withoutDashboardOrCatchAll(t *testing.T) {
 	}()
 	running(t, reg, localRoute{Name: "web", Port: ln.Addr().(*net.TCPAddr).Port, PID: 1, Dir: "/src/web"})
 	none := func() localOptions { return localOptions{} }
-	h := newLocalHandler(t.TempDir(), reg, nil, newProxyMetrics(), "errors", none)
+	h := newLocalHandler(t.TempDir(), reg, nil, newProxyMetrics(), none)
 
 	if rec := get(h, "web.localhost", "/", ""); rec.Code != 200 || rec.Body.String() != "app" {
 		t.Errorf("a served name: %d %q", rec.Code, rec.Body.String())
@@ -61,7 +61,7 @@ func TestLocalHandler_withoutDashboardOrCatchAll(t *testing.T) {
 		}
 	}
 	// The dashboard on, the catch-all off: tsp.localhost answers, an unknown name does not.
-	board := newLocalHandler(t.TempDir(), reg, nil, newProxyMetrics(), "errors", func() localOptions { return localOptions{Dashboard: true} })
+	board := newLocalHandler(t.TempDir(), reg, nil, newProxyMetrics(), func() localOptions { return localOptions{Dashboard: true} })
 	if rec := get(board, "tsp.localhost", "/", "text/html"); rec.Code != 200 {
 		t.Errorf("tsp.localhost with the dashboard on: %d", rec.Code)
 	}

@@ -271,23 +271,24 @@ func writeBadGateway(w http.ResponseWriter, r *http.Request, rt localRoute, err 
 
 // appStatus is one running name, with its traffic since this proxy started.
 type appStatus struct {
-	Name     string     `json:"name"`
-	URL      string     `json:"url"`
-	Source   string     `json:"source"` // "run" (tsp run) or "found" (discovered)
-	Runtime  string     `json:"runtime,omitempty"`
-	Port     int        `json:"port"`
-	PID      int        `json:"pid"`
-	Dir      string     `json:"dir"`
-	Started  time.Time  `json:"started,omitzero"`
-	Uptime   string     `json:"-"`
-	Requests uint64     `json:"requests"`
-	Failed   uint64     `json:"failed"`
-	S4xx     uint64     `json:"4xx"`
-	S5xx     uint64     `json:"5xx"`
-	P50ms    float64    `json:"p50ms"`
-	P95ms    float64    `json:"p95ms"`
-	Process  *procStats `json:"process,omitempty"` // CPU and memory of PID and what it started (not on Windows)
-	Exited   bool       `json:"exited,omitempty"`  // its process is gone; a found name stays listed a few scans, in case it restarts
+	Name     string        `json:"name"`
+	URL      string        `json:"url"`
+	Source   string        `json:"source"` // "run" (tsp run) or "found" (discovered)
+	Runtime  string        `json:"runtime,omitempty"`
+	Port     int           `json:"port"`
+	PID      int           `json:"pid"`
+	Dir      string        `json:"dir"`
+	Started  time.Time     `json:"started,omitzero"`
+	Uptime   string        `json:"-"`
+	Requests uint64        `json:"requests"`
+	Failed   uint64        `json:"failed"`
+	S4xx     uint64        `json:"4xx"`
+	S5xx     uint64        `json:"5xx"`
+	P50ms    float64       `json:"p50ms"`
+	P95ms    float64       `json:"p95ms"`
+	Process  *ProcessStats `json:"process,omitempty"` // CPU and memory of PID and what it started (not on Windows)
+	Exited   bool          `json:"exited,omitempty"`  // its process is gone; a found name stays listed a few scans, in case it restarts
+	Online   *onlineLink   `json:"online,omitempty"`  // its Tailscale link, while tsp (or the desktop app) shares it
 }
 
 // proxyStatus is the proxy's health, as `tsp stats` and `tsp doctor` report it.
@@ -305,6 +306,7 @@ type proxyStatus struct {
 	SetAside        map[string]string `json:"setAside,omitempty"` // release → why
 	Discovery       watchStatus       `json:"discovery"`          // the watcher: on/off, interval, range, problems (routes are in apps)
 	CatchAll        bool              `json:"catchAll"`           // a name nothing serves gets a page (off: no answer)
+	Online          *onlineShare      `json:"online,omitempty"`   // the share putting apps online, if one runs
 	HTTPRedirect    bool              `json:"httpRedirect"`
 	HTTPNote        string            `json:"httpNote,omitempty"`
 	AutoUpdate      bool              `json:"autoUpdate"`
@@ -336,6 +338,10 @@ func newDashboardStatus(dir string, reg *localRegistry, w *localWatcher, m *prox
 		ps.CatchAll = true
 	}
 	ps.Discovery.Routes = nil
+	links, share, sharing := onlineLinks(dir)
+	if sharing {
+		ps.Online = &onlineShare{Mode: share.Mode, Base: share.Base, PID: share.PID}
+	}
 	if ps.Mode == "" {
 		ps.Mode = "standalone"
 	}
@@ -369,6 +375,9 @@ func newDashboardStatus(dir string, reg *localRegistry, w *localWatcher, m *prox
 			if a.Uptime == "" {
 				a.Uptime = shortDuration(time.Duration(st.UpSeconds * float64(time.Second)))
 			}
+		}
+		if l, ok := links[rt.Port]; ok {
+			a.Online = &l
 		}
 		if rs, ok := snap.Routes[rt.Name]; ok {
 			a.Requests, a.Failed, a.S4xx, a.S5xx = rs.Requests, rs.Errors, rs.S4xx, rs.S5xx
@@ -424,30 +433,30 @@ func dashboardHandler(dir string, reg *localRegistry, lw *localWatcher, m *proxy
 	mux.HandleFunc("GET /api/apps/{name}", func(w http.ResponseWriter, r *http.Request) {
 		t, code, err := dashboardTarget(dir, reg, lw, r.PathValue("name"), cpu)
 		if err != nil {
-			writeJSON(w, code, stopResult{Error: err.Error()})
+			writeJSON(w, code, StopResult{Error: err.Error()})
 			return
 		}
 		writeJSON(w, http.StatusOK, newStopPlan(t))
 	})
 	mux.HandleFunc("POST /api/apps/{name}/stop", func(w http.ResponseWriter, r *http.Request) {
 		if mt, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";"); strings.TrimSpace(mt) != "application/json" {
-			writeJSON(w, http.StatusUnsupportedMediaType, stopResult{Error: `send Content-Type: application/json and a body like {"force": false}`})
+			writeJSON(w, http.StatusUnsupportedMediaType, StopResult{Error: `send Content-Type: application/json and a body like {"force": false}`})
 			return
 		}
 		var body struct {
 			Force bool `json:"force"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
-			writeJSON(w, http.StatusBadRequest, stopResult{Error: "the body is not JSON: " + err.Error()})
+			writeJSON(w, http.StatusBadRequest, StopResult{Error: "the body is not JSON: " + err.Error()})
 			return
 		}
 		if err := requestFromOwner(r); err != nil {
-			writeJSON(w, http.StatusForbidden, stopResult{Error: err.Error()})
+			writeJSON(w, http.StatusForbidden, StopResult{Error: err.Error()})
 			return
 		}
 		t, code, err := dashboardTarget(dir, reg, lw, r.PathValue("name"), cpu)
 		if err != nil {
-			writeJSON(w, code, stopResult{Error: err.Error()})
+			writeJSON(w, code, StopResult{Error: err.Error()})
 			return
 		}
 		res := stopProcesses(t, body.Force)
@@ -568,7 +577,8 @@ main{max-width:1240px;margin:0 auto;padding:40px 22px 64px}h1{font-size:28px;lin
 h2{font-size:17px;margin:34px 0 10px}p{margin:8px 0}a{color:var(--accent)}code,pre,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
 pre{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow-x:auto;margin:10px 0}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-th{color:var(--muted);font-weight:600;font-size:13px}.n{text-align:right;font-variant-numeric:tabular-nums}h1 .mono{font-size:.8em}.muted{color:var(--muted)}
+th{color:var(--muted);font-weight:600;font-size:13px}.n{text-align:right;font-variant-numeric:tabular-nums}h1 .mono{font-size:.8em}.muted{color:var(--muted)}td a{white-space:nowrap}.online{font-size:12px;margin-top:3px;white-space:nowrap}.scope{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px}td .cp{padding:0 7px;font-size:11px;color:var(--muted)}td .cp:hover{color:var(--fg)}
+.share{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:0 0 12px}.share .cp{padding:0 7px;font-size:11px;color:var(--muted)}
 .ok{color:var(--ok)}.warn{color:var(--warn)}dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0}dt{color:var(--muted)}dd{margin:0}
 .wrap{overflow-x:auto}footer{margin-top:40px;color:var(--muted);font-size:13px}
 button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px;padding:4px 10px;cursor:pointer}
@@ -623,8 +633,8 @@ dialog:not([data-state=ready]) #sd-stop,dialog:not([data-state=ready]):not([data
 <p class="muted">Served by tsp {{.Proxy.Version}} on this machine. Updates by itself every few seconds.</p>
 <div id="live">
 <h2>Running</h2>
-{{if .Apps}}<div class="wrap"><table><thead><tr><th>Name</th><th>From</th><th>Port</th><th>PID</th><th>Folder</th><th>Up</th><th class="n">CPU</th><th class="n">Memory</th><th class="n">Requests</th><th class="n">Failed</th><th class="n">p50</th><th class="n">p95</th><th><span class="muted" aria-hidden="true"></span></th></tr></thead><tbody>
-{{range .Apps}}<tr><td><a href="{{.URL}}">{{.URL}}</a></td><td>{{.Source}}{{if .Runtime}} <span class="muted">{{.Runtime}}</span>{{end}}</td><td class="mono">{{.Port}}</td><td class="mono">{{.PID}}</td><td class="mono">{{home .Dir}}</td><td>{{if .Exited}}<span class="warn" title="Its process is gone; the name stays a few scans in case it restarts">exited</span>{{else}}{{.Uptime}}{{end}}</td>{{with .Process}}<td class="n" title="{{.Procs}} processes">{{.CPUText}}</td><td class="n" title="{{.Procs}} processes">{{.MemoryText}}</td>{{else}}<td class="n">-</td><td class="n">-</td>{{end}}<td class="n">{{.Requests}}</td><td class="n">{{.Failed}}</td><td class="n">{{ms .P50ms}}</td><td class="n">{{ms .P95ms}}</td><td>{{if and .PID (ne .Runtime "docker") (not .Exited)}}<button type="button" class="stop" data-stop="{{.Name}}" aria-label="Stop {{.URL}}">Stop</button>{{end}}</td></tr>{{end}}
+{{if .Apps}}{{with .Proxy.Online}}<p class="share">Shared online through Tailscale {{if eq .Mode "funnel"}}Funnel (a public link){{else}}Serve (your tailnet only){{end}} at <a class="mono" href="{{.Base}}/">{{.Base}}</a> <button type="button" class="cp" data-copy="{{.Base}}/" aria-label="Copy {{.Base}}">Copy</button>. Each app's Tailscale link is under its name.</p>{{else}}<p class="share">Not shared online, so the apps have no Tailscale link yet. Run <code>tsp --bg</code> <button type="button" class="cp" data-copy="tsp --bg" aria-label="Copy tsp --bg">Copy</button> for a public link per app (Funnel), or <code>tsp --private --bg</code> <button type="button" class="cp" data-copy="tsp --private --bg" aria-label="Copy tsp --private --bg">Copy</button> for your tailnet only (Serve); each link then shows under its name, with Copy. The desktop app's Start Sharing does the same.</p>{{end}}<div class="wrap"><table><thead><tr><th>Name</th><th>From</th><th>Port</th><th>PID</th><th>Folder</th><th>Up</th><th class="n">CPU</th><th class="n">Memory</th><th class="n">Requests</th><th class="n">Failed</th><th class="n">p50</th><th class="n">p95</th><th><span class="muted" aria-hidden="true"></span></th></tr></thead><tbody>
+{{range .Apps}}<tr><td><a href="{{.URL}}">{{.URL}}</a> <button type="button" class="cp" data-copy="{{.URL}}" aria-label="Copy {{.URL}}">Copy</button>{{with .Online}}<div class="online" title="{{if .Public}}Anyone with this link reaches it (Tailscale Funnel){{else}}Your tailnet only (Tailscale Serve, or the project says private){{end}}"><span class="scope">{{if .Public}}public{{else}}tailnet{{end}}</span> <a class="mono" href="{{.URL}}">{{.URL}}</a> <button type="button" class="cp" data-copy="{{.URL}}" aria-label="Copy {{.URL}}">Copy</button></div>{{end}}</td><td>{{.Source}}{{if .Runtime}} <span class="muted">{{.Runtime}}</span>{{end}}</td><td class="mono">{{.Port}}</td><td class="mono">{{.PID}}</td><td class="mono">{{home .Dir}}</td><td>{{if .Exited}}<span class="warn" title="Its process is gone; the name stays a few scans in case it restarts">exited</span>{{else}}{{.Uptime}}{{end}}</td>{{with .Process}}<td class="n" title="{{.Procs}} processes">{{.CPUText}}</td><td class="n" title="{{.Procs}} processes">{{.MemoryText}}</td>{{else}}<td class="n">-</td><td class="n">-</td>{{end}}<td class="n">{{.Requests}}</td><td class="n">{{.Failed}}</td><td class="n">{{ms .P50ms}}</td><td class="n">{{ms .P95ms}}</td><td>{{if and .PID (ne .Runtime "docker") (not .Exited)}}<button type="button" class="stop" data-stop="{{.Name}}" aria-label="Stop {{.URL}}">Stop</button>{{end}}</td></tr>{{end}}
 </tbody></table></div><p class="muted"><b>run</b>: started with tsp run; <b>found</b>: a dev server tsp found by itself. CPU and memory are the app's process and every process it started, now. Requests since this proxy started; p50 and p95 are times to the first byte. <b>Stop</b> shows what it ends and the command it runs before it does.</p>
 {{else}}<p class="muted">No apps are running. Start one below.</p>{{end}}
 <h2>Proxy</h2><dl>
@@ -633,6 +643,7 @@ dialog:not([data-state=ready]) #sd-stop,dialog:not([data-state=ready]):not([data
 {{with .Proxy.SetAside}}<dt>Set aside</dt><dd>{{range $v := keys .}}<div class="mono">{{$v}}: {{index $.Proxy.SetAside $v}}</div>{{end}}</dd>{{end}}
 <dt>Discovery</dt><dd>{{if .Proxy.Discovery.Enabled}}finds dev servers on ports {{.Proxy.Discovery.Range}}: scans every {{.Proxy.Discovery.Every}}, and at once for a name it does not know{{else}}off: only tsp run apps (tsp configure --discover turns it on){{end}}</dd>
 {{range .Proxy.Discovery.Problems}}<dt>Skipped</dt><dd class="warn">{{.}}</dd>{{end}}
+<dt>Online</dt><dd>{{with .Proxy.Online}}shared through Tailscale {{if eq .Mode "funnel"}}Funnel: a public link{{else}}Serve: your tailnet only{{end}} at <a class="mono" href="{{.Base}}/">{{.Base}}</a> (pid {{.PID}}); each app's link is under its name{{else}}not shared: <code>tsp</code> (or the desktop app's Start Sharing) gives each app a Tailscale link{{end}}</dd>
 <dt>Other names</dt><dd>{{if .Proxy.CatchAll}}a name nothing serves gets a page listing what runs (tsp configure --catch-all=false: no answer){{else}}a name nothing serves gets no answer, as if nothing listened (tsp configure --catch-all: a page listing what runs){{end}}</dd>
 <dt>http://</dt><dd>{{if .Proxy.HTTPRedirect}}<span class="ok">redirects to https</span>: http://&lt;name&gt;.localhost opens the same page over https{{else}}<span class="warn">not redirected</span>: {{.Proxy.HTTPNote}}{{end}}</dd>
 <dt>Updates</dt><dd>{{if .Proxy.AutoUpdate}}automatic{{if .Proxy.UpdateChecked}}, checked {{.Proxy.UpdateChecked}}{{end}}{{if .Proxy.Latest}}, latest {{.Proxy.Latest}}{{end}}{{else}}off (tsp configure --auto-update turns them on){{end}}</dd>

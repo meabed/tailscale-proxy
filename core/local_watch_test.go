@@ -13,14 +13,23 @@ import (
 
 // fakeWatcher finds whatever found() returns, counting scans.
 func fakeWatcher(t *testing.T, reg *localRegistry, found func() []Service) (*localWatcher, *atomic.Int64) {
+	w, scans, _ := switchableWatcher(t, reg, found)
+	return w, scans
+}
+
+// switchableWatcher is fakeWatcher with discovery switched by *on, the way
+// config.json switches it while the proxy runs.
+func switchableWatcher(t *testing.T, reg *localRegistry, found func() []Service) (*localWatcher, *atomic.Int64, *atomic.Bool) {
 	t.Helper()
 	var scans atomic.Int64
-	w := &localWatcher{reg: reg, enabled: true}
+	var on atomic.Bool
+	on.Store(true)
+	w := &localWatcher{reg: reg, opts: func() localOptions { return localOptions{Discover: on.Load()} }}
 	w.store = newRouteStore(func() ([]Service, []duplicate, error) {
 		scans.Add(1)
 		return found(), nil, nil
 	}, 2, false)
-	return w, &scans
+	return w, &scans, &on
 }
 
 func TestLocalWatcher_aNewServerAnswersOnTheFirstRequest(t *testing.T) {
@@ -39,7 +48,7 @@ func TestLocalWatcher_aNewServerAnswersOnTheFirstRequest(t *testing.T) {
 		}
 		return []Service{{Slug: "web", Name: "web", Port: port, PID: 9, Dir: "/src/web", Runtime: "node"}}
 	})
-	h := newLocalHandler(t.TempDir(), reg, w, newProxyMetrics(), "errors", everyOption)
+	h := newLocalHandler(t.TempDir(), reg, w, newProxyMetrics(), everyOption)
 	w.scan()
 
 	started.Store(true) // the server starts after the last scan
@@ -71,7 +80,7 @@ func TestLocalWatcher_tspRunWinsOverAFoundName(t *testing.T) {
 		return []Service{{Slug: "api", Name: "api", Port: 1, PID: 2}, {Slug: "docs", Name: "docs", Port: 2, PID: 3}}
 	})
 	w.scan()
-	h := newLocalHandler(t.TempDir(), reg, w, newProxyMetrics(), "errors", everyOption)
+	h := newLocalHandler(t.TempDir(), reg, w, newProxyMetrics(), everyOption)
 	if rec := get(h, "api.localhost", "/", ""); rec.Body.String() != "run" {
 		t.Errorf("api: %d %q, want the tsp run app", rec.Code, rec.Body.String())
 	}
@@ -83,11 +92,16 @@ func TestLocalWatcher_tspRunWinsOverAFoundName(t *testing.T) {
 
 func TestLocalWatcher_offFindsNothing(t *testing.T) {
 	reg := testRegistry(t)
-	w, scans := fakeWatcher(t, reg, func() []Service { return []Service{{Slug: "web", Name: "web", Port: 1}} })
-	w.enabled = false
+	w, scans, on := switchableWatcher(t, reg, func() []Service { return []Service{{Slug: "web", Name: "web", Port: 1}} })
+	on.Store(false)
 	w.rescanSoon()
 	if _, ok := w.lookup("web"); ok || scans.Load() != 0 || w.routes() != nil {
 		t.Error("discovery off still found a name")
+	}
+	on.Store(true) // turned on while the proxy runs: the next request finds it
+	w.rescanSoon()
+	if _, ok := w.lookup("web"); !ok || w.status().Enabled != true {
+		t.Error("discovery turned on found nothing")
 	}
 }
 

@@ -30,15 +30,15 @@ var stopGrace = 5 * time.Second
 
 // stopTarget is what a stop ends: the process behind a name or a port.
 type stopTarget struct {
-	Name      string     `json:"name,omitempty"` // the route it serves, when it is one
-	Source    string     `json:"source"`         // run, found, port or pid
-	Port      int        `json:"port,omitempty"`
-	PID       int        `json:"pid"`                 // the one a graceful stop signals (tsp run's, for run)
-	Tree      []int      `json:"tree,omitempty"`      // every process PID started; --force ends them too
-	Listeners []int      `json:"listeners,omitempty"` // the processes on Port; --force ends them too
-	Command   string     `json:"command,omitempty"`   // PID's command line, shortened
-	Dir       string     `json:"dir,omitempty"`
-	Process   *procStats `json:"process,omitempty"` // CPU and memory of PID and its tree (not on Windows)
+	Name      string        `json:"name,omitempty"` // the route it serves, when it is one
+	Source    string        `json:"source"`         // run, found, port or pid
+	Port      int           `json:"port,omitempty"`
+	PID       int           `json:"pid"`                 // the one a graceful stop signals (tsp run's, for run)
+	Tree      []int         `json:"tree,omitempty"`      // every process PID started; --force ends them too
+	Listeners []int         `json:"listeners,omitempty"` // the processes on Port; --force ends them too
+	Command   string        `json:"command,omitempty"`   // PID's command line, shortened
+	Dir       string        `json:"dir,omitempty"`
+	Process   *ProcessStats `json:"process,omitempty"` // CPU and memory of PID and its tree (not on Windows)
 }
 
 // inspect fills in the command line, the processes it started and what they
@@ -136,8 +136,8 @@ func joinPIDs(pids []int, sep ...string) string {
 	return strings.Join(s, append(sep, " ")[0])
 }
 
-// stopResult is how a stop went, for the CLI and /api/apps/{name}/stop.
-type stopResult struct {
+// StopResult is how a stop went, for the CLI, /api/apps/{name}/stop and the desktop app.
+type StopResult struct {
 	Stopped bool   `json:"stopped"`
 	Ran     string `json:"ran"`            // the equivalent command
 	Took    string `json:"took,omitempty"` // until every process was gone
@@ -165,8 +165,8 @@ func guardTarget(dir string, t stopTarget) error {
 // stopProcesses ends t: a graceful stop signals t.PID (tsp run passes it on to
 // its app), a forced one ends every process of t at once; then it waits for them
 // to exit, up to stopGrace.
-func stopProcesses(t stopTarget, force bool) stopResult {
-	res := stopResult{Ran: signalCommand(t, force)}
+func stopProcesses(t stopTarget, force bool) StopResult {
+	res := StopResult{Ran: signalCommand(t, force)}
 	start := time.Now()
 	targets := []int{t.PID}
 	if force {
@@ -433,7 +433,7 @@ func printStopTarget(t stopTarget) {
 		fmt.Println("  started  with tsp run: it passes the stop on to its app")
 	}
 	if p := t.Process; p != nil {
-		fmt.Printf("  using    %s; running %s\n", p.summary(), shortDuration(time.Duration(p.UpSeconds*float64(time.Second))))
+		fmt.Printf("  using    %s; running %s\n", p.Summary(), shortDuration(time.Duration(p.UpSeconds*float64(time.Second))))
 	}
 	if t.Port > 0 {
 		fmt.Printf("  port     %d\n", t.Port)

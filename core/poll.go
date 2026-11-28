@@ -9,7 +9,8 @@ import (
 // poll refreshes the store on an interval (and once immediately), logging
 // discovered / re-pointed / de-registered services and same-project duplicates.
 // base is the public URL prefix (https://node.ts.net[:port]); "" hides URLs.
-func poll(ctx context.Context, store *routeStore, interval time.Duration, base string) {
+// after runs after each scan (nil: nothing).
+func poll(ctx context.Context, store *routeStore, interval time.Duration, base string, after func()) {
 	var lastDupKey string
 	refresh := func() {
 		added, repointed, removed, err := store.refresh()
@@ -39,6 +40,9 @@ func poll(ctx context.Context, store *routeStore, interval time.Duration, base s
 			for _, d := range dups {
 				log.Printf("note: project exposes %d services — %s", len(d.Members), portList(d))
 			}
+		}
+		if after != nil {
+			after()
 		}
 	}
 	refresh()

@@ -51,11 +51,11 @@ const healthName = "tsp-health"
 
 // newLocalHandler proxies <name>.localhost to the registered app port. The app
 // sees the original Host (its configured URL) and X-Forwarded-Proto: https. Every
-// response is counted in m, and logged per requestLog ("errors", "all", "off").
+// response is counted in m, and logged per the RequestLog option.
 // Names come from tsp run (reg) first, then from what the watcher found (w, nil
 // when discovery is off). tsp.localhost is the dashboard (dir's state, the names,
 // m's traffic).
-func newLocalHandler(dir string, reg *localRegistry, w *localWatcher, m *proxyMetrics, requestLog string, opts func() localOptions) http.Handler {
+func newLocalHandler(dir string, reg *localRegistry, w *localWatcher, m *proxyMetrics, opts func() localOptions) http.Handler {
 	proxy := &httputil.ReverseProxy{
 		Transport:     newUpstreamTransport(),
 		BufferPool:    copyBuffers,
@@ -115,7 +115,7 @@ func newLocalHandler(dir string, reg *localRegistry, w *localWatcher, m *proxyMe
 		}
 		status, ttfb := mw.result()
 		m.record(key, status, ttfb, mw.bytes, mw.failed)
-		logRequestEvent(requestLog, key, r, status, ttfb, mw.failed)
+		logRequestEvent(o.RequestLog, key, r, status, ttfb, mw.failed)
 	})
 }
 
@@ -306,11 +306,10 @@ func newLocalServer(dir string) (*localServer, error) {
 	}
 	m := newProxyMetrics()
 	iss.onIssue = func() { m.certs.Add(1) }
-	cfg, _, _, _ := LoadConfig()
 	reg := newLocalRegistry(filepath.Join(dir, "routes"))
-	w := newLocalWatcher(reg, execRunner{})
 	opts := newLiveOptions()
-	srv := newServer("", newLocalHandler(dir, reg, w, m, cfg.LocalRequestLog, opts.get))
+	w := newLocalWatcher(reg, execRunner{}, opts.get)
+	srv := newServer("", newLocalHandler(dir, reg, w, m, opts.get))
 	// A name the proxy does not answer gets no certificate: the browser sees no
 	// site there, as if nothing listened (the catch-all off, the dashboard off).
 	srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {

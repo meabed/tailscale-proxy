@@ -47,7 +47,7 @@ func TestCPUSampler_measuresTheTreeBetweenLooks(t *testing.T) {
 	if second := s.stats(table, []int{100})[100]; second.CPU < 49 || second.CPU > 51 {
 		t.Errorf("second look CPU = %v, want about 50", second.CPU)
 	}
-	if got := (procStats{CPU: 3.25, MemoryMB: 1536, Procs: 4}).summary(); got != "3.2% CPU, 1.5 GB, 4 processes" && got != "3.3% CPU, 1.5 GB, 4 processes" {
+	if got := (ProcessStats{CPU: 3.25, MemoryMB: 1536, Procs: 4}).Summary(); got != "3.2% CPU, 1.5 GB, 4 processes" && got != "3.3% CPU, 1.5 GB, 4 processes" {
 		t.Errorf("summary = %q", got)
 	}
 }

@@ -60,6 +60,10 @@ Each run takes the built-in defaults, then the file, then the flags you pass, so
 | `localDashboard` | `https://tsp.localhost` is the dashboard: what runs, CPU, memory, requests, a Stop per app (default on; `tsp configure --dashboard=false` turns it off) |
 | `localCatchAll` | A `.localhost` name nothing serves gets a page listing what runs and how to start an app there (default off: no answer, as if nothing listened; `tsp configure --catch-all` turns it on) |
 | `localRequestLog` | What the local HTTPS proxy logs per request: `"errors"` (failed, 5xx, over 2 s; the default), `"all"` or `"off"` ([Logs and stats](/logs-and-stats)) |
+
+The local HTTPS proxy reads `discover`, `localDashboard`, `localCatchAll` and `localRequestLog` as they change (within a
+second), and `ports`, `runtimes`, `all` and `docker` on its next scan: no restart. A running `tsp` reads its settings
+when it starts; the desktop app restarts its sharing when you change one in its menu.
 | `acceptDns` | `""` leaves Tailscale DNS alone; `"true"`/`"false"` runs `tailscale set --accept-dns` on start |
 
 ## Host header behavior
@@ -91,3 +95,5 @@ Everything tsp keeps is in `~/.tsp`; `tsp uninstall` removes it.
 | `logs/` | `proxy.jsonl` events and `stats.jsonl` summaries ([Logs and stats](/logs-and-stats)) |
 | `run/` | the socket a running proxy answers `tsp stats` on |
 | `proxy.json`, `update.json` | the running proxy's address and the last release check |
+| `online.json` | what `tsp` or the desktop app shares online now: each app's Tailscale link |
+| `desktop.json` | the desktop app's own setting (start sharing when it opens) |

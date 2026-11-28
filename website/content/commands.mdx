@@ -21,7 +21,7 @@ version.
 | `tsp run` | Run the app in this folder from package.json or `.tsp.json` `"tsp": { "name", "script" }` |
 | `tsp run <name> -- '<command>'` | Run any command at `https://<name>.localhost`; one quoted string runs through the shell, after `PORT` and `HOST` are set |
 | `tsp run --force` | Take a name over from a run in another terminal |
-| `tsp routes [--json]` | The names running now: how each started (`run` or `found`), port, folder |
+| `tsp routes [--json]` | The names running now: how each started (`run` or `found`), port, folder, and its Tailscale link while shared |
 | `tsp stop <name\|port>` | Stop the app behind a name, or what listens on a port: SIGTERM (Windows: `taskkill /T`), like Ctrl-C; asks first. `--force` ends it and every process it started at once (a hung app), `--pid <n>` stops one process, `--yes` skips the question ([Stop an app](/local-https#stop-an-app)) |
 | `tsp configure --discover=false` | Stop finding dev servers; only `tsp run` names remain |
 | `tsp configure --catch-all` | Answer every `.localhost` name: one nothing serves shows what runs (default off: no answer) |

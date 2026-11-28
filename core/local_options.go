@@ -7,16 +7,19 @@ import (
 	"time"
 )
 
-// localOptions are what the local HTTPS proxy answers besides the names it
-// serves. The running proxy reads them from config.json as they change: a
-// `tsp configure --dashboard=false` or `--catch-all` applies within a second.
+// localOptions are the local HTTPS proxy's settings. The running proxy reads
+// them from config.json as they change: a `tsp configure --dashboard=false`,
+// `--catch-all`, `--discover` or `--local-request-log` (or the desktop app's
+// menu) applies within a second.
 type localOptions struct {
-	Dashboard bool // https://tsp.localhost (and the bare localhost) is the dashboard
-	CatchAll  bool // a .localhost name nothing serves gets a page listing what runs; off: no answer, as if nothing listened
+	Dashboard  bool   // https://tsp.localhost (and the bare localhost) is the dashboard
+	CatchAll   bool   // a .localhost name nothing serves gets a page listing what runs; off: no answer, as if nothing listened
+	Discover   bool   // every dev server found gets a name; off: tsp run apps only
+	RequestLog string // "errors", "all" or "off"
 }
 
 func optionsOf(cfg Config) localOptions {
-	return localOptions{Dashboard: cfg.LocalDashboard, CatchAll: cfg.LocalCatchAll}
+	return localOptions{Dashboard: cfg.LocalDashboard, CatchAll: cfg.LocalCatchAll, Discover: cfg.Discover, RequestLog: cfg.LocalRequestLog}
 }
 
 // liveOptions re-reads config.json when it changes, at most once a second.

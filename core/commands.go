@@ -185,12 +185,22 @@ func cmdRoutes(argv []string) int {
 		return 1
 	}
 	_, routes, notes := currentRoutes(dir)
+	links, _, sharing := onlineLinks(dir)
 	if *asJSON {
-		if routes == nil {
-			routes = []localRoute{}
+		type routeJSON struct {
+			localRoute
+			Online *onlineLink `json:"online,omitempty"` // its Tailscale link, while tsp shares it
 		}
-		out, _ := json.MarshalIndent(routes, "", "  ")
-		fmt.Println(string(out))
+		out := []routeJSON{}
+		for _, rt := range routes {
+			r := routeJSON{localRoute: rt}
+			if l, ok := links[rt.Port]; ok {
+				r.Online = &l
+			}
+			out = append(out, r)
+		}
+		b, _ := json.MarshalIndent(out, "", "  ")
+		fmt.Println(string(b))
 		return 0
 	}
 	if len(routes) == 0 {
@@ -204,6 +214,16 @@ func cmdRoutes(argv []string) int {
 				folder += " (" + rt.Runtime + ")"
 			}
 			fmt.Printf("%-44s %-6s %-6d %s\n", rt.URL(), rt.Source, rt.Port, folder)
+			if l, ok := links[rt.Port]; ok {
+				scope := "tailnet only"
+				if l.Public {
+					scope = "public link"
+				}
+				fmt.Printf("  online: %s (%s)\n", l.URL, scope)
+			}
+		}
+		if !sharing {
+			fmt.Println("Not shared online: tsp (or tsp --private) gives each app a Tailscale link.")
 		}
 	}
 	for _, n := range notes {

@@ -24,25 +24,25 @@ type psRow struct {
 	Elapsed time.Duration // since it started
 }
 
-// procStats is a process with the ones it started.
-type procStats struct {
+// ProcessStats is what a process costs with the ones it started.
+type ProcessStats struct {
 	CPU       float64 `json:"cpu"`      // percent of one core
 	MemoryMB  float64 `json:"memoryMB"` // resident memory
 	Procs     int     `json:"procs"`
 	UpSeconds float64 `json:"upSeconds"` // the process itself
 }
 
-func (s procStats) CPUText() string { return strconv.FormatFloat(s.CPU, 'f', 1, 64) + "%" }
+func (s ProcessStats) CPUText() string { return strconv.FormatFloat(s.CPU, 'f', 1, 64) + "%" }
 
-func (s procStats) MemoryText() string {
+func (s ProcessStats) MemoryText() string {
 	if s.MemoryMB >= 1024 {
 		return strconv.FormatFloat(s.MemoryMB/1024, 'f', 1, 64) + " GB"
 	}
 	return strconv.FormatFloat(s.MemoryMB, 'f', 0, 64) + " MB"
 }
 
-// summary is "3.2% CPU, 182 MB, 4 processes".
-func (s procStats) summary() string {
+// Summary is "3.2% CPU, 182 MB, 4 processes".
+func (s ProcessStats) Summary() string {
 	procs := "1 process"
 	if s.Procs != 1 {
 		procs = strconv.Itoa(s.Procs) + " processes"
@@ -81,7 +81,7 @@ type cpuSample struct {
 
 // stats measures each root with the processes it started; roots ps does not
 // show (gone, or Windows) are left out.
-func (s *cpuSampler) stats(table map[int]psRow, roots []int) map[int]procStats {
+func (s *cpuSampler) stats(table map[int]psRow, roots []int) map[int]ProcessStats {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
@@ -89,13 +89,13 @@ func (s *cpuSampler) stats(table map[int]psRow, roots []int) map[int]procStats {
 		s.last = map[int]cpuSample{}
 	}
 	next := map[int]cpuSample{}
-	out := map[int]procStats{}
+	out := map[int]ProcessStats{}
 	for _, root := range roots {
 		row, ok := table[root]
 		if !ok {
 			continue
 		}
-		st := procStats{UpSeconds: row.Elapsed.Seconds()}
+		st := ProcessStats{UpSeconds: row.Elapsed.Seconds()}
 		for _, pid := range append([]int{root}, descendants(table, root)...) {
 			r := table[pid]
 			cpu := r.PCPU

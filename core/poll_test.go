@@ -17,7 +17,7 @@ func TestPoll_picksUpChanges(t *testing.T) {
 	}, 5, true)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { poll(ctx, store, 10*time.Millisecond, ""); close(done) }()
+	go func() { poll(ctx, store, 10*time.Millisecond, "", nil); close(done) }()
 	// Join the poll goroutine before the test ends so it can't keep writing to the
 	// global logger while a later test reads it (-race cross-test data race).
 	t.Cleanup(func() { cancel(); <-done })

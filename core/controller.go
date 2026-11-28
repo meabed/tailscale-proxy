@@ -149,6 +149,7 @@ func (c *Controller) Start(o Options) error {
 	c.mu.Unlock()
 
 	go func() { _ = srv.Serve(ln) }()
+	c.publish()
 	go c.pollLoop(ctx, store, time.Duration(o.Interval)*time.Second)
 	if dir, err := stateDir(); err == nil {
 		go historyLoop(ctx, dir, "start", metrics) // per-minute request summaries for tsp stats and tsp status
@@ -170,6 +171,9 @@ func (c *Controller) Stop() error {
 	c.mu.Unlock()
 
 	cancel()
+	if !proxyOnly {
+		unpublishOnline()
+	}
 	ctx, cancelT := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancelT()
 	_ = srv.Shutdown(ctx)
@@ -188,6 +192,7 @@ func (c *Controller) Refresh() {
 	c.mu.Unlock()
 	if store != nil {
 		_, _, _, _ = store.refresh()
+		c.publish()
 		c.notify()
 	}
 }
@@ -232,8 +237,19 @@ func (c *Controller) pollLoop(ctx context.Context, store *routeStore, every time
 			return
 		case <-t.C:
 			_, _, _, _ = store.refresh()
+			c.publish()
 			c.notify()
 		}
+	}
+}
+
+// publish writes online.json for what is online now (not with ProxyOnly).
+func (c *Controller) publish() {
+	c.mu.Lock()
+	running, proxyOnly, mode, node, port, store := c.running, c.opts.ProxyOnly, c.mode, c.node, c.opts.HTTPSPort, c.store
+	c.mu.Unlock()
+	if running && !proxyOnly && node != "" && store != nil {
+		publishOnline(mode, publicBase(node, port), store.snapshot())
 	}
 }
 
@@ -266,27 +282,6 @@ func withDefaults(o Options) Options {
 		o.DeregisterCycles = d.DeregisterCycles
 	}
 	return o
-}
-
-// UpdateInfo reports the running version vs the latest GitHub release.
-type UpdateInfo struct {
-	Current   string `json:"current"`
-	Latest    string `json:"latest"`
-	HasUpdate bool   `json:"hasUpdate"`
-	Err       string `json:"err"`
-}
-
-// CheckUpdate queries the latest GitHub release and compares it to Version.
-func CheckUpdate() UpdateInfo {
-	u := UpdateInfo{Current: Version}
-	latest, err := latestVersion()
-	if err != nil {
-		u.Err = err.Error()
-		return u
-	}
-	u.Latest = latest
-	u.HasUpdate = Version != "dev" && normalizeVer(latest) != normalizeVer(Version)
-	return u
 }
 
 // TailscaleHealth reports whether the `tailscale` CLI is present and logged in.

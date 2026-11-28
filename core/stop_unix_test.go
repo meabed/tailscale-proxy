@@ -71,7 +71,7 @@ func TestDashboardStop_showsThePlanThenStops(t *testing.T) {
 	cmd, port := startListener(t, false)
 	reg := testRegistry(t)
 	running(t, reg, localRoute{Name: "web", Port: port, PID: cmd.Process.Pid, Dir: "/src/web"})
-	h := newLocalHandler(t.TempDir(), reg, nil, newProxyMetrics(), "errors", everyOption)
+	h := newLocalHandler(t.TempDir(), reg, nil, newProxyMetrics(), everyOption)
 
 	rec := dashboardRequest(h, "GET", "/api/apps/web", "", nil)
 	var plan stopPlan
@@ -83,7 +83,7 @@ func TestDashboardStop_showsThePlanThenStops(t *testing.T) {
 	}
 
 	rec = dashboardRequest(h, "POST", "/api/apps/web/stop", `{"force":false}`, map[string]string{"Content-Type": "application/json", "Sec-Fetch-Site": "same-origin"})
-	var res stopResult
+	var res StopResult
 	if err := json.Unmarshal(rec.Body.Bytes(), &res); rec.Code != 200 || err != nil || !res.Stopped {
 		t.Fatalf("stop: %d %v\n%s", rec.Code, err, rec.Body.String())
 	}
@@ -97,7 +97,7 @@ func TestDashboardStop_refusesOtherSitesAndForms(t *testing.T) {
 	cmd, port := startListener(t, false)
 	reg := testRegistry(t)
 	running(t, reg, localRoute{Name: "web", Port: port, PID: cmd.Process.Pid, Dir: "/src/web"})
-	h := newLocalHandler(t.TempDir(), reg, nil, newProxyMetrics(), "errors", everyOption)
+	h := newLocalHandler(t.TempDir(), reg, nil, newProxyMetrics(), everyOption)
 
 	for _, tc := range []struct {
 		name   string

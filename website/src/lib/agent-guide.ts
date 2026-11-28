@@ -15,7 +15,7 @@ Check the machine first, and fix what is missing:
 Run an app at a local HTTPS name:
 - Start the dev server the usual way (npm run dev, uvicorn, rails s, go run .): tsp finds it and serves it at https://<project folder>.localhost. Never hard-code a port.
 - To pick the name, put it in the project: .tsp.json { "name": "<app>.<project>" }, or the "tsp" key of package.json / deno.json, [tool.tsp] in pyproject.toml, [package.metadata.tsp] in Cargo.toml, "extra"."tsp" in composer.json.
-- \`tsp routes --json\` lists the names that run (source "found" or "run"); https://tsp.localhost/api/status has them with requests and latency.
+- \`tsp routes --json\` lists the names that run (source "found" or "run", and online.url: the Tailscale link while shared); https://tsp.localhost/api/status has them with requests and latency.
 - A port is taken by a dev server left running: \`tsp stop <port>\` or \`tsp stop <name>\`, with --yes (there is no terminal to ask in) and --force when it ignores SIGTERM. Stop only servers you started, unless the user says so.
 - To run a command through tsp instead (it picks a free port and sets $PORT and $HOST): \`tsp run <name> -- '<command using $PORT and $HOST>'\`, e.g. \`tsp run api.acme -- 'uvicorn main:app --port $PORT --host $HOST'\`.
 

@@ -26,12 +26,16 @@ Everything tsp keeps for a user is in `~/.tsp` (`statedir.go`).
   update.json        the daily release check
   logs/              proxy.jsonl (events), stats.jsonl (per-minute requests)
   run/<pid>.sock     each running proxy's admin socket (tsp stats)
+  online.json        what a running share puts online (tsp, or the desktop app): each app's Tailscale link
+  desktop.json       the desktop app's own setting
 ```
 
 ## Online links
 
 `tailscale funnel|serve --bg <port>` sends plain HTTP to tsp's routing proxy on `127.0.0.1:18443` (`cli.go`,
-`controller.go` for the desktop app).
+`controller.go` for the desktop app). After each scan the share writes `online.json` (`online.go`): its mode, base
+URL and every app's link by port, removed when it stops and ignored once its process is gone. The local HTTPS proxy's
+dashboard, `tsp routes` and the desktop app read it to show each `.localhost` name's Tailscale link.
 
 1. **Discovery** (`discover*.go`, every `--interval`): listening sockets in the port range with their pid
    (`lsof`/`ps` on macOS and Linux, cached per pid; `netstat`/`tasklist` on Windows); the runtime from the

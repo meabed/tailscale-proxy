@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -244,7 +245,13 @@ func cmdStart(argv []string) int {
 	if node != "" {
 		base = publicBase(node, o.httpsPort)
 	}
-	go poll(ctx, store, time.Duration(o.interval)*time.Second, base)
+	var exposed atomic.Bool // online.json names the apps once they are online
+	publish := func() {
+		if exposed.Load() {
+			publishOnline(mode, base, store.snapshot())
+		}
+	}
+	go poll(ctx, store, time.Duration(o.interval)*time.Second, base, publish)
 
 	if o.bind != "127.0.0.1" && o.bind != "localhost" {
 		fmt.Printf("⚠ proxy bound to %s:%d — reachable beyond this host (containers/LAN). Anyone who can reach it can hit your dev servers.\n", o.bind, o.port)
@@ -274,6 +281,9 @@ func cmdStart(argv []string) int {
 			return 1
 		}
 		fmt.Printf("%s → 127.0.0.1:%d (port %d)\n", mode.label(), o.port, o.httpsPort)
+		exposed.Store(true)
+		publish()
+		defer unpublishOnline()
 	}
 
 	if node != "" {
