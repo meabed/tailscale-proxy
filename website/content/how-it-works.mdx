@@ -152,12 +152,16 @@ With `cloudflare` on, the local HTTPS proxy keeps three things in place, next to
 - **One proxied CNAME per app**, `<app>-<machine>.<zone>` → `<tunnel-id>.cfargotunnel.com`, with the comment
   `dcp <machine>`. dcp deletes only records that point at its own tunnel and refuses a hostname that already has a
   record it did not make.
-- **The connector**, `cloudflared`, started with the tunnel's token in its environment and restarted when it exits.
+- **The connector**, `cloudflared`, started with the tunnel's token in its environment. It is started again when it
+  exits (backing off from 2 to 60 seconds when it exits as it starts), and restarted when its own `/ready` reports no
+  connection for longer than its grace: 20 seconds after the machine wakes or its addresses change, else 90 seconds,
+  doubling to 10 minutes while the network stays down. [When the network changes](/share#when-the-network-changes-or-the-machine-sleeps).
 
 ```mermaid
 flowchart TD
     look["every look of the local HTTPS proxy"] --> beat["connector heartbeat<br/>cloudflared /ready on this machine, no API call"]
-    beat -->|"exited"| restart["start the connector again"]
+    beat -->|"exited"| restart["start the connector again<br/>(2 … 60 s backoff if it exits at once)"]
+    beat -->|"no connection past its grace<br/>20 s after sleep or a new network, else 90 s"| restart
     beat --> due{"apps changed (sync in 2 s),<br/>a problem (retry in 30 s),<br/>or 5 minutes passed?"}
     due -->|no| write
     due -->|yes| budget{"under 300 API calls<br/>in 5 minutes, no 429 pause?"}

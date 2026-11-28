@@ -39,10 +39,19 @@ import (
 )
 
 var (
-	cloudflareAPI   = "https://api.cloudflare.com/client/v4" // a test seam
-	cloudflareSync  = 5 * time.Minute                        // the tunnel, its ingress and DNS are checked this often, and when the apps change
-	tokenPage       = "https://dash.cloudflare.com/profile/api-tokens"
-	tokenPermission = "Account › Cloudflare Tunnel › Edit and Zone › DNS › Edit"
+	cloudflareAPI  = "https://api.cloudflare.com/client/v4" // a test seam
+	cloudflareSync = 5 * time.Minute                        // the tunnel, its ingress and DNS are checked this often, and when the apps change
+	// connectorGrace is how long cloudflared may stay without a connection before
+	// dcp restarts it: cloudflared reconnects by itself first. After sleep or a
+	// network change it gets connectorShaken; each restart in a row doubles it, to
+	// connectorGraceMax.
+	connectorGrace    = 90 * time.Second
+	connectorShaken   = 20 * time.Second
+	connectorGraceMax = 10 * time.Minute
+	wakeGap           = time.Minute // a look this late means the machine slept
+	networkKey        = addressKey  // a test seam: this machine's addresses, to see the network change
+	tokenPage         = "https://dash.cloudflare.com/profile/api-tokens"
+	tokenPermission   = "Account › Cloudflare Tunnel › Edit and Zone › DNS › Edit"
 )
 
 // The docs page for each kind of problem: every fix comes with one.
@@ -572,6 +581,15 @@ type cloudflareShare struct {
 	metrics   string // cloudflared's metrics address, from its log
 	version   string // cloudflared's
 	beat      heartbeat
+	unready   time.Time // since when the running connector has had no connection
+	restarts  int       // watchdog restarts in a row (reset once it connects)
+	crashes   int       // exits right after starting, in a row
+	nextStart time.Time // no start before this after a crash (backoff)
+	lastStart string    // why the connector last (re)started, for status
+	lookedAt  time.Time // the last look: a long gap is sleep
+	netKey    string
+	shaken    time.Time // the last sleep or network change
+	shakenBy  string    // which of the two
 	statusAt  time.Time // the tunnel's status last asked of Cloudflare outside a sync
 	router    *http.Server
 	routerAt  string
@@ -683,6 +701,7 @@ func (c *cloudflareShare) look(ctx context.Context, dir string, cfg Config, snap
 	}
 
 	// The connector, and its heartbeat.
+	c.watchNetwork()
 	bin, err := cloudflaredPath(ctx, dir)
 	if err != nil {
 		return fail("cloudflared is missing and could not be downloaded: "+err.Error(), "brew install cloudflared", docsCloudflare)
@@ -691,6 +710,7 @@ func (c *cloudflareShare) look(ctx context.Context, dir string, cfg Config, snap
 		return fail(err.Error(), "dcp logs", docsShareProblems)
 	}
 	c.checkHeartbeat()
+	c.watchConnector()
 	if c.beat.Ready && c.tunnel.Status != "healthy" && time.Since(c.synced) > 15*time.Second && time.Since(c.statusAt) > time.Minute {
 		// The connector says it is connected while Cloudflare last said otherwise
 		// (the status from before it connected): ask once, not at every look.
@@ -906,14 +926,23 @@ func (c *cloudflareShare) runConnector(dir, bin string) error {
 	if c.connector != nil {
 		select {
 		case <-c.exited:
-			c.connector, c.metrics, c.beat = nil, "", heartbeat{}
+			c.connector, c.metrics, c.beat, c.unready = nil, "", heartbeat{}, time.Time{}
 			appLog().Warn("cloudflare: connector exited", "after", time.Since(c.started).Round(time.Second).String())
+			c.lastStart = "it exited"
 			if time.Since(c.started) < 5*time.Second {
-				return errors.New("cloudflared exits right after it starts: see ~/.dcp/logs/cloudflared.log")
+				// It exits as it starts (a bad token, no network): start it again
+				// after 2, 4 … 60 seconds, not at every look.
+				c.crashes++
+				c.nextStart = time.Now().Add(min(time.Duration(1<<min(c.crashes, 6))*time.Second, time.Minute))
+			} else {
+				c.crashes = 0
 			}
 		default:
 			return nil
 		}
+	}
+	if time.Now().Before(c.nextStart) {
+		return fmt.Errorf("cloudflared exits right after it starts (%d times in a row; next try in %s): see ~/.dcp/logs/cloudflared.log", c.crashes, time.Until(c.nextStart).Round(time.Second))
 	}
 	logs := filepath.Join(dir, "logs")
 	if err := os.MkdirAll(logs, 0o755); err != nil {
@@ -961,8 +990,92 @@ func (c *cloudflareShare) runConnector(dir, bin string) error {
 		close(exited)
 	}()
 	c.connector, c.exited, c.started = cmd, exited, time.Now()
-	appLog().Info("cloudflare: connector started", "tunnel", c.tunnel.Name, "pid", cmd.Process.Pid, "log", logPath)
+	appLog().Info("cloudflare: connector started", "tunnel", c.tunnel.Name, "pid", cmd.Process.Pid, "reason", cmpOr(c.lastStart, "sharing on"), "log", logPath)
 	return nil
+}
+
+// watchNetwork notices the two things that leave cloudflared's connections
+// stale: the machine slept (a look far later than the last), or its addresses
+// changed (another Wi-Fi, a VPN, Ethernet, a new DHCP lease). Either shortens
+// the connector's grace and asks Cloudflare for the tunnel's status again.
+// Nothing else needs to follow: the DNS records point at the tunnel, not at an
+// IP address, and cloudflared only dials out.
+func (c *cloudflareShare) watchNetwork() {
+	now := time.Now()
+	shook := ""
+	if !c.lookedAt.IsZero() && now.Sub(c.lookedAt) > wakeGap {
+		shook = "woke from sleep"
+	}
+	c.lookedAt = now
+	if key := networkKey(); key != c.netKey {
+		if c.netKey != "" && shook == "" {
+			shook = "network changed"
+		}
+		c.netKey = key
+	}
+	if shook == "" {
+		return
+	}
+	appLog().Info("cloudflare: "+shook+"; checking the connector", "connected", c.beat.Ready)
+	c.shaken, c.shakenBy, c.restarts, c.statusAt = now, shook, 0, time.Time{}
+}
+
+// watchConnector restarts a running cloudflared that has had no connection for
+// longer than its grace: one that lost its connections and does not get them
+// back by itself (stale after sleep or a network change, a hung QUIC session).
+// Offline for long, it is restarted less and less often.
+func (c *cloudflareShare) watchConnector() {
+	if c.connector == nil {
+		return
+	}
+	now := time.Now()
+	if c.beat.Ready {
+		if !c.unready.IsZero() {
+			appLog().Info("cloudflare: connector connected", "connections", c.beat.Connections, "after", now.Sub(c.unready).Round(time.Second).String(), "restarts", c.restarts)
+		}
+		c.unready, c.restarts = time.Time{}, 0
+		return
+	}
+	if c.unready.IsZero() {
+		c.unready = now
+	}
+	grace := connectorGraceFor(c.restarts, now.Sub(c.shaken) < 2*connectorGrace)
+	if now.Sub(c.unready) < grace || now.Sub(c.started) < grace {
+		return
+	}
+	appLog().Warn("cloudflare: connector has no connection; restarting it", "for", now.Sub(c.unready).Round(time.Second).String(), "restarts", c.restarts+1)
+	c.stopConnector()
+	c.restarts++
+	c.lastStart = fmt.Sprintf("no connection for %s", now.Sub(c.unready).Round(time.Second))
+	c.unready = time.Time{}
+}
+
+// connectorGraceFor is how long a connector without a connection is left to
+// reconnect by itself: shorter just after sleep or a network change, doubled by
+// each restart in a row that did not help.
+func connectorGraceFor(restarts int, shaken bool) time.Duration {
+	grace := connectorGrace
+	if shaken && restarts == 0 {
+		grace = connectorShaken
+	}
+	return min(grace<<min(restarts, 8), connectorGraceMax)
+}
+
+// addressKey is this machine's interface addresses (loopback left out), sorted:
+// it changes when the network does.
+func addressKey() string {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return ""
+	}
+	out := make([]string, 0, len(addrs))
+	for _, a := range addrs {
+		if ip, ok := a.(*net.IPNet); ok && !ip.IP.IsLoopback() && !ip.IP.IsLinkLocalUnicast() {
+			out = append(out, ip.String())
+		}
+	}
+	slices.Sort(out)
+	return strings.Join(out, ",")
 }
 
 func (c *cloudflareShare) stopConnector() {
@@ -978,7 +1091,7 @@ func (c *cloudflareShare) stopConnector() {
 		<-c.exited
 	}
 	c.mu.Lock()
-	c.connector, c.metrics, c.beat = nil, "", heartbeat{}
+	c.connector, c.metrics, c.beat, c.unready = nil, "", heartbeat{}, time.Time{}
 	appLog().Info("cloudflare: connector stopped", "tunnel", c.tunnel.Name)
 }
 
@@ -1095,6 +1208,11 @@ type connector struct {
 	Version   string    `json:"version,omitempty"`
 	StartedAt time.Time `json:"startedAt,omitzero"`
 	Heartbeat heartbeat `json:"heartbeat,omitzero"`
+	Started   string    `json:"started,omitempty"`  // why it last (re)started: it exited, no connection for 1m30s, woke from sleep, network changed
+	Restarts  int       `json:"restarts,omitempty"` // restarts in a row that have not connected yet
+	Unready   time.Time `json:"unready,omitzero"`   // since when it has had no connection
+	Shaken    time.Time `json:"shaken,omitzero"`    // the last sleep or network change
+	ShakenBy  string    `json:"shakenBy,omitempty"` // woke from sleep, network changed
 }
 
 func cloudflareStatePath(dir string) string { return filepath.Join(dir, "cloudflare.json") }
@@ -1134,7 +1252,7 @@ func (c *cloudflareShare) record(dir, zone string, auth cfAuth, now bool) {
 		st.SyncedAt, st.NextSyncAt = c.synced, c.synced.Add(cloudflareSync)
 	}
 	if c.connector != nil {
-		st.Connector = connector{PID: c.connector.Process.Pid, Version: c.version, StartedAt: c.started, Heartbeat: c.beat}
+		st.Connector = connector{PID: c.connector.Process.Pid, Version: c.version, StartedAt: c.started, Heartbeat: c.beat, Started: c.lastStart, Restarts: c.restarts, Unready: c.unready, Shaken: c.shaken, ShakenBy: c.shakenBy}
 	}
 	if st.Records == nil {
 		st.Records = []string{}

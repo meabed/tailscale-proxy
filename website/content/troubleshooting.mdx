@@ -31,6 +31,7 @@ Find your symptom below; the rest of the page has the details.
 | --- | --- |
 | A provider is not online | `dcp status` prints the problem and its fix: [When a link does not open](/share#when-a-link-does-not-open) |
 | A link does not open from outside | `dcp check`: DNS, certificate and answer of every link, and the step that failed |
+| Links stop after a new Wi-Fi, a VPN or sleep | nothing to do: both reconnect by themselves, and dcp restarts a Cloudflare connector that stays without a connection ([how](/share#when-the-network-changes-or-the-machine-sleeps)); `dcp cloudflare` shows its last restart and why |
 | `dcp ls` shows no online links | [No services found](#no-services-found) |
 | A webhook or callback never arrives | it needs a public link (Funnel or Cloudflare), not tailnet-only: [Webhooks](/webhooks#when-the-provider-cant-reach-it) |
 | The page loads without styles | open it through its `/<project>/` link: [A page loads without styles](#a-page-loads-without-styles) |

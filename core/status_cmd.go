@@ -298,7 +298,20 @@ func cmdCloudflare(argv []string) int {
 			case !c.Heartbeat.CheckedAt.IsZero():
 				hb = "not ready (" + cmpOr(c.Heartbeat.Error, "no connections") + "), " + ago(c.Heartbeat.CheckedAt)
 			}
-			row("connector", fmt.Sprintf("cloudflared %s · pid %d · up %s\nheartbeat: %s\nlog: ~/.dcp/logs/cloudflared.log", cmpOr(c.Version, "?"), c.PID, shortDuration(time.Since(c.StartedAt)), hb))
+			if !c.Heartbeat.Ready && !c.Unready.IsZero() {
+				hb += fmt.Sprintf("\nno connection for %s: dcp restarts it if cloudflared does not reconnect by itself", shortDuration(time.Since(c.Unready)))
+			}
+			started := ""
+			if c.Started != "" {
+				started = "\nlast restart: " + c.Started
+				if c.Restarts > 1 {
+					started += fmt.Sprintf(" (%d in a row, waiting longer each time)", c.Restarts)
+				}
+			}
+			if !c.Shaken.IsZero() {
+				started += "\nnetwork: " + c.ShakenBy + " " + ago(c.Shaken) + "; the links stay the same (DNS points at the tunnel, not an IP address)"
+			}
+			row("connector", fmt.Sprintf("cloudflared %s · pid %d · up %s\nheartbeat: %s%s\nlog: ~/.dcp/logs/cloudflared.log", cmpOr(c.Version, "?"), c.PID, shortDuration(time.Since(c.StartedAt)), hb, started))
 		}
 		if len(st.Records) > 0 {
 			row("DNS", fmt.Sprintf("%s:\n%s", plural(len(st.Records), "record"), strings.Join(st.Records, "\n")))

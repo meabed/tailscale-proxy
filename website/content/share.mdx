@@ -243,6 +243,47 @@ or `dcp cloudflare sync` asks. It keeps itself to 300 calls per 5 minutes, and w
 for as long as `Retry-After` says. A tunnel deleted in the dashboard is made again, and dcp's own DNS records (they
 carry the comment `dcp <machine>`) move to it.
 
+### When the network changes or the machine sleeps
+
+Nothing to reload. Both links are made to survive a new network: no DNS record or setting holds this machine's IP
+address, and both connections are dialled out from this machine, so a new address, no port forwarding and a firewall
+in front all work the same. The local HTTPS proxy watches the rest every few seconds.
+
+| What happens | Tailscale | Cloudflare | You do |
+| --- | --- | --- | --- |
+| Another Wi-Fi, a VPN, Ethernet, a new DHCP lease | Tailscale reconnects by itself; the name and the Funnel entry stay | dcp sees the new address and gives `cloudflared` 20 seconds to reconnect, then restarts it | nothing |
+| The laptop sleeps, then wakes | as above | dcp sees the gap and does the same: 20 seconds, then a restart | nothing |
+| Your public IP changes (ISP, hotspot) | nothing to update | nothing to update: each record points at the tunnel (`<id>.cfargotunnel.com`), not at an IP address | nothing |
+| No network for a while (a flight) | the link answers again when the network does | `cloudflared` keeps trying; dcp restarts it after 90 seconds, then waits 3, 6 and at most 10 minutes between restarts, so it is back within seconds of the network | nothing |
+| `cloudflared` is killed or crashes | | started again on the next look, within 5 seconds; one that exits as it starts is tried again after 2, 4 … 60 seconds | if it repeats: `~/.dcp/logs/cloudflared.log` |
+| The tunnel or a DNS record is deleted in the dashboard | | made again at the next sync (5 minutes at most, or `dcp cloudflare sync` now) | nothing |
+| The token expires or is revoked | | the problem and its fix in `dcp status`, tried again every 30 seconds | a new token: `dcp cloudflare on --env-file <file>` |
+| A reboot | the boot service starts the proxy | the proxy reuses the tunnel it knows, and the connector is up within seconds | nothing |
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Connected: cloudflared /ready says connected
+    Connected --> Waiting: no connection<br/>(network change, sleep, outage)
+    Waiting --> Connected: it reconnects by itself
+    Waiting --> Restarted: still none after the grace<br/>20 s after a network change or sleep, else 90 s
+    Restarted --> Connected: the new connector connects
+    Restarted --> Waiting: still offline:<br/>the next grace is twice as long, up to 10 min
+```
+
+`dcp cloudflare` shows how it went: the heartbeat, how long the connector has had no connection, its last restart and
+why, and the last network change.
+
+```
+  connector    cloudflared 2026.11.2 · pid 41877 · up 3m
+               heartbeat: ready, 4 connections, 2s ago
+               last restart: no connection for 21s
+               network: woke from sleep 4m ago; the links stay the same (DNS points at the tunnel, not an IP address)
+```
+
+`dcp restart` (or Restart proxy on the dashboard) starts the proxy, the tunnel's connector with it, if you ever want a
+fresh start; `dcp reload` rescans the apps and syncs with Cloudflare at once.
+
 ## Check the links
 
 ```
@@ -269,7 +310,7 @@ one fails; `--json` prints each result with the step that failed.
 | Cloudflare: credentials refused, or the zone is not visible | a token with [the two permissions](#the-cloudflare-token) for that zone |
 | Cloudflare: a hostname already has a DNS record dcp did not make | change `cloudflareHost` (`dcp cloudflare on --host …`), or remove that record |
 | Cloudflare: `cloudflared` exits | its log, `~/.dcp/logs/cloudflared.log` |
-| Cloudflare: the link answers 530 or 502 | the tunnel is not connected yet: wait a few seconds, then `dcp check` |
+| Cloudflare: the link answers 530 or 502 | the tunnel is not connected yet: wait a few seconds, then `dcp check`; after a network change or sleep dcp restarts a connector that stays without a connection ([how](#when-the-network-changes-or-the-machine-sleeps)) |
 | A port dcp needs is taken (the routing proxy's `port`, or the next one for the tunnel) | `dcp configure --port <free port>` (the tunnel uses the next one) |
 | The local HTTPS proxy is not running | `dcp service install` (Tailscale only: or `dcp start` in a terminal) |
 | A 404 from dcp | no dev server for that project runs: `dcp ls` |

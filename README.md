@@ -153,7 +153,8 @@ heartbeat on this machine, not the API. [More on Cloudflare](https://dev-code-pr
 flowchart TD
     boot(["boot: the local HTTPS proxy starts"]) --> look
     look["find the dev servers (every 20 s)"] --> ts["Tailscale, every 5 s: is dcp's Funnel or Serve entry there?<br/>put it back if not"]
-    ts --> cf["Cloudflare: is the connector's heartbeat ready?<br/>restart it if it exited"]
+    ts --> net["new network or woke from sleep?<br/>shorten the connector's grace to 20 s"]
+    net --> cf["Cloudflare: is the connector's heartbeat ready?<br/>restart it if it exited, or if it has had no connection past its grace"]
     cf --> sync{"apps changed,<br/>or 5 minutes passed?"}
     sync -->|yes| api["sync the tunnel and DNS<br/>(a deleted tunnel is made again)"]
     sync -->|no| state
@@ -162,6 +163,11 @@ flowchart TD
     state --> look
     state -.->|"a problem: try again in 30 s"| cf
 ```
+
+Nothing to reload when the network changes. No DNS record or setting holds this machine's IP address, both
+connections are dialled out (no port forwarding), Tailscale reconnects by itself, and a `cloudflared` that stays without
+a connection is restarted: 20 seconds after a new Wi-Fi, a VPN or waking from sleep, else 90 seconds, backing off to
+10 minutes while you are offline. [Every scenario](https://dev-code-proxy.com/share#when-the-network-changes-or-the-machine-sleeps).
 
 The same proxy installs new dcp releases by itself: daily, checksum-verified, swapped in live once the new one
 proves it serves, and rolled back if it fails. `dcp restart` and `dcp reload` do the same by hand, without sudo and
