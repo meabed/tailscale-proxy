@@ -1,12 +1,12 @@
-# Tailscale Proxy — desktop app
+# Dev Code Proxy — desktop app
 
-The menu-bar app for `tsp`: one native menu (an `NSMenu` on macOS, the system tray menu on Windows and Linux), no
+The menu-bar app for `dcp`: one native menu (an `NSMenu` on macOS, the system tray menu on Windows and Linux), no
 web view. It drives [`core.Controller`](../core/controller.go) **in-process** to share dev servers online, reads the
-local HTTPS names with [`core.LocalStatus`](../core/local_apps.go), and edits the shared `~/.tsp/config.json`, so
-the app and the `tsp` CLI always agree.
+local HTTPS names with [`core.LocalStatus`](../core/local_apps.go), and edits the shared `~/.dcp/config.json`, so
+the app and the `dcp` CLI always agree.
 
-> **Download a build:** [the desktop release](https://github.com/meabed/dev-server-proxy/releases/tag/desktop-latest) ·
-> [docs page](https://tailscaleproxy.vercel.app/desktop).
+> **Download a build:** [the desktop release](https://github.com/meabed/dev-code-proxy/releases/tag/desktop-latest) ·
+> [docs page](https://dev-code-proxy.vercel.app/desktop).
 
 Built with [Wails v3](https://v3alpha.wails.io) for its native tray menus and alerts. It is a separate Go module, so
 the CLI module stays dependency-free; it imports `core` through a local `replace` directive.
@@ -16,7 +16,7 @@ the CLI module stays dependency-free; it imports `core` through a local `replace
 - **Sharing online:** one row per provider (Tailscale, Cloudflare) with a coloured status dot and a submenu: the base
   URL (click copies it), the detail (the Cloudflare tunnel's health), the problem with its **Fix** (open the page or
   copy the command), **Anyone with the Link (Funnel)** / **My Tailnet Only (Serve)** for Tailscale, turn the provider
-  on or off, Cloudflare's **Set Up** (copies `tsp share cloudflare on --zone example.com --env-file .env`), its
+  on or off, Cloudflare's **Set Up** (copies `dcp share cloudflare on --zone example.com --env-file .env`), its
   credentials, zone, DNS records and last sync with **Sync Now**, **Delete Tunnel and DNS Records…** and **Forget
   Credentials…** once it is off, **Check Links…** (DNS, certificate, status of every link), and **Help: How … Sharing
   Works** (the provider's docs section).
@@ -25,8 +25,8 @@ the CLI module stays dependency-free; it imports `core` through a local `replace
   Link, Cloudflare Link, All Details) and **Process** (runtime, pid, CPU, memory, processes, uptime, folder: readable
   rows, a click copies the line or opens the folder), then **Stop…**. A link whose provider is not online yet is marked
   *not online*, and clicking it offers to turn that provider on. An app whose process exited shows as such until the
-  proxy drops it. Notes say why the list may be short. **Open Dashboard**, **Rescan Now** (`tsp reload`) and **Restart
-  Local Proxy** (`tsp restart`).
+  proxy drops it. Notes say why the list may be short. **Open Dashboard**, **Rescan Now** (`dcp reload`) and **Restart
+  Local Proxy** (`dcp restart`).
 - **Online:** only with no local HTTPS proxy on the machine: each app the app itself shares through Tailscale, the
   same way.
 - **Settings:** every config key, grouped (finding dev servers, sharing online, `https://*.localhost`, the app), as
@@ -35,7 +35,7 @@ the CLI module stays dependency-free; it imports `core` through a local `replace
 
 Stop asks first in a native alert: the process, what it costs and the exact command, with **Stop** (SIGTERM),
 **Force Stop** (SIGKILL to every process of it) and **Copy Command**, through `core.PlanStop` (the same checks as
-`tsp stop`). A stop that times out offers Force Stop.
+`dcp stop`). A stop that times out offers Force Stop.
 
 The menu is rebuilt only when its rows change (an app starts or stops, a setting shows more). Otherwise a refresh
 every 3 seconds updates labels, ticks and enabled states in place, so an open menu never closes or jumps while CPU
@@ -47,13 +47,13 @@ Requires Go 1.27+ and a C toolchain (Xcode CLT on macOS; GTK4 + WebKitGTK 6.0 de
 links). From this directory:
 
 ```bash
-go build -o tsp-app . && ./tsp-app
+go build -o dcp-app . && ./dcp-app
 ```
 
 Sharing online is the `tailscale` (on by default) and `cloudflare` (off) settings: the local HTTPS proxy shares, and
-the menu shows each provider's state (`core` sharing status, the same as `tsp share`) and turns it on or off. With no
+the menu shows each provider's state (`core` sharing status, the same as `dcp share`) and turns it on or off. With no
 proxy on the machine, the app shares Tailscale by itself (`core.Controller`) while it runs, retrying a failed start
-every minute; Cloudflare needs the proxy. `tsp doctor` checks both providers.
+every minute; Cloudflare needs the proxy. `dcp doctor` checks both providers.
 
 ## Release builds
 

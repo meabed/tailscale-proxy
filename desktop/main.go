@@ -1,11 +1,11 @@
-// Command tailscale-proxy-app is the menu-bar app for tsp: a native menu that
+// Command dev-code-proxy-app is the menu-bar app for dcp: a native menu that
 // shows and switches sharing online (the local HTTPS proxy shares; with no proxy
 // on this machine the app shares itself, through core.Controller), lists the
 // https://<name>.localhost apps of this machine with their links and what they
-// cost, stops one the way `tsp stop` does, and holds every setting of the
-// shared ~/.tsp/config.json.
+// cost, stops one the way `dcp stop` does, and holds every setting of the
+// shared ~/.dcp/config.json.
 //
-//	go build -o tsp-app . && ./tsp-app
+//	go build -o dcp-app . && ./dcp-app
 package main
 
 import (
@@ -15,13 +15,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/meabed/tailscale-proxy/core"
+	"github.com/meabed/dev-code-proxy/core"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 const (
-	appName = "Tailscale Proxy"
-	docsURL = "https://tailscaleproxy.vercel.app/desktop"
+	appName = "Dev Code Proxy"
+	docsURL = "https://dev-code-proxy.vercel.app/desktop"
 	every   = 3 * time.Second // the menu refreshes this often
 )
 
@@ -126,7 +126,7 @@ func (u *ui) refreshSoon() {
 	}
 }
 
-// readConfig follows config.json, so `tsp configure` shows up in the menu.
+// readConfig follows config.json, so `dcp configure` shows up in the menu.
 func (u *ui) readConfig() {
 	cfg, _, _, err := core.LoadConfig()
 	if err != nil {
@@ -177,18 +177,18 @@ func (u *ui) providers(local core.LocalState) []core.Provider {
 	u.mu.Lock()
 	cfg := u.cfg
 	u.mu.Unlock()
-	ts := core.Provider{Name: "tailscale", On: cfg.Tailscale, Public: !cfg.Private, Enable: "tsp tailscale on"}
+	ts := core.Provider{Name: "tailscale", On: cfg.Tailscale, Public: !cfg.Private, Enable: "dcp tailscale on"}
 	st := u.ctl.Status()
 	ts.Online, ts.Base = st.Running, st.PublicBase
 	if st.Err != "" {
-		ts.Problem, ts.Fix = st.Err, "tsp doctor"
+		ts.Problem, ts.Fix = st.Err, "dcp doctor"
 	}
 	for _, s := range st.Services {
 		ts.Apps = append(ts.Apps, core.SharedApp{Slug: s.Slug, Port: s.Port, PID: s.PID, Runtime: s.Runtime, Dir: s.Dir, URL: s.URL, Public: ts.Public && s.Share != "private"})
 	}
-	cf := core.Provider{Name: "cloudflare", On: cfg.Cloudflare, Public: true, Problem: "the local HTTPS proxy runs the tunnel, and this machine has none", Fix: "tsp service install"}
+	cf := core.Provider{Name: "cloudflare", On: cfg.Cloudflare, Public: true, Problem: "the local HTTPS proxy runs the tunnel, and this machine has none", Fix: "dcp service install"}
 	if !cfg.Cloudflare {
-		cf.Problem, cf.Fix, cf.Enable = "", "", "tsp cloudflare on --zone example.com --env-file .env"
+		cf.Problem, cf.Fix, cf.Enable = "", "", "dcp cloudflare on --zone example.com --env-file .env"
 	}
 	return []core.Provider{ts, cf}
 }
@@ -305,7 +305,7 @@ func folderLabel() string {
 	}
 }
 
-// reload is tsp reload: settings read again, dev servers looked for now.
+// reload is dcp reload: settings read again, dev servers looked for now.
 func (u *ui) reload() {
 	if _, err := core.ReloadLocalProxy(); err != nil {
 		u.fail("Could not rescan", err.Error())
@@ -313,7 +313,7 @@ func (u *ui) reload() {
 	u.refreshSoon()
 }
 
-// restart is tsp restart, then says what serves now.
+// restart is dcp restart, then says what serves now.
 func (u *ui) restart() {
 	now, err := core.RestartLocalProxy()
 	if err != nil {

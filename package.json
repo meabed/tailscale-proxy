@@ -1,5 +1,5 @@
 {
-  "name": "tailscale-proxy",
+  "name": "dev-code-proxy",
   "version": "3.0.0",
   "description": "Discover local dev servers by port and expose them through one Tailscale Serve/Funnel entry, routed by project name, and serve them locally at https://<name>.localhost.",
   "keywords": [
@@ -20,14 +20,14 @@
     "ngrok-alternative",
     "localtunnel"
   ],
-  "homepage": "https://github.com/meabed/dev-server-proxy#readme",
+  "homepage": "https://github.com/meabed/dev-code-proxy#readme",
   "bugs": {
-    "url": "https://github.com/meabed/dev-server-proxy/issues",
+    "url": "https://github.com/meabed/dev-code-proxy/issues",
     "email": "mo@meabed.com"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/meabed/dev-server-proxy.git"
+    "url": "git+https://github.com/meabed/dev-code-proxy.git"
   },
   "funding": {
     "type": "github",
@@ -40,8 +40,8 @@
     "url": "https://meabed.com"
   },
   "bin": {
-    "tailscale-proxy": "bin/launcher.js",
-    "tsp": "bin/launcher.js"
+    "dev-code-proxy": "bin/launcher.js",
+    "dcp": "bin/launcher.js"
   },
   "files": [
     "bin/launcher.js",
@@ -76,12 +76,12 @@
     "semantic-release": "^26.0.1"
   },
   "optionalDependencies": {
-    "tailscale-proxy-darwin-arm64": "3.0.0",
-    "tailscale-proxy-darwin-x64": "3.0.0",
-    "tailscale-proxy-linux-x64": "3.0.0",
-    "tailscale-proxy-linux-arm64": "3.0.0",
-    "tailscale-proxy-win32-x64": "3.0.0",
-    "tailscale-proxy-win32-arm64": "3.0.0"
+    "dev-code-proxy-darwin-arm64": "3.0.0",
+    "dev-code-proxy-darwin-x64": "3.0.0",
+    "dev-code-proxy-linux-x64": "3.0.0",
+    "dev-code-proxy-linux-arm64": "3.0.0",
+    "dev-code-proxy-win32-x64": "3.0.0",
+    "dev-code-proxy-win32-arm64": "3.0.0"
   },
   "packageManager": "bun@1.4.5",
   "engines": {

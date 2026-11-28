@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-const storageKey = 'tsp-theme';
+const storageKey = 'dcp-theme';
 
 // Runs in <head> before first paint so there is no flash: applies the stored choice, otherwise the CSS
 // prefers-color-scheme default stays in charge. The `dark` class also drives Mermaid's theme.

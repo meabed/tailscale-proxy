@@ -13,18 +13,18 @@ import (
 	"time"
 )
 
-// `tsp stats` and `tsp logs`: how the proxies run, from their live counters, the
-// per-minute history in ~/.tsp/logs/stats.jsonl and the event log proxy.jsonl.
+// `dcp stats` and `dcp logs`: how the proxies run, from their live counters, the
+// per-minute history in ~/.dcp/logs/stats.jsonl and the event log proxy.jsonl.
 
 func statsUsage() {
-	fmt.Print(`tsp stats — how the proxies run: health, and requests per name
+	fmt.Print(`dcp stats — how the proxies run: health, and requests per name
 
 Usage:
-  tsp stats                 the local HTTPS proxy now, and requests per name in the last 24h
-  tsp stats --since 1h      a shorter (or longer: 7d) window
-  tsp stats --json          the same, for scripts
+  dcp stats                 the local HTTPS proxy now, and requests per name in the last 24h
+  dcp stats --since 1h      a shorter (or longer: 7d) window
+  dcp stats --json          the same, for scripts
 
-Requests come from one-minute summaries in ~/.tsp/logs/stats.jsonl, kept across
+Requests come from one-minute summaries in ~/.dcp/logs/stats.jsonl, kept across
 restarts and updates; p50/p95/p99 are times to the first byte of the answer.
 `)
 }
@@ -134,9 +134,9 @@ func cmdStats(argv []string) int {
 
 	fmt.Println("Local HTTPS proxy (https://*.localhost)")
 	if !running {
-		fmt.Println("  ✗ not running → tsp service install (tsp doctor checks the rest)")
+		fmt.Println("  ✗ not running → dcp service install (dcp doctor checks the rest)")
 	} else {
-		fmt.Printf("  serving   tsp %s, pid %d", st.Version, st.Worker)
+		fmt.Printf("  serving   dcp %s, pid %d", st.Version, st.Worker)
 		if st.Mode != "" {
 			fmt.Printf(" (%s)", st.Mode)
 		}
@@ -157,7 +157,7 @@ func cmdStats(argv []string) int {
 	fmt.Printf("  updates   %s\n", autoUpdateCheck(dir, time.Now()).Name)
 	printSummaries(fmt.Sprintf("Requests per name, last %s", *sinceFlag), local)
 	if len(start) > 0 {
-		printSummaries(fmt.Sprintf("Online links (tsp start), last %s", *sinceFlag), start)
+		printSummaries(fmt.Sprintf("Online links (dcp start), last %s", *sinceFlag), start)
 	}
 	if len(local) == 0 && len(start) == 0 {
 		fmt.Printf("\nNo requests in the last %s (summaries are written each minute while names get traffic).\n", *sinceFlag)
@@ -192,16 +192,16 @@ func fmtMs(ms float64) string {
 }
 
 func logsUsage() {
-	fmt.Print(`tsp logs — the local HTTPS proxy's events: starts, updates, rollbacks, failed or slow requests
+	fmt.Print(`dcp logs — the local HTTPS proxy's events: starts, updates, rollbacks, failed or slow requests
 
 Usage:
-  tsp logs            the last 40 events
-  tsp logs -n 200     the last 200
-  tsp logs -f         keep following new events (Ctrl-C stops)
-  tsp logs --json     the raw JSON lines
+  dcp logs            the last 40 events
+  dcp logs -n 200     the last 200
+  dcp logs -f         keep following new events (Ctrl-C stops)
+  dcp logs --json     the raw JSON lines
 
-From ~/.tsp/logs/proxy.jsonl (rotated at 5 MB, three files kept). Every request is
-logged with tsp configure --local-request-log=all (default: errors).
+From ~/.dcp/logs/proxy.jsonl (rotated at 5 MB, three files kept). Every request is
+logged with dcp configure --local-request-log=all (default: errors).
 `)
 }
 
@@ -230,7 +230,7 @@ func cmdLogs(argv []string) int {
 		}
 	}
 	if len(lines) == 0 && !*follow {
-		fmt.Printf("No events yet in %s: the local HTTPS proxy writes them once it runs (tsp service install).\n", path)
+		fmt.Printf("No events yet in %s: the local HTTPS proxy writes them once it runs (dcp service install).\n", path)
 		return 0
 	}
 	for _, l := range lines[max(0, len(lines)-*n):] {

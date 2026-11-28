@@ -20,10 +20,10 @@ func TestRedirectHandler_httpAnswersWhatHTTPSAnswers(t *testing.T) {
 		{"api.localhost", "/x?y=1", "https://api.localhost/x?y=1"},
 		{"api.localhost:80", "/x?y=1", "https://api.localhost/x?y=1"},
 		{"web.acme.localhost", "/", "https://web.acme.localhost/"},
-		{"tsp.localhost", "/api/status", "https://tsp.localhost/api/status"}, // the reserved names too
-		{"localhost", "/", "https://tsp.localhost/"},
-		{"127.0.0.1", "/", "https://tsp.localhost/"},
-		{"[::1]:80", "/", "https://tsp.localhost/"},
+		{"dcp.localhost", "/api/status", "https://dcp.localhost/api/status"}, // the reserved names too
+		{"localhost", "/", "https://dcp.localhost/"},
+		{"127.0.0.1", "/", "https://dcp.localhost/"},
+		{"[::1]:80", "/", "https://dcp.localhost/"},
 	} {
 		for _, accept := range []string{"", "text/html"} {
 			rec := get(h, tc.host, tc.target, accept)
@@ -57,11 +57,11 @@ func TestValidateName_reservedNames(t *testing.T) {
 			t.Errorf("validateName(%q) = %v, want reserved", name, err)
 		}
 	}
-	if _, err := resolveRun([]string{"tsp", "--", "node", "server.js"}, t.TempDir(), func(string) string { return "" }); err == nil {
-		t.Error("tsp run tsp was accepted")
+	if _, err := resolveRun([]string{"dcp", "--", "node", "server.js"}, t.TempDir(), func(string) string { return "" }); err == nil {
+		t.Error("dcp run dcp was accepted")
 	}
-	if err := validateName("tsp.app"); err != nil {
-		t.Errorf("tsp.app: %v", err)
+	if err := validateName("dcp.app"); err != nil {
+		t.Errorf("dcp.app: %v", err)
 	}
 }
 
@@ -84,11 +84,11 @@ func TestNotFound_textForClientsHTMLForBrowsers(t *testing.T) {
 	text := get(h, "nope.localhost", "/", "")
 	body := text.Body.String()
 	for _, want := range []string{
-		"tsp: nothing runs at https://nope.localhost",
+		"dcp: nothing runs at https://nope.localhost",
 		"https://web.localhost  →  127.0.0.1:4100",
-		`put .tsp.json in the project: { "name": "nope" }`,
-		"tsp run nope -- 'vite --port $PORT --host $HOST'",
-		"tsp run nope -- 'uvicorn main:app --reload --port $PORT --host $HOST'",
+		`put .dcp.json in the project: { "name": "nope" }`,
+		"dcp run nope -- 'vite --port $PORT --host $HOST'",
+		"dcp run nope -- 'uvicorn main:app --reload --port $PORT --host $HOST'",
 		"listen on $PORT and $HOST",
 		dashboardURL,
 	} {
@@ -122,7 +122,7 @@ func TestBadGateway_namesTheExpectedPort(t *testing.T) {
 	h := newLocalHandler(t.TempDir(), reg, nil, newProxyMetrics(), everyOption)
 
 	text := get(h, "gone.localhost", "/", "")
-	if text.Code != 502 || !strings.Contains(text.Body.String(), "PORT=") || !strings.Contains(text.Body.String(), "tsp logs") {
+	if text.Code != 502 || !strings.Contains(text.Body.String(), "PORT=") || !strings.Contains(text.Body.String(), "dcp logs") {
 		t.Errorf("plain 502: %d\n%s", text.Code, text.Body.String())
 	}
 	page := get(h, "gone.localhost", "/", "text/html")
@@ -138,7 +138,7 @@ func TestDashboard_pageAndStatus(t *testing.T) {
 	m.record("api", 200, 0, 10, false)
 	h := newLocalHandler(t.TempDir(), reg, nil, m, everyOption)
 
-	page := get(h, "tsp.localhost", "/", "text/html")
+	page := get(h, "dcp.localhost", "/", "text/html")
 	html := page.Body.String()
 	if page.Code != 200 || !strings.Contains(html, "Local HTTPS names") || !strings.Contains(html, `href="https://api.localhost"`) {
 		t.Fatalf("dashboard: %d\n%s", page.Code, html)
@@ -147,7 +147,7 @@ func TestDashboard_pageAndStatus(t *testing.T) {
 		t.Error("the dashboard printed a folder name unescaped")
 	}
 
-	rec := get(h, "tsp.localhost", "/api/status", "")
+	rec := get(h, "dcp.localhost", "/api/status", "")
 	var st dashboardStatus
 	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil {
 		t.Fatalf("status JSON: %v\n%s", err, rec.Body.String())
@@ -157,7 +157,7 @@ func TestDashboard_pageAndStatus(t *testing.T) {
 	}
 
 	req := httptest.NewRequest("POST", "/api/status", nil)
-	req.Host = "tsp.localhost"
+	req.Host = "dcp.localhost"
 	post := httptest.NewRecorder()
 	h.ServeHTTP(post, req)
 	if post.Code != http.StatusMethodNotAllowed {

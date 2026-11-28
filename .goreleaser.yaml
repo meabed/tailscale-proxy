@@ -1,20 +1,20 @@
 version: 2
-project_name: tsp
+project_name: dcp
 before:
   hooks:
     - go mod tidy
 builds:
-  - id: tsp
+  - id: dcp
     main: .
-    binary: tsp
+    binary: dcp
     env: [CGO_ENABLED=0]
     ldflags:
-      - -s -w -X github.com/meabed/tailscale-proxy/core.Version={{.Version}}
+      - -s -w -X github.com/meabed/dev-code-proxy/core.Version={{.Version}}
     goos: [darwin, linux, windows]
     goarch: [amd64, arm64]
 archives:
-  - id: tsp
-    name_template: "tsp_{{ .Os }}_{{ .Arch }}"
+  - id: dcp
+    name_template: "dcp_{{ .Os }}_{{ .Arch }}"
     formats: [tar.gz]
     format_overrides:
       - goos: windows
@@ -22,22 +22,22 @@ archives:
 checksum:
   name_template: "checksums.txt"
 homebrew_casks:
-  - name: tsp
+  - name: dcp
     repository:
       owner: meabed
       name: homebrew-tap
-    homepage: "https://github.com/meabed/dev-server-proxy"
+    homepage: "https://github.com/meabed/dev-code-proxy"
     description: "Discover local dev servers and expose them through Tailscale Serve/Funnel"
     license: "MIT"
-    binaries: [tsp]
+    binaries: [dcp]
     # The binary isn't notarized; strip the quarantine flag on macOS so it runs.
     hooks:
       post:
         install: |
           if OS.mac?
-            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/tsp"]
+            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/dcp"]
           end
 release:
   github:
     owner: meabed
-    name: tailscale-proxy
+    name: dev-code-proxy

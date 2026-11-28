@@ -1,9 +1,9 @@
-module github.com/meabed/tailscale-proxy/desktop
+module github.com/meabed/dev-code-proxy/desktop
 
 go 1.27
 
 require (
-	github.com/meabed/tailscale-proxy v1.6.2
+	github.com/meabed/dev-code-proxy v1.6.2
 	github.com/wailsapp/wails/v3 v3.1.0
 )
 
@@ -16,4 +16,4 @@ require (
 	golang.org/x/term v0.48.0 // indirect
 )
 
-replace github.com/meabed/tailscale-proxy => ../
+replace github.com/meabed/dev-code-proxy => ../

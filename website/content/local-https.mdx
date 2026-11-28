@@ -1,11 +1,11 @@
 # Local HTTPS names
 
 Every dev server on this machine gets a stable HTTPS name, for as long as it runs. Start it the way you always do:
-tsp finds it and names it after its folder, or after the name in your project's config.
+dcp finds it and names it after its folder, or after the name in your project's config.
 
 <Address
   reach="local"
-  command="tsp"
+  command="dcp"
   parts={[
     { text: "https://", note: "A certificate signed by a certificate authority that only this machine trusts." },
     { text: "web.acme", note: "The folder's name, or the one your project's config gives it." },
@@ -17,7 +17,7 @@ tsp finds it and names it after its folder, or after the name in your project's 
 
 - **HTTPS like production.** Secure cookies, `SameSite=None`, service workers, passkeys, the clipboard API and OAuth
   libraries that refuse plain HTTP all work.
-- **Names, not ports.** You open `web.acme.localhost`, whatever port the server picked today; with `tsp run`, tsp picks
+- **Names, not ports.** You open `web.acme.localhost`, whatever port the server picked today; with `dcp run`, dcp picks
   a free port for it, so two projects that both want port 3000 stop colliding.
 - **Names that say what they are.** `api.acme.localhost` and `web.acme.localhost` instead of two numbers; cookies
   scoped to `.acme.localhost` are shared between them.
@@ -26,8 +26,8 @@ tsp finds it and names it after its folder, or after the name in your project's 
 ## Set up a machine (once)
 
 ```bash
-tsp service install    # the proxy from boot + the CA trusted; re-run any time, it fixes what is off
-tsp service status     # three ✓ lines, exit 1 when one is off
+dcp service install    # the proxy from boot + the CA trusted; re-run any time, it fixes what is off
+dcp service status     # three ✓ lines, exit 1 when one is off
 ```
 
 ## Start your app as usual
@@ -37,7 +37,7 @@ cd ~/acme/web && npm run dev          # Vite on 5173, as always
 ```
 
 ```
-$ tsp ls
+$ dcp ls
 NAME  PORT   PROVIDER    STATE        URL
 web   5173   local       up           https://web.localhost
 web   5173   tailscale   online       https://laptop.tail1234.ts.net/web/
@@ -46,7 +46,7 @@ web   5173   tailscale   online       https://laptop.tail1234.ts.net/web/
 The `tailscale` line is the same app's link online: sharing online is on by default; see
 [Its links online](#its-links-online).
 
-No script changes, and nobody else on the project needs tsp. The local proxy looks for dev servers in your port range
+No script changes, and nobody else on the project needs dcp. The local proxy looks for dev servers in your port range
 (the one in [Configuration](/configuration), plus 4000–4999) and gives each the name of its project folder. It looks
 every 10 seconds while you use the names and every minute otherwise, and it looks again the moment you open a name it
 doesn't know yet, so a server you just started answers on the first request. A server that stops loses its name after a
@@ -57,7 +57,7 @@ few scans.
 Put the name in the project's config, in whichever file the project already has. The first one found in the project
 folder wins.
 
-<Tabs items={[".tsp.json", "package.json", "pyproject.toml", "Cargo.toml", "composer.json", "deno.json"]}>
+<Tabs items={[".dcp.json", "package.json", "pyproject.toml", "Cargo.toml", "composer.json", "deno.json"]}>
   <Tabs.Tab>
     ```json
     { "name": "web.acme" }
@@ -68,31 +68,31 @@ folder wins.
   </Tabs.Tab>
   <Tabs.Tab>
     ```jsonc
-    "tsp": { "name": "web.acme" }
+    "dcp": { "name": "web.acme" }
     ```
   </Tabs.Tab>
   <Tabs.Tab>
     ```toml
-    [tool.tsp]
+    [tool.dcp]
     name = "api.acme"
     share = "private"
     ```
   </Tabs.Tab>
   <Tabs.Tab>
     ```toml
-    [package.metadata.tsp]
+    [package.metadata.dcp]
     name = "svc.acme"
     port = 8080
     ```
   </Tabs.Tab>
   <Tabs.Tab>
     ```json
-    "extra": { "tsp": { "name": "shop.acme" } }
+    "extra": { "dcp": { "name": "shop.acme" } }
     ```
   </Tabs.Tab>
   <Tabs.Tab>
     ```jsonc
-    "tsp": { "name": "edge.acme" }   // deno.json or deno.jsonc
+    "dcp": { "name": "edge.acme" }   // deno.json or deno.jsonc
     ```
   </Tabs.Tab>
 </Tabs>
@@ -103,13 +103,13 @@ folder wins.
 | `port` | the lowest port | which listener is the app, when the project runs several servers |
 | `share` | your global mode | online: `"public"`, `"private"` (Tailscale on your tailnet only, never Cloudflare) or `false` (neither provider) |
 | `path` | the name's first label | the app's path online, `https://<machine>.ts.net/<path>/` |
-| `enabled` | `true` | `false` keeps tsp away from the project entirely |
-| `script` | none | for `tsp run` only (below) |
+| `enabled` | `true` | `false` keeps dcp away from the project entirely |
+| `script` | none | for `dcp run` only (below) |
 
-tsp reads a config file only if you own it and nobody else can write it, and never looks above your home folder or
+dcp reads a config file only if you own it and nobody else can write it, and never looks above your home folder or
 inside a folder everyone can write, such as `/tmp`. A file it refuses or can't parse leaves the project out (nothing
-falls back to defaults), and `tsp doctor`, `tsp ls` and the dashboard say which file and the command that fixes
-it. To turn discovery off: `tsp configure --discover=false`.
+falls back to defaults), and `dcp doctor`, `dcp ls` and the dashboard say which file and the command that fixes
+it. To turn discovery off: `dcp configure --discover=false`.
 
 The app receives the request with its own name as the host (`Host: web.acme.localhost`) and `X-Forwarded-Proto:
 https`, `X-Forwarded-Host` and `X-Forwarded-For`. Vite and Next.js accept `*.localhost` as they come; Django and Rails
@@ -126,26 +126,26 @@ CSRF_TRUSTED_ORIGINS = ["https://*.localhost"]
 config.hosts << ".localhost"
 ```
 
-## Or run it through tsp
+## Or run it through dcp
 
-`tsp run` starts the server for you on a free port it keeps for that name (4000–4999), sets `PORT` and `HOST`, and
+`dcp run` starts the server for you on a free port it keeps for that name (4000–4999), sets `PORT` and `HOST`, and
 holds the name while the command runs: useful when two projects want the same port, or in scripts.
 
-**In a `package.json` project**, keep the real command as its own script and point `dev` at tsp. `npm run dev`,
+**In a `package.json` project**, keep the real command as its own script and point `dev` at dcp. `npm run dev`,
 `pnpm dev`, `yarn dev` and `bun dev` all work: the script runs with the package manager that started it.
 
 ```jsonc
-"scripts": { "dev": "tsp run", "dev:app": "vite --port $PORT --host $HOST --strictPort" },
-"tsp": { "name": "web.acme", "script": "dev:app" }
+"scripts": { "dev": "dcp run", "dev:app": "vite --port $PORT --host $HOST --strictPort" },
+"dcp": { "name": "web.acme", "script": "dev:app" }
 ```
 
-**Anything else**: give the name and the command. A command in one quoted string runs through the shell after tsp
+**Anything else**: give the name and the command. A command in one quoted string runs through the shell after dcp
 sets `PORT` and `HOST`; several arguments run as they are, for servers that read `PORT` themselves.
 
 <Tabs items={["Vite", "Next.js", "Python", "Django", "Rails", "PHP", "Node / Bun / Deno", "Go", "Docker"]}>
   <Tabs.Tab>
     ```bash
-    tsp run web.acme -- 'vite --port $PORT --host $HOST'
+    dcp run web.acme -- 'vite --port $PORT --host $HOST'
     ```
 
     Astro, SvelteKit, Nuxt and React Router take the same `--port $PORT --host $HOST`.
@@ -153,41 +153,41 @@ sets `PORT` and `HOST`; several arguments run as they are, for servers that read
   </Tabs.Tab>
   <Tabs.Tab>
     ```bash
-    tsp run web.acme -- 'next dev -p $PORT -H $HOST'
+    dcp run web.acme -- 'next dev -p $PORT -H $HOST'
     ```
   </Tabs.Tab>
   <Tabs.Tab>
     ```bash
-    tsp run api.acme -- 'uvicorn main:app --reload --port $PORT --host $HOST'   # FastAPI
-    tsp run api.acme -- 'flask run --port $PORT --host $HOST'                    # Flask
+    dcp run api.acme -- 'uvicorn main:app --reload --port $PORT --host $HOST'   # FastAPI
+    dcp run api.acme -- 'flask run --port $PORT --host $HOST'                    # Flask
     ```
   </Tabs.Tab>
   <Tabs.Tab>
     ```bash
-    tsp run web.acme -- 'python manage.py runserver $HOST:$PORT'
+    dcp run web.acme -- 'python manage.py runserver $HOST:$PORT'
     ```
   </Tabs.Tab>
   <Tabs.Tab>
     ```bash
-    tsp run web.acme -- 'bin/rails server -p $PORT -b $HOST'
+    dcp run web.acme -- 'bin/rails server -p $PORT -b $HOST'
     ```
   </Tabs.Tab>
   <Tabs.Tab>
     ```bash
-    tsp run web.acme -- 'php -S $HOST:$PORT -t public'                    # plain PHP
-    tsp run web.acme -- 'php artisan serve --host=$HOST --port=$PORT'     # Laravel
+    dcp run web.acme -- 'php -S $HOST:$PORT -t public'                    # plain PHP
+    dcp run web.acme -- 'php artisan serve --host=$HOST --port=$PORT'     # Laravel
     ```
   </Tabs.Tab>
   <Tabs.Tab>
     ```bash
-    tsp run api.acme -- node server.js               # reads process.env.PORT
-    tsp run api.acme -- bun --hot src/index.ts       # Bun.serve reads PORT
-    tsp run api.acme -- deno run -A --watch main.ts  # Deno.env.get("PORT")
+    dcp run api.acme -- node server.js               # reads process.env.PORT
+    dcp run api.acme -- bun --hot src/index.ts       # Bun.serve reads PORT
+    dcp run api.acme -- deno run -A --watch main.ts  # Deno.env.get("PORT")
     ```
   </Tabs.Tab>
   <Tabs.Tab>
     ```bash
-    tsp run api.acme -- go run .
+    dcp run api.acme -- go run .
     ```
 
     ```go
@@ -195,49 +195,49 @@ sets `PORT` and `HOST`; several arguments run as they are, for servers that read
     log.Fatal(http.ListenAndServe(addr, mux))
     ```
 
-    A Rust server reads them the same way: `tsp run api.acme -- cargo run`.
+    A Rust server reads them the same way: `dcp run api.acme -- cargo run`.
 
   </Tabs.Tab>
   <Tabs.Tab>
     ```bash
-    tsp run api.acme -- 'docker run --rm -p $HOST:$PORT:8080 acme/api'
+    dcp run api.acme -- 'docker run --rm -p $HOST:$PORT:8080 acme/api'
     ```
 
-    The container keeps its own port (8080 here); Docker publishes it on the port tsp picked.
+    The container keeps its own port (8080 here); Docker publishes it on the port dcp picked.
 
   </Tabs.Tab>
 </Tabs>
 
-| `tsp run` sets | Value |
+| `dcp run` sets | Value |
 | --- | --- |
 | `PORT` | a port in 4000–4999, the same for a name run after run while it is free |
 | `HOST` | `127.0.0.1` |
 | `NODE_EXTRA_CA_CERTS` | the local CA, unless already set, so Node and Bun trust other `.localhost` names |
 
-A `tsp run` name wins over a found one. `tsp run --force` takes a name over from another terminal; `TSP=0 npm run dev`
-runs the `dev:app` script as it is, without tsp. The name `tsp` is reserved for the dashboard.
+A `dcp run` name wins over a found one. `dcp run --force` takes a name over from another terminal; `DCP=0 npm run dev`
+runs the `dev:app` script as it is, without dcp. The name `dcp` is reserved for the dashboard.
 
 ## Its links online
 
 The `.localhost` name is for this machine. The same app is also online, for a phone, a teammate's laptop or a webhook:
-sharing is on by default, through Tailscale Funnel (anyone with a link; `tsp share tailscale on --tailnet` for your
+sharing is on by default, through Tailscale Funnel (anyone with a link; `dcp share tailscale on --tailnet` for your
 tailnet only, through Serve), and through Cloudflare once you turn it on, and the proxy keeps it on after reboots
 ([Share online](/share)). Each app has a link like `https://laptop.tail1234.ts.net/web/` (and
-`https://web-laptop.example.com` through Cloudflare), the same every time, and tsp shows it next to the local name
+`https://web-laptop.example.com` through Cloudflare), the same every time, and dcp shows it next to the local name
 everywhere, with a way to copy it:
 
 - The dashboard shows a row per provider under each name, tagged **local**, **tailscale** or **cloudflare**, with a
   **Copy** button; the banner above the table has one row per provider: online, not online with the fix and a help
   link, or off with the command that turns it on (and Copy).
-- `tsp ls` prints a line per app and link, and `tsp ls --json` has each as `{name, port, pid, source, dir,
-  provider, url, state, public}`; `tsp url web --tailscale` prints just one.
+- `dcp ls` prints a line per app and link, and `dcp ls --json` has each as `{name, port, pid, source, dir,
+  provider, url, state, public}`; `dcp url web --tailscale` prints just one.
 - The [desktop app](/desktop)'s menu opens each from the app's **Open** section and copies it from **Copy**.
 
-While a provider is off or not online yet, tsp still shows each app's link, greyed with a dashed tag and not clickable
-(`shared: false` in `/api/status`, `not shared` in `tsp ls`): it opens nothing until it is online (the address has no
+While a provider is off or not online yet, dcp still shows each app's link, greyed with a dashed tag and not clickable
+(`shared: false` in `/api/status`, `not shared` in `dcp ls`): it opens nothing until it is online (the address has no
 DNS record), and the banner says why and how to fix it. Tailscale needs to be signed in, the port inside the configured
 range, and the project must not say `"share": false`. A project whose config says `"share": "private"` stays
-tailnet-only even under Funnel, and off Cloudflare. The share writes what it puts online to `~/.tsp/online.json`, per
+tailnet-only even under Funnel, and off Cloudflare. The share writes what it puts online to `~/.dcp/online.json`, per
 provider, after every look and removes it when it stops.
 
 ## Restart or reload
@@ -246,45 +246,45 @@ You rarely need either: settings apply by themselves within a second, and new de
 or the moment you open their name.
 
 ```bash
-tsp reload     # read the settings again and look for dev servers now
-tsp restart    # a fresh copy of the proxy takes over, as a live update does
+dcp reload     # read the settings again and look for dev servers now
+dcp restart    # a fresh copy of the proxy takes over, as a live update does
 ```
 
-`tsp restart` needs no sudo and drops no request: the boot service starts a new copy of the release serving, waits
+`dcp restart` needs no sudo and drops no request: the boot service starts a new copy of the release serving, waits
 until it serves, then hands over and lets the old one finish its requests. If the new copy does not start, the old one
-keeps serving and the error says why. The boot service's supervisor answers it from launcher revision 4 (tsp 1.21.1):
-one installed earlier says so, and `tsp service install` updates it once (it asks for your password; `tsp doctor`
+keeps serving and the error says why. The boot service's supervisor answers it from launcher revision 4 (dcp 1.21.1):
+one installed earlier says so, and `dcp service install` updates it once (it asks for your password; `dcp doctor`
 notes it). Sharing online restarts with it; its Tailscale entry and Cloudflare tunnel stay in place throughout.
 
 ## The dashboard
 
-`https://tsp.localhost` shows what runs (how each was started, port, folder, uptime, its links online per provider), the CPU and memory of each app
+`https://dcp.localhost` shows what runs (how each was started, port, folder, uptime, its links online per provider), the CPU and memory of each app
 with every process it started (macOS, Linux), requests, failures and p50/p95 per name, the proxy's version, live updates and set-aside releases, discovery and update status, and any config file
 it skipped, with how to fix it. It updates itself every few seconds and is reachable only from this machine. The same
-data as JSON for scripts and agents: `https://tsp.localhost/api/status` (sharing per provider in
+data as JSON for scripts and agents: `https://dcp.localhost/api/status` (sharing per provider in
 `proxy.sharing.tailscale` and `proxy.sharing.cloudflare`, each app's links in `links.tailscale` and
-`links.cloudflare`: `{url, public, shared}`). It is on by default; `tsp configure
---dashboard=false` turns it off, and `tsp.localhost` then answers like any name nothing serves.
+`links.cloudflare`: `{url, public, shared}`). It is on by default; `dcp configure
+--dashboard=false` turns it off, and `dcp.localhost` then answers like any name nothing serves.
 
 ## Stop an app
 
 A dev server left running in a forgotten terminal holds its port. Stop it by name or by port:
 
 ```bash
-tsp stop web.acme        # the app at https://web.acme.localhost
-tsp stop 3000            # whatever listens on port 3000
-tsp stop web.acme --force
+dcp stop web.acme        # the app at https://web.acme.localhost
+dcp stop 3000            # whatever listens on port 3000
+dcp stop web.acme --force
 ```
 
-`tsp stop` shows what it is about to end (process, pid, CPU and memory, how long it has run, port, folder) and the
+`dcp stop` shows what it is about to end (process, pid, CPU and memory, how long it has run, port, folder) and the
 command it runs, then asks. It sends SIGTERM, as Ctrl-C in the app's terminal would, and waits up to 5 seconds for it
-and the processes it started to exit; a `tsp run` app ends with its `tsp run`. For an app that hangs, `--force` ends
+and the processes it started to exit; a `dcp run` app ends with its `dcp run`. For an app that hangs, `--force` ends
 it and every process it started at once (SIGKILL), with no chance to clean up. On Windows it runs
 `taskkill /PID <pid> /T`, and `/F` with `--force`. `--yes` skips the question, for scripts and agents.
 
 On the dashboard, each app has a **Stop** button. It opens the same summary, with **Stop** and **Force stop** side by
 side, the exact command each runs, and the commands that do the same in a terminal on this OS, each with a copy
-button. A name whose process exited shows **exited**: tsp keeps a found name for a few scans in case it restarts.
+button. A name whose process exited shows **exited**: dcp keeps a found name for a few scans in case it restarts.
 
 | | macOS, Linux | Windows |
 | --- | --- | --- |
@@ -292,23 +292,23 @@ button. A name whose process exited shows **exited**: tsp keeps a found name for
 | Force | `kill -9 <pid>` | `taskkill /PID <pid> /T /F` |
 | By port | `lsof -ti tcp:<port> -sTCP:LISTEN \| xargs kill` | `Get-NetTCPConnection -LocalPort <port> -State Listen \| ForEach-Object { Stop-Process -Id $_.OwningProcess }` |
 
-The same through the API: `GET https://tsp.localhost/api/apps/<name>` returns what a stop would end and how, and
-`POST https://tsp.localhost/api/apps/<name>/stop` with `{"force": false}` stops it (200 when it exited, 409 with the
-forced command when it did not). Only the dashboard's own page can stop an app from a browser: tsp refuses a request
+The same through the API: `GET https://dcp.localhost/api/apps/<name>` returns what a stop would end and how, and
+`POST https://dcp.localhost/api/apps/<name>/stop` with `{"force": false}` stops it (200 when it exited, 409 with the
+forced command when it did not). Only the dashboard's own page can stop an app from a browser: dcp refuses a request
 another website sends (it checks `Sec-Fetch-Site` and `Origin`, and asks for a JSON body, which a form cannot send).
-On macOS and Linux the request must also come from one of your own programs: tsp looks up the other end of that very
+On macOS and Linux the request must also come from one of your own programs: dcp looks up the other end of that very
 connection and stops nothing for another account on the same machine. Windows offers no cheap way to check that, so
-there the dashboard shows the commands to copy, and `tsp stop` does the stopping in a terminal.
-tsp never stops itself, a process another user owns, or Docker: for a container's port it names the container to
+there the dashboard shows the commands to copy, and `dcp stop` does the stopping in a terminal.
+dcp never stops itself, a process another user owns, or Docker: for a container's port it names the container to
 `docker stop` instead.
 
 ## Names nothing serves
 
-By default tsp answers only the names it serves: the apps it found or runs (and their subdomains) and the dashboard. A
-name nothing serves gets no answer, as if nothing listened, so a typo looks like a server that is not running. tsp
+By default dcp answers only the names it serves: the apps it found or runs (and their subdomains) and the dashboard. A
+name nothing serves gets no answer, as if nothing listened, so a typo looks like a server that is not running. dcp
 still looks again before it gives up, so a server started a moment ago answers on the first request.
 
-With the catch-all on (`tsp configure --catch-all`), tsp answers every `.localhost` name: one nothing serves shows the
+With the catch-all on (`dcp configure --catch-all`), dcp answers every `.localhost` name: one nothing serves shows the
 names that do run and how to start an app under that one. Either way, a name whose app stopped answering shows its
 port, process, folder and the likely cause. A browser gets a page, curl gets the same as text. Both settings apply to
 the running proxy within a second, without a restart, as do `--discover` and `--local-request-log`; the ports,
@@ -316,13 +316,13 @@ runtimes and Docker setting apply from the next scan.
 
 ## Plain HTTP
 
-`http://` gets what `https://` gets. Every `http://<name>.localhost` that https answers, `tsp` included, redirects to
+`http://` gets what `https://` gets. Every `http://<name>.localhost` that https answers, `dcp` included, redirects to
 the same URL over https (308: the method and body are kept), so a browser shows the very same page.
 `http://localhost/` and `http://127.0.0.1/` open the dashboard, like `https://localhost/`. A name https does not
 answer gets no answer on http either. With the catch-all on, any other host that reaches port 80 gets a short 404
 that lists nothing, so a website whose name was re-pointed at 127.0.0.1 (DNS rebinding) learns nothing about this
 machine. If another program holds port 80, HTTPS keeps
-working and `tsp doctor` names the program.
+working and `dcp doctor` names the program.
 
 ## Subdomains
 
@@ -331,7 +331,7 @@ A name also answers for its subdomains: with `help-chat` running,
 for apps that serve one tenant per subdomain.
 
 <Callout type="info">
-  Need the same app online, for a webhook or a phone? A `tsp run` app is a dev server like any other: `tsp` finds it and
+  Need the same app online, for a webhook or a phone? A `dcp run` app is a dev server like any other: `dcp` finds it and
   gives it a link through Tailscale too. See [Share online](/share).
 </Callout>
 
@@ -341,10 +341,10 @@ for apps that serve one tenant per subdomain.
   process (reusing what it learned about each process, so an idle scan costs one `lsof`), keeps the web runtimes, finds
   each one's project folder and config, and maps names to ports. A project that runs several servers gets its main name
   on the lowest port (or the config's `port`) and `<name>-<port>` for the others.
-- **`tsp run` names** are one JSON file per running app in `~/.tsp/routes/<name>.json` (`{name, port, pid, dir}`) and a
+- **`dcp run` names** are one JSON file per running app in `~/.dcp/routes/<name>.json` (`{name, port, pid, dir}`) and a
   lock its process holds. Both go when the run ends, and the proxy drops the name of a run killed with `kill -9` the next
   time it reads the folder, which it does only when the folder changes.
-- **Certificates**: a local CA in `~/.tsp/ca/` (ECDSA P-256, 10 years, key
+- **Certificates**: a local CA in `~/.dcp/ca/` (ECDSA P-256, 10 years, key
   `0600`) signs one certificate per exact name on first use (90 days, renewed in memory).
   The CA carries a name constraint for `localhost`: it cannot sign a certificate for any
   other domain that a browser would accept. Names outside `.localhost` get no certificate,
@@ -352,22 +352,22 @@ for apps that serve one tenant per subdomain.
 - **The service** is a small supervisor that runs as root for one job: opening
   `127.0.0.1:443` and `[::1]:443`, which an ordinary process cannot do. It then switches to
   your user for good, keeps the sockets open for its whole life, and runs the proxy as a
-  worker from your own copy of tsp in `~/.tsp/bin`. Root never runs a file you can write,
+  worker from your own copy of dcp in `~/.dcp/bin`. Root never runs a file you can write,
   and every file the proxy writes stays yours. While no worker runs, the supervisor serves
   the names itself, so they keep working. macOS: a launchd daemon
-  (`/Library/LaunchDaemons/com.meabed.tailscale-proxy.plist`, log
-  `/var/log/tailscale-proxy.log`). Linux: a systemd unit (`tailscale-proxy.service`,
-  `journalctl -u tailscale-proxy`).
-- **Updates without a password or a dropped request**: any newer tsp you run copies itself
-  into `~/.tsp/bin` (never an older one), and the proxy checks for a release once a day and
+  (`/Library/LaunchDaemons/com.meabed.dev-code-proxy.plist`, log
+  `/var/log/dev-code-proxy.log`). Linux: a systemd unit (`dev-code-proxy.service`,
+  `journalctl -u dev-code-proxy`).
+- **Updates without a password or a dropped request**: any newer dcp you run copies itself
+  into `~/.dcp/bin` (never an older one), and the proxy checks for a release once a day and
   verifies it against the release's `checksums.txt`. The supervisor starts the new version
   beside the serving one on the same sockets; once it answers a real HTTPS request it takes
   over and the old worker drains. A version that fails, or crashes within its first minute,
   is recorded as set aside in `bin/state.json` and never used again; the previous worker
   keeps serving. A crashing worker restarts with backoff. sudo is needed again only if the
-  supervisor itself changes, which `tsp doctor` says. `tsp run` in a terminal sets up a machine that has no proxy yet; in CI or
+  supervisor itself changes, which `dcp doctor` says. `dcp run` in a terminal sets up a machine that has no proxy yet; in CI or
   a pipe it only warns.
-- **Trust**: `tsp service install` ends with it (or `tsp trust` alone). macOS adds the CA
+- **Trust**: `dcp service install` ends with it (or `dcp trust` alone). macOS adds the CA
   to your login keychain (one password dialog at the screen; over SSH it is left as a
   next step). Debian/Ubuntu: `/usr/local/share/ca-certificates` +
   `update-ca-certificates`; Fedora/RHEL: `/etc/pki/ca-trust/source/anchors` +

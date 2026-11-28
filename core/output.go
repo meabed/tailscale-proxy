@@ -12,7 +12,7 @@ func printStartHeader(o startOpts, mode Mode, rng portRange, cfgPath string, exi
 	if existed {
 		fmt.Printf("Using config: %s\n", cfgPath)
 	} else {
-		fmt.Println("No config file (built-in defaults) — save one with `tsp configure`")
+		fmt.Println("No config file (built-in defaults) — save one with `dcp configure`")
 	}
 	ports := fmt.Sprintf("%d-%d", rng.Lo, rng.Hi)
 	if rng.Lo == rng.Hi {

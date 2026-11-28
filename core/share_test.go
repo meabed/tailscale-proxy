@@ -108,8 +108,8 @@ func TestSharer_onByDefaultKeepsTheEntryInPlace(t *testing.T) {
 	s, dir := sharing(t, sim, nil)
 	s.look()
 	proxy, funnel := sim.entry()
-	if !pointsAtTsp(proxy, s.store.snapshotPort(t, s)) || !funnel {
-		t.Fatalf("entry = %q funnel %v, want tsp's Funnel", proxy, funnel)
+	if !pointsAtDcp(proxy, s.store.snapshotPort(t, s)) || !funnel {
+		t.Fatalf("entry = %q funnel %v, want dcp's Funnel", proxy, funnel)
 	}
 	st, ok := tsState(dir)
 	if !ok || st.Problem != "" || st.Base != "https://box.tail.ts.net" || st.Mode != "funnel" {
@@ -132,7 +132,7 @@ func TestSharer_onByDefaultKeepsTheEntryInPlace(t *testing.T) {
 	_, _ = SaveConfig(cfg)
 	s.look()
 	if proxy, funnel := sim.entry(); proxy == "" || funnel {
-		t.Errorf("private: entry %q funnel %v, want tsp's Serve", proxy, funnel)
+		t.Errorf("private: entry %q funnel %v, want dcp's Serve", proxy, funnel)
 	}
 
 	cfg.Tailscale = false
@@ -155,7 +155,7 @@ func TestSharer_leavesAnotherEntryAndSaysWhy(t *testing.T) {
 	s, dir := sharing(t, sim, nil)
 	s.look()
 	if proxy, _ := sim.entry(); proxy != "http://127.0.0.1:9999" {
-		t.Errorf("tsp replaced someone else's entry: %q", proxy)
+		t.Errorf("dcp replaced someone else's entry: %q", proxy)
 	}
 	st, ok := tsState(dir)
 	if !ok || !strings.Contains(st.Problem, "already forwards to http://127.0.0.1:9999") {

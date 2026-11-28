@@ -41,9 +41,9 @@ func writeIndex(w http.ResponseWriter, store *routeStore, funnel bool) {
 			}
 		}
 	}
-	fmt.Fprintln(w, "tailscale-proxy — registered services:")
+	fmt.Fprintln(w, "dev-code-proxy — registered services:")
 	if len(snap) == 0 {
-		fmt.Fprintln(w, "  (none discovered — start a dev server in range, or try --all / --ports, then `tsp doctor`)")
+		fmt.Fprintln(w, "  (none discovered — start a dev server in range, or try --all / --ports, then `dcp doctor`)")
 		return
 	}
 	for _, slug := range sortedSlugs(snap) {
@@ -119,7 +119,7 @@ func newHandler(store *routeStore, logRequests, forwardHost bool, m *proxyMetric
 		start := time.Now()
 		mw := newMeteredWriter(w)
 
-		// A project that says "share": "private" answers only the tailnet, even while tsp
+		// A project that says "share": "private" answers only the tailnet, even while dcp
 		// runs public: Tailscale marks every Funnel request (and drops the header a client
 		// sends itself). To a Funnel caller it is a path that does not exist.
 		funnel := r.Header.Get("Tailscale-Funnel-Request") != ""
@@ -176,7 +176,7 @@ func newAppProxy(forwardHost bool) *httputil.ReverseProxy {
 			}
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			w.WriteHeader(http.StatusBadGateway)
-			fmt.Fprintf(w, "tailscale-proxy: upstream error: %v\n", err)
+			fmt.Fprintf(w, "dev-code-proxy: upstream error: %v\n", err)
 		},
 	}
 }
@@ -197,7 +197,7 @@ func newServer(addr string, h http.Handler) *http.Server {
 // asset/API requests (e.g. /_next/static/..., /api/...) — which lose the
 // /<slug>/ prefix because the app assumes it lives at the root — still reach the
 // right dev server. Without this, those requests 404 and the page renders broken.
-const routeCookie = "tsp_route"
+const routeCookie = "dcp_route"
 
 // resolveRoute determines the upstream port and rewritten path for a request.
 // First path segment matching a slug wins (prefix stripped, affinity cookie set).

@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// `tsp trust` adds the local CA to the OS trust store, so browsers, curl and git
-// accept https://*.localhost. Bun and Node started by `tsp run` trust it without
+// `dcp trust` adds the local CA to the OS trust store, so browsers, curl and git
+// accept https://*.localhost. Bun and Node started by `dcp run` trust it without
 // this (NODE_EXTRA_CA_CERTS).
 
 // trustCommands returns the commands that trust caPath on goos. sudo prefixes the
@@ -25,12 +25,12 @@ func trustCommands(goos, caPath, home string, root, debian bool) [][]string {
 		return [][]string{{"certutil", "-user", "-f", "-addstore", "Root", caPath}}
 	}
 	cmds := [][]string{
-		{"install", "-m", "0644", caPath, "/usr/local/share/ca-certificates/tailscale-proxy-ca.crt"},
+		{"install", "-m", "0644", caPath, "/usr/local/share/ca-certificates/dev-code-proxy-ca.crt"},
 		{"update-ca-certificates"},
 	}
 	if !debian {
 		cmds = [][]string{
-			{"install", "-m", "0644", caPath, "/etc/pki/ca-trust/source/anchors/tailscale-proxy-ca.pem"},
+			{"install", "-m", "0644", caPath, "/etc/pki/ca-trust/source/anchors/dev-code-proxy-ca.pem"},
 			{"update-ca-trust"},
 		}
 	}
@@ -44,7 +44,7 @@ func trustCommands(goos, caPath, home string, root, debian bool) [][]string {
 
 func cmdTrust(argv []string) int {
 	if len(argv) > 0 {
-		fmt.Print("tsp trust — add the local CA (~/.tsp/ca/ca.pem) to the OS trust store\n\nUsage:\n  tsp trust\n")
+		fmt.Print("dcp trust — add the local CA (~/.dcp/ca/ca.pem) to the OS trust store\n\nUsage:\n  dcp trust\n")
 		if argv[0] == "-h" || argv[0] == "--help" {
 			return 0
 		}
@@ -57,7 +57,7 @@ func cmdTrust(argv []string) int {
 	}
 	ca, err := ensureCA(dir)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "tsp trust:", err)
+		fmt.Fprintln(os.Stderr, "dcp trust:", err)
 		return 1
 	}
 	return trustCA(ca, false)
@@ -73,7 +73,7 @@ func trustCA(ca *localCA, setup bool) int {
 	}
 	if runtime.GOOS == "darwin" && os.Getenv("SSH_CONNECTION") != "" {
 		fmt.Println("! the local CA is not trusted yet: macOS asks for that in a dialog at the Mac's screen")
-		fmt.Println("    → run `tsp trust` in a terminal there (until then browsers warn; Bun and Node under tsp run trust it already)")
+		fmt.Println("    → run `dcp trust` in a terminal there (until then browsers warn; Bun and Node under dcp run trust it already)")
 		if setup {
 			return 0
 		}
@@ -84,15 +84,15 @@ func trustCA(ca *localCA, setup bool) int {
 	_, debianErr := lookPath("update-ca-certificates")
 	for _, c := range trustCommands(runtime.GOOS, ca.certPEM, home, geteuid() == 0, debianErr == nil) {
 		if err := interactive(c); err != nil {
-			fmt.Fprintf(os.Stderr, "tsp trust: %s: %v\n", strings.Join(c, " "), err)
+			fmt.Fprintf(os.Stderr, "dcp trust: %s: %v\n", strings.Join(c, " "), err)
 			if runtime.GOOS == "darwin" {
-				fmt.Fprintln(os.Stderr, "    → macOS asks in a dialog at the Mac's screen: approve it there, then run `tsp trust` again")
+				fmt.Fprintln(os.Stderr, "    → macOS asks in a dialog at the Mac's screen: approve it there, then run `dcp trust` again")
 			}
 			return 1
 		}
 	}
 	if !caTrusted(ca) {
-		fmt.Fprintln(os.Stderr, "tsp trust: the OS did not record the trust (macOS: approve the dialog at the Mac's screen), then run `tsp trust` again")
+		fmt.Fprintln(os.Stderr, "dcp trust: the OS did not record the trust (macOS: approve the dialog at the Mac's screen), then run `dcp trust` again")
 		return 1
 	}
 	fmt.Println("✓ local CA trusted: https://*.localhost opens without warnings (restart open browsers)")

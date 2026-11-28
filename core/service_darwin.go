@@ -7,6 +7,6 @@ func platformService() (serviceSystem, bool) {
 		kind:     "launchd",
 		unitPath: "/Library/LaunchDaemons/" + serviceLabel + ".plist",
 		binPath:  "/Library/PrivilegedHelperTools/" + serviceLabel, // root:wheel, writable by root only
-		logPath:  "/var/log/tailscale-proxy.log",
+		logPath:  "/var/log/dev-code-proxy.log",
 	}, true
 }

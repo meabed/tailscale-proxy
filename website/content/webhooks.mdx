@@ -1,12 +1,12 @@
 # Webhooks & OAuth callbacks
 
 Payment providers, Git hosts, chat platforms and sign-in providers need a URL on the internet that reaches your
-code. With tsp that URL points at your laptop, and it stays the same: register it once, and it works every day you run
-`tsp`.
+code. With dcp that URL points at your laptop, and it stays the same: register it once, and it works every day you run
+`dcp`.
 
 <Address
   reach="online"
-  command="tsp"
+  command="dcp"
   parts={[
     { text: "https://bigfoot.tail1234.ts.net", note: "Your machine. Same name tomorrow, after a reboot, on another network." },
     { text: "/api/", note: "The project folder of the dev server that should receive it." },
@@ -17,13 +17,13 @@ code. With tsp that URL points at your laptop, and it stays the same: register i
 ## The workflow
 
 1. Start the app that receives the call, as usual.
-2. Sharing is on by default (public: the provider is outside your Tailscale network). `tsp ls` prints each link, and
-   `tsp url api --tailscale` just one.
+2. Sharing is on by default (public: the provider is outside your Tailscale network). `dcp ls` prints each link, and
+   `dcp url api --tailscale` just one.
 3. Paste `https://<machine>.<tailnet>.ts.net/<project>/<your route>` into the provider's settings. Once.
 4. Trigger the event. The request reaches your app with its body and headers untouched, so signature checks pass.
 
 A [Cloudflare](/share#cloudflare) link, `https://<app>-<machine>.<zone>`, is a stable public URL too, under your own
-domain and with no path prefix, and works with any of these services: `tsp url api --cloudflare` prints it.
+domain and with no path prefix, and works with any of these services: `dcp url api --cloudflare` prints it.
 
 <Callout type="info">
   The link stays up while the machine is on, after reboots too: the local HTTPS proxy keeps sharing. When the app is
@@ -63,7 +63,7 @@ domain and with no path prefix, and works with any of these services: `tsp url a
     Request URL    https://bigfoot.tail1234.ts.net/api/slack/events
     ```
 
-    Slack sends a challenge when you save the URL, so `tsp` and the app must be running at that moment.
+    Slack sends a challenge when you save the URL, so `dcp` and the app must be running at that moment.
 
   </Tabs.Tab>
   <Tabs.Tab>
@@ -74,7 +74,7 @@ domain and with no path prefix, and works with any of these services: `tsp url a
     GitHub   https://bigfoot.tail1234.ts.net/web/auth/callback/github
     ```
 
-    Run `tsp --forward-host` so the app sees the public host (`X-Forwarded-Host`, `X-Forwarded-Proto: https`) and builds
+    Run `dcp --forward-host` so the app sees the public host (`X-Forwarded-Host`, `X-Forwarded-Proto: https`) and builds
     the same redirect URI it registered; without it the app sees `localhost` and the provider rejects the mismatch.
 
   </Tabs.Tab>
@@ -84,11 +84,11 @@ domain and with no path prefix, and works with any of these services: `tsp url a
 
 | What you see | Why | Fix |
 | --- | --- | --- |
-| Timeout, connection refused | sharing is off, tailnet-only (Serve), or not online | `tsp share` names the fix; `tsp share tailscale on --public` (Stripe or GitHub is never on your tailnet), or a Cloudflare link ([When a link does not open](/share#when-a-link-does-not-open)) |
-| 404 from tsp | no dev server for that project is running | start it; `tsp ls` shows the project names |
+| Timeout, connection refused | sharing is off, tailnet-only (Serve), or not online | `dcp share` names the fix; `dcp share tailscale on --public` (Stripe or GitHub is never on your tailnet), or a Cloudflare link ([When a link does not open](/share#when-a-link-does-not-open)) |
+| 404 from dcp | no dev server for that project is running | start it; `dcp ls` shows the project names |
 | 502 | the app is starting, or crashed | check the app's own logs |
-| OAuth: redirect URI mismatch | the app built a `localhost` redirect | `tsp --forward-host` |
+| OAuth: redirect URI mismatch | the app built a `localhost` redirect | `dcp --forward-host` |
 | The URL changed | the machine was renamed in Tailscale (both links carry its name) | rename it back in the admin console, or update the provider |
-| Not sure it answers from outside | a new link, or a changed setting | `tsp share --check`: DNS, certificate and status of every link |
+| Not sure it answers from outside | a new link, or a changed setting | `dcp share --check`: DNS, certificate and status of every link |
 
 More in [Troubleshooting](/troubleshooting).

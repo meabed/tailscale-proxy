@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 )
 
-// Config is the persisted tsp configuration. Zero values are NOT the defaults —
+// Config is the persisted dcp configuration. Zero values are NOT the defaults —
 // always start from defaultConfig() and overlay the file on top.
 type Config struct {
 	Ports            string `json:"ports"`            // "3000-6000" or single "4000"
@@ -30,8 +30,8 @@ type Config struct {
 	Docker           bool   `json:"docker"`           // also query Docker API for containers
 	AutoUpdate       bool   `json:"autoUpdate"`       // the local HTTPS proxy updates itself; the CLI says when a release is out
 	LocalRequestLog  string `json:"localRequestLog"`  // the local HTTPS proxy's request log: "errors" (failed, 5xx, slow), "all", "off"
-	Discover         bool   `json:"discover"`         // the local HTTPS proxy names every dev server it finds (no tsp run needed)
-	LocalDashboard   bool   `json:"localDashboard"`   // https://tsp.localhost: what runs, with a Stop per app
+	Discover         bool   `json:"discover"`         // the local HTTPS proxy names every dev server it finds (no dcp run needed)
+	LocalDashboard   bool   `json:"localDashboard"`   // https://dcp.localhost: what runs, with a Stop per app
 	LocalCatchAll    bool   `json:"localCatchAll"`    // a .localhost name nothing serves gets a page listing what runs (off: no answer)
 }
 
@@ -49,7 +49,7 @@ func defaultConfig() Config {
 	}
 }
 
-// ConfigPath returns the config file path, ~/.tsp/config.json.
+// ConfigPath returns the config file path, ~/.dcp/config.json.
 func ConfigPath() (string, error) {
 	dir, err := stateDir()
 	if err != nil {

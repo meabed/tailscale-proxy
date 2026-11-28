@@ -16,22 +16,22 @@ import (
 	"time"
 )
 
-// `tsp service install|uninstall|status` keeps `tsp proxy` running from boot.
-// The service runs a root-owned copy of tsp, the launcher (a root process never
+// `dcp service install|uninstall|status` keeps `dcp proxy` running from boot.
+// The service runs a root-owned copy of dcp, the launcher (a root process never
 // runs a file its user could replace): it binds 443, drops to that user for good
-// and supervises the user's own tsp from ~/.tsp/bin, swapping to each newer one
+// and supervises the user's own dcp from ~/.dcp/bin, swapping to each newer one
 // live (supervisor_unix.go). So the service is installed once; updates need no sudo.
-// The launchd label and systemd unit keep the project's name, tailscale-proxy.
+// The launchd label and systemd unit keep the project's name, dev-code-proxy.
 
-const serviceLabel = "com.meabed.tailscale-proxy"
+const serviceLabel = "com.meabed.dev-code-proxy"
 
 // launcherRevision is in the unit's environment. It changes only when the
-// launcher must change: `tsp service install` then replaces the service, the one
-// update that asks for sudo. 4: the supervisor answers tsp restart. 3: it hands
-// the port to bin/tsp, so it updates itself (handOffRevisions).
+// launcher must change: `dcp service install` then replaces the service, the one
+// update that asks for sudo. 4: the supervisor answers dcp restart. 3: it hands
+// the port to bin/dcp, so it updates itself (handOffRevisions).
 const launcherRevision = "4"
 
-// handOffRevisions are the launchers that hand the port to bin/tsp: they update
+// handOffRevisions are the launchers that hand the port to bin/dcp: they update
 // themselves live, without sudo.
 var handOffRevisions = []string{"3", launcherRevision}
 
@@ -43,7 +43,7 @@ var checkRootOnlyPath = checkRootOnly
 type serviceSystem struct {
 	kind     string // "launchd" | "systemd"
 	unitPath string // plist / unit file
-	binPath  string // root-owned copy of tsp
+	binPath  string // root-owned copy of dcp
 	logPath  string // launchd only (systemd logs to the journal)
 }
 
@@ -76,12 +76,12 @@ func (s serviceSystem) unit(sp serviceSpec) string {
 			quoted[i] = systemdQuote(a)
 		}
 		return `[Unit]
-Description=tailscale-proxy: https://*.localhost for tsp run
+Description=dev-code-proxy: https://*.localhost for dcp run
 After=network.target
 
 [Service]
 ExecStart=` + strings.Join(quoted, " ") + `
-Environment=TSP_LAUNCHER_REVISION=` + launcherRevision + `
+Environment=DCP_LAUNCHER_REVISION=` + launcherRevision + `
 Restart=always
 RestartSec=1
 
@@ -104,7 +104,7 @@ WantedBy=multi-user.target
 ` + b.String() + `	</array>
 	<key>EnvironmentVariables</key>
 	<dict>
-		<key>TSP_LAUNCHER_REVISION</key>
+		<key>DCP_LAUNCHER_REVISION</key>
 		<string>` + launcherRevision + `</string>
 	</dict>
 	<key>RunAtLoad</key>
@@ -137,7 +137,7 @@ func (s serviceSystem) install(r Runner, self string, sp serviceSpec) error {
 	}
 	if !sameFile(self, s.binPath) {
 		if err := copyExecutable(self, s.binPath); err != nil {
-			return fmt.Errorf("copying tsp to %s: %v", s.binPath, err)
+			return fmt.Errorf("copying dcp to %s: %v", s.binPath, err)
 		}
 	}
 	unit := s.unit(sp)
@@ -149,7 +149,7 @@ func (s serviceSystem) install(r Runner, self string, sp serviceSpec) error {
 		}
 	}
 	if s.kind == "systemd" {
-		cmds := [][]string{{"systemctl", "enable", "tailscale-proxy.service"}, {"systemctl", "restart", "tailscale-proxy.service"}}
+		cmds := [][]string{{"systemctl", "enable", "dev-code-proxy.service"}, {"systemctl", "restart", "dev-code-proxy.service"}}
 		if changed {
 			cmds = append([][]string{{"systemctl", "daemon-reload"}}, cmds...)
 		}
@@ -195,7 +195,7 @@ func (s serviceSystem) launchdLoad(r Runner, changed bool) error {
 // uninstall stops the service and removes its unit and binary.
 func (s serviceSystem) uninstall(r Runner) error {
 	if s.kind == "systemd" {
-		_, _, _ = r.Run("systemctl", "disable", "--now", "tailscale-proxy.service")
+		_, _, _ = r.Run("systemctl", "disable", "--now", "dev-code-proxy.service")
 	} else {
 		_, _, _ = r.Run("launchctl", "bootout", "system/"+serviceLabel)
 	}
@@ -204,7 +204,7 @@ func (s serviceSystem) uninstall(r Runner) error {
 			return err
 		}
 	}
-	if filepath.Base(filepath.Dir(s.binPath)) == "tailscale-proxy" {
+	if filepath.Base(filepath.Dir(s.binPath)) == "dev-code-proxy" {
 		_ = os.Remove(filepath.Dir(s.binPath)) // our own folder only, never a shared one
 	}
 	if s.kind == "systemd" {
@@ -214,7 +214,7 @@ func (s serviceSystem) uninstall(r Runner) error {
 }
 
 // current reports whether the installed service is this launcher design for sp.
-// The launcher's own release does not matter: it hands the port to bin/tsp.
+// The launcher's own release does not matter: it hands the port to bin/dcp.
 func (s serviceSystem) current(sp serviceSpec) bool {
 	unit, err := os.ReadFile(s.unitPath)
 	if err != nil || string(unit) != s.unit(sp) {
@@ -224,8 +224,8 @@ func (s serviceSystem) current(sp serviceSpec) bool {
 	return err == nil
 }
 
-// selfUpdating reports whether the installed service hands the port to bin/tsp
-// (any user's: status reads it without knowing who installed it), so a newer tsp
+// selfUpdating reports whether the installed service hands the port to bin/dcp
+// (any user's: status reads it without knowing who installed it), so a newer dcp
 // takes over without sudo.
 func (s serviceSystem) selfUpdating() bool {
 	return slices.ContainsFunc(handOffRevisions, s.hasRevision)
@@ -238,8 +238,8 @@ func (s serviceSystem) hasRevision(rev string) bool {
 		return false
 	}
 	u := string(unit)
-	return strings.Contains(u, "Environment=TSP_LAUNCHER_REVISION="+rev+"\n") ||
-		strings.Contains(u, "<key>TSP_LAUNCHER_REVISION</key>\n\t\t<string>"+rev+"</string>")
+	return strings.Contains(u, "Environment=DCP_LAUNCHER_REVISION="+rev+"\n") ||
+		strings.Contains(u, "<key>DCP_LAUNCHER_REVISION</key>\n\t\t<string>"+rev+"</string>")
 }
 
 func sameFile(a, b string) bool {
@@ -276,21 +276,21 @@ func copyExecutable(src, dst string) error {
 }
 
 func serviceUsage() {
-	fmt.Print(`tsp service — run the local HTTPS proxy (https://*.localhost) from boot
+	fmt.Print(`dcp service — run the local HTTPS proxy (https://*.localhost) from boot
 
 Usage:
-  tsp service install     set it up or update it: the boot service, then the CA's trust
-  tsp service uninstall   stop and remove it
-  tsp service status      installed, running, and trusted? (exit 1 if not)
+  dcp service install     set it up or update it: the boot service, then the CA's trust
+  dcp service uninstall   stop and remove it
+  dcp service status      installed, running, and trusted? (exit 1 if not)
 
 install sets up a machine once (sudo asks for your password then). After that the
-proxy runs your own tsp from ~/.tsp/bin and updates itself: a newer tsp you install
-(brew, npm, tsp update) or a new release it fetches (daily, checksummed; tsp
+proxy runs your own dcp from ~/.dcp/bin and updates itself: a newer dcp you install
+(brew, npm, dcp update) or a new release it fetches (daily, checksummed; dcp
 configure --auto-update=false to stop) takes over live once it proves it serves,
 with no dropped requests and no sudo. A release that fails is set aside and the
-previous one keeps serving. tsp stats and tsp logs show how it runs.
+previous one keeps serving. dcp stats and dcp logs show how it runs.
 Run install again any time: it checks what is in place and fixes only what is off.
-To remove everything tsp set up: tsp uninstall.
+To remove everything dcp set up: dcp uninstall.
 `)
 }
 
@@ -312,7 +312,7 @@ func cmdService(argv []string) int {
 		return 2
 	}
 	if !supported {
-		fmt.Fprintf(os.Stderr, "tsp service supports macOS (launchd) and Linux (systemd), not %s: run `tsp proxy --port 8443` in a terminal instead\n", runtime.GOOS)
+		fmt.Fprintf(os.Stderr, "dcp service supports macOS (launchd) and Linux (systemd), not %s: run `dcp proxy --port 8443` in a terminal instead\n", runtime.GOOS)
 		return 1
 	}
 	if argv[0] == "install" {
@@ -326,10 +326,10 @@ func cmdService(argv []string) int {
 		return code
 	}
 	if err := s.uninstall(serviceRunner); err != nil {
-		fmt.Fprintln(os.Stderr, "tsp service uninstall:", err)
+		fmt.Fprintln(os.Stderr, "dcp service uninstall:", err)
 		return 1
 	}
-	fmt.Println("✓ local HTTPS proxy removed (the CA stays in ~/.tsp/ca; tsp trust added it to the OS trust store)")
+	fmt.Println("✓ local HTTPS proxy removed (the CA stays in ~/.dcp/ca; dcp trust added it to the OS trust store)")
 	return 0
 }
 
@@ -346,7 +346,7 @@ func cmdServiceInstall(s serviceSystem, argv []string) int {
 		self, err = filepath.EvalSymlinks(self)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "tsp service install: locating tsp:", err)
+		fmt.Fprintln(os.Stderr, "dcp service install: locating dcp:", err)
 		return 1
 	}
 	if geteuid() != 0 && *uid < 0 {
@@ -357,20 +357,20 @@ func cmdServiceInstall(s serviceSystem, argv []string) int {
 	}
 	sp, err := serviceUser(*uid, *gid, *home, os.Getenv)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "tsp service install:", err)
+		fmt.Fprintln(os.Stderr, "dcp service install:", err)
 		return 2
 	}
 	if err := s.install(serviceRunner, self, sp); err != nil {
-		fmt.Fprintln(os.Stderr, "tsp service install:", err)
+		fmt.Fprintln(os.Stderr, "dcp service install:", err)
 		return 1
 	}
-	fmt.Printf("✓ boot service %s runs tsp %s for uid %d\n", s.unitPath, Version, sp.uid)
+	fmt.Printf("✓ boot service %s runs dcp %s for uid %d\n", s.unitPath, Version, sp.uid)
 	return 0
 }
 
 // setupLocalHTTPS makes https://*.localhost work for the calling user: the CA
-// (made as the user, so its files are theirs), this tsp as the user's proxy copy
-// (bin/tsp: a running proxy restarts on it by itself), the boot service only when
+// (made as the user, so its files are theirs), this dcp as the user's proxy copy
+// (bin/dcp: a running proxy restarts on it by itself), the boot service only when
 // it is missing, of an older design, or not running (the one step that needs
 // sudo), then the trust.
 func setupLocalHTTPS(s serviceSystem, self string) int {
@@ -379,20 +379,20 @@ func setupLocalHTTPS(s serviceSystem, self string) int {
 		err = os.MkdirAll(filepath.Join(dir, "bin"), 0o755)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "tsp service install:", err)
+		fmt.Fprintln(os.Stderr, "dcp service install:", err)
 		return 1
 	}
 	ca, err := ensureCA(dir)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "tsp service install:", err)
+		fmt.Fprintln(os.Stderr, "dcp service install:", err)
 		return 1
 	}
-	release, _, _ := waitLock(filepath.Join(dir, "service.lock"), 2*time.Minute) // one setup at a time (parallel `tsp run`s)
+	release, _, _ := waitLock(filepath.Join(dir, "service.lock"), 2*time.Minute) // one setup at a time (parallel `dcp run`s)
 	if release != nil {
 		defer release()
 	}
 	if _, err := syncProxyBin(dir, self); err != nil {
-		fmt.Fprintln(os.Stderr, "tsp service install: copying tsp to", proxyBinPath(dir, Version)+":", err)
+		fmt.Fprintln(os.Stderr, "dcp service install: copying dcp to", proxyBinPath(dir, Version)+":", err)
 		return 1
 	}
 	home, _ := os.UserHomeDir()
@@ -401,12 +401,12 @@ func setupLocalHTTPS(s serviceSystem, self string) int {
 	current := s.current(sp)
 	if current && running && st.outdated() {
 		// The supervisor swaps to the copy it sees in bin/ once it proves it serves: no sudo.
-		fmt.Printf("→ the local HTTPS proxy swaps from tsp %s to %s once the new one serves (no sudo)\n", st.Version, Version)
+		fmt.Printf("→ the local HTTPS proxy swaps from dcp %s to %s once the new one serves (no sudo)\n", st.Version, Version)
 		st, running = waitProxy(dir, proxyStartWait)
 	}
 	switch {
 	case current && running && !st.outdated():
-		fmt.Printf("✓ local HTTPS proxy running (tsp %s, pid %d, port %d); it updates itself\n", st.Version, st.Worker, st.Port)
+		fmt.Printf("✓ local HTTPS proxy running (dcp %s, pid %d, port %d); it updates itself\n", st.Version, st.Worker, st.Port)
 		if note := boardNote("  Every app with its links: %s"); note != "" {
 			fmt.Println(note)
 		}
@@ -416,7 +416,7 @@ func setupLocalHTTPS(s serviceSystem, self string) int {
 			return code
 		}
 		if st, ok := waitProxy(dir, proxyStartWait); ok {
-			fmt.Printf("✓ local HTTPS proxy running (tsp %s, pid %d, port %d); from now on it updates itself, no sudo\n", st.Version, st.Worker, st.Port)
+			fmt.Printf("✓ local HTTPS proxy running (dcp %s, pid %d, port %d); from now on it updates itself, no sudo\n", st.Version, st.Worker, st.Port)
 			if note := boardNote("  Every app with its links: %s"); note != "" {
 				fmt.Println(note)
 			}
@@ -434,9 +434,9 @@ func setupReason(s serviceSystem, sp serviceSpec, st proxyState, running bool) s
 	case !s.installed():
 		return "installing the local HTTPS proxy as a boot service (once per machine)"
 	case !s.current(sp):
-		return "updating the boot service to this tsp's supervisor (sudo once: later updates need none)"
+		return "updating the boot service to this dcp's supervisor (sudo once: later updates need none)"
 	case running && st.outdated():
-		return fmt.Sprintf("restarting the proxy on tsp %s (it runs %s)", Version, st.Version)
+		return fmt.Sprintf("restarting the proxy on dcp %s (it runs %s)", Version, st.Version)
 	}
 	return "restarting the boot service (the proxy is not running)"
 }
@@ -444,7 +444,7 @@ func setupReason(s serviceSystem, sp serviceSpec, st proxyState, running bool) s
 // proxyStartWait bounds how long install waits for the restarted proxy.
 var proxyStartWait = 10 * time.Second
 
-// waitProxy waits for the proxy of this tsp version to come up.
+// waitProxy waits for the proxy of this dcp version to come up.
 func waitProxy(dir string, d time.Duration) (proxyState, bool) {
 	for deadline := time.Now().Add(d); ; time.Sleep(200 * time.Millisecond) {
 		if st, ok := runningProxy(dir); ok && !st.outdated() {
@@ -460,7 +460,7 @@ func waitProxy(dir string, d time.Duration) (proxyState, bool) {
 func explainProxyDown(s serviceSystem) {
 	fmt.Fprintln(os.Stderr, "✗ the boot service is installed, but the proxy did not start")
 	if s.kind == "systemd" {
-		fmt.Fprintln(os.Stderr, "    → its log: journalctl -u tailscale-proxy -n 30")
+		fmt.Fprintln(os.Stderr, "    → its log: journalctl -u dev-code-proxy -n 30")
 	} else if data, err := os.ReadFile(s.logPath); err == nil {
 		lines := strings.Split(strings.TrimSpace(string(data)), "\n")
 		fmt.Fprintln(os.Stderr, "    last lines of "+s.logPath+":")
@@ -468,8 +468,8 @@ func explainProxyDown(s serviceSystem) {
 			fmt.Fprintln(os.Stderr, "      "+l)
 		}
 	}
-	fmt.Fprintln(os.Stderr, "    → tsp logs shows the proxy's own events")
-	fmt.Fprintln(os.Stderr, "    → another program on port 443? lsof -nP -iTCP:443 -sTCP:LISTEN, stop it, then tsp service install")
+	fmt.Fprintln(os.Stderr, "    → dcp logs shows the proxy's own events")
+	fmt.Fprintln(os.Stderr, "    → another program on port 443? lsof -nP -iTCP:443 -sTCP:LISTEN, stop it, then dcp service install")
 }
 
 // serviceUser resolves who the service serves: explicit flags, else the sudo
@@ -491,12 +491,12 @@ func serviceUser(uid, gid int, home string, getenv func(string) string) (service
 		home = getenv("HOME")
 	}
 	if home == "" || home == "/root" || home == "/var/root" {
-		return serviceSpec{}, fmt.Errorf("pass --home (the user's home, where ~/.tsp lives)")
+		return serviceSpec{}, fmt.Errorf("pass --home (the user's home, where ~/.dcp lives)")
 	}
 	return serviceSpec{uid: uid, gid: gid, home: home}, nil
 }
 
-// elevate re-runs `tsp service <args>` through sudo for a non-root caller.
+// elevate re-runs `dcp service <args>` through sudo for a non-root caller.
 // done=false: already root, carry on.
 func elevate(args []string, why string) (code int, done bool) {
 	if geteuid() == 0 {
@@ -504,12 +504,12 @@ func elevate(args []string, why string) (code int, done bool) {
 	}
 	self, err := os.Executable()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "locating tsp:", err)
+		fmt.Fprintln(os.Stderr, "locating dcp:", err)
 		return 1, true
 	}
 	full := append([]string{self, "service"}, args...)
 	if _, err := lookPath("sudo"); err != nil {
-		fmt.Fprintf(os.Stderr, "tsp: %s needs root, and sudo is not installed: run as root\n    %s\n", why, strings.Join(full, " "))
+		fmt.Fprintf(os.Stderr, "dcp: %s needs root, and sudo is not installed: run as root\n    %s\n", why, strings.Join(full, " "))
 		return 1, true
 	}
 	fmt.Fprintf(os.Stderr, "  %s needs admin rights: sudo may ask for your password\n", why)
@@ -525,7 +525,7 @@ func elevate(args []string, why string) (code int, done bool) {
 }
 
 // localHTTPSChecks reports whether https://<name>.localhost works in a browser: the
-// boot service (where tsp has one), the proxy, the CA's trust, and whether the
+// boot service (where dcp has one), the proxy, the CA's trust, and whether the
 // proxy keeps itself current.
 func localHTTPSChecks(s serviceSystem, supported bool) ([]check, error) {
 	dir, err := stateDir()
@@ -534,26 +534,26 @@ func localHTTPSChecks(s serviceSystem, supported bool) ([]check, error) {
 	}
 	var checks []check
 	if supported {
-		svc := check{Name: "boot service " + s.unitPath, OK: s.installed(), Fix: "tsp service install"}
+		svc := check{Name: "boot service " + s.unitPath, OK: s.installed(), Fix: "dcp service install"}
 		switch {
 		case svc.OK && !s.selfUpdating():
-			svc.Note = "it is not this tsp's supervisor: `tsp service install` once (sudo), and updates need no sudo after that"
+			svc.Note = "it is not this dcp's supervisor: `dcp service install` once (sudo), and updates need no sudo after that"
 		case svc.OK && !s.hasRevision(launcherRevision):
-			svc.Note = "an older supervisor, without tsp restart: `tsp service install` once (sudo) adds it; it updates itself either way"
+			svc.Note = "an older supervisor, without dcp restart: `dcp service install` once (sudo) adds it; it updates itself either way"
 		}
 		checks = append(checks, svc)
 	}
 	st, running := runningProxy(dir)
-	proxy := check{Name: "local HTTPS proxy not running", Fix: "tsp service install (or `tsp proxy` in a terminal)"}
+	proxy := check{Name: "local HTTPS proxy not running", Fix: "dcp service install (or `dcp proxy` in a terminal)"}
 	if running {
-		proxy = check{Name: fmt.Sprintf("proxy running (tsp %s, pid %d, port %d)", st.Version, st.Worker, st.Port), OK: true}
+		proxy = check{Name: fmt.Sprintf("proxy running (dcp %s, pid %d, port %d)", st.Version, st.Worker, st.Port), OK: true}
 		switch {
 		case st.Mode == "builtin":
-			proxy.Note = "the boot service serves by itself (no runnable copy in " + binDir(dir) + "): tsp service install, then tsp logs"
+			proxy.Note = "the boot service serves by itself (no runnable copy in " + binDir(dir) + "): dcp service install, then dcp logs"
 		case st.outdated() && s.selfUpdating():
-			proxy.Note = fmt.Sprintf("the proxy runs tsp %s, this is %s: it swaps within seconds once %s serves", st.Version, Version, Version)
+			proxy.Note = fmt.Sprintf("the proxy runs dcp %s, this is %s: it swaps within seconds once %s serves", st.Version, Version, Version)
 		case st.outdated():
-			proxy.Note = fmt.Sprintf("the proxy runs tsp %s, this is %s: tsp service install moves it", st.Version, Version)
+			proxy.Note = fmt.Sprintf("the proxy runs dcp %s, this is %s: dcp service install moves it", st.Version, Version)
 		}
 		if st.Rollbacks > 0 {
 			bad := loadBinState(dir).Bad
@@ -562,7 +562,7 @@ func localHTTPSChecks(s serviceSystem, supported bool) ([]check, error) {
 				names = append(names, v)
 			}
 			sort.Strings(names)
-			proxy.Note = strings.TrimPrefix(proxy.Note+"; ", "; ") + "set aside (failed to start here): " + strings.Join(names, ", ") + " — tsp logs says why"
+			proxy.Note = strings.TrimPrefix(proxy.Note+"; ", "; ") + "set aside (failed to start here): " + strings.Join(names, ", ") + " — dcp logs says why"
 		}
 	}
 	checks = append(checks, proxy)
@@ -574,14 +574,14 @@ func localHTTPSChecks(s serviceSystem, supported bool) ([]check, error) {
 		}
 		checks = append(checks, redirect)
 		checks = append(checks, discoveryCheck(dir, st))
-		board := check{Name: "dashboard off", OK: true, Note: "tsp configure --dashboard turns it on"}
+		board := check{Name: "dashboard off", OK: true, Note: "dcp configure --dashboard turns it on"}
 		if note := boardNote("dashboard: %s (every app, its links, CPU, memory, requests, Stop)"); note != "" {
 			board = check{Name: note, OK: true}
 		}
 		checks = append(checks, board)
 	}
 	ca, err := loadCA(caFiles(dir))
-	checks = append(checks, check{Name: "local CA trusted by the OS", OK: err == nil && caTrusted(ca), Fix: "tsp trust (macOS: in a terminal at the Mac's screen)"})
+	checks = append(checks, check{Name: "local CA trusted by the OS", OK: err == nil && caTrusted(ca), Fix: "dcp trust (macOS: in a terminal at the Mac's screen)"})
 	checks = append(checks, autoUpdateCheck(dir, time.Now()))
 	return checks, nil
 }
@@ -592,9 +592,9 @@ func discoveryCheck(dir string, st proxyState) check {
 	ws, err := fetchWatchStatus(dir, st.Worker)
 	switch {
 	case err != nil:
-		return check{Name: "finding dev servers: the proxy did not answer", OK: true, Note: "it may predate it: a newer tsp takes over within seconds (tsp logs)"}
+		return check{Name: "finding dev servers: the proxy did not answer", OK: true, Note: "it may predate it: a newer dcp takes over within seconds (dcp logs)"}
 	case !ws.Enabled:
-		return check{Name: "finding dev servers off: only tsp run apps are served", OK: true, Note: "tsp configure --discover turns it on"}
+		return check{Name: "finding dev servers off: only dcp run apps are served", OK: true, Note: "dcp configure --discover turns it on"}
 	}
 	c := check{Name: fmt.Sprintf("finds dev servers on ports %s (%d found now; scans every %s)", ws.Range, len(ws.Routes), ws.Every), OK: true}
 	if len(ws.Problems) > 0 {
@@ -607,14 +607,14 @@ func discoveryCheck(dir string, st proxyState) check {
 // the last look found.
 func autoUpdateCheck(dir string, now time.Time) check {
 	if !autoUpdateEnabled() {
-		return check{Name: "auto-update off", OK: true, Note: "tsp configure --auto-update turns it on (TSP_NO_UPDATE and CI keep it off)"}
+		return check{Name: "auto-update off", OK: true, Note: "dcp configure --auto-update turns it on (DCP_NO_UPDATE and CI keep it off)"}
 	}
 	st := loadUpdateState(dir)
 	if st.CheckedAt.IsZero() {
 		return check{Name: "auto-update on (the running proxy checks once a day)", OK: true}
 	}
 	name := fmt.Sprintf("auto-update on (checked %s ago", now.Sub(st.CheckedAt).Round(time.Minute))
-	// The newest release known: a check made before this tsp came out records an older one.
+	// The newest release known: a check made before this dcp came out records an older one.
 	if latest := normalizeVer(st.Latest); latest != "" {
 		if versionLess(latest, Version) {
 			latest = normalizeVer(Version)

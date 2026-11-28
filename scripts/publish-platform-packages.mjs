@@ -14,8 +14,8 @@ if (!existsSync(distRoot)) {
 }
 
 // Provenance requires npm trusted-publishing setup; opt in explicitly once the
-// package + trusted publisher exist (TSP_PROVENANCE=1), off by default.
-const provenance = process.env.TSP_PROVENANCE === "1";
+// package + trusted publisher exist (DCP_PROVENANCE=1), off by default.
+const provenance = process.env.DCP_PROVENANCE === "1";
 
 const pkgs = readdirSync(distRoot, { withFileTypes: true })
   .filter((d) => d.isDirectory())

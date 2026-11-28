@@ -34,10 +34,10 @@ func fastSupervision(t *testing.T) {
 }
 
 // installScript puts a shell script in bin/ as release v: a stand-in worker that
-// says ready (or not) on TSP_READY_FD.
+// says ready (or not) on DCP_READY_FD.
 func installScript(t *testing.T, dir, v, body string) {
 	t.Helper()
-	src := filepath.Join(t.TempDir(), "tsp")
+	src := filepath.Join(t.TempDir(), "dcp")
 	if err := os.WriteFile(src, []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -47,20 +47,20 @@ func installScript(t *testing.T, dir, v, body string) {
 }
 
 const (
-	scriptReady      = `eval "echo ready >&$TSP_READY_FD"; exec sleep 600`
-	scriptFails      = `eval "echo 'fail the CA is missing' >&$TSP_READY_FD"; exit 1`
+	scriptReady      = `eval "echo ready >&$DCP_READY_FD"; exec sleep 600`
+	scriptFails      = `eval "echo 'fail the CA is missing' >&$DCP_READY_FD"; exit 1`
 	scriptNeverReady = `exec sleep 600`
-	scriptDiesSoon   = `eval "echo ready >&$TSP_READY_FD"; sleep 0.3; exit 3`
+	scriptDiesSoon   = `eval "echo ready >&$DCP_READY_FD"; sleep 0.3; exit 3`
 )
 
-// installSelf puts this test binary in bin/ as release v: a real tsp worker.
+// installSelf puts this test binary in bin/ as release v: a real dcp worker.
 func installSelf(t *testing.T, dir, v string) {
 	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("TSP_TEST_AS_TSP", "1") // the workers it starts are tsp, not the tests
+	t.Setenv("DCP_TEST_AS_DCP", "1") // the workers it starts are dcp, not the tests
 	if err := installProxyBin(dir, exe, v); err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func superviseFor(t *testing.T) (dir string, ln net.Listener) {
 	home, _ := isolate(t)
 	fastSupervision(t)
 	withVersion(t, "1.14.0")
-	dir = filepath.Join(home, ".tsp")
+	dir = filepath.Join(home, ".dcp")
 	if err := os.MkdirAll(binDir(dir), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +204,7 @@ func TestSupervisor_servesItselfWhenNoCopyRuns(t *testing.T) {
 func TestSupervisor_restartsACrashedWorkerWithBackoff(t *testing.T) {
 	dir, ln := superviseFor(t)
 	probation = 50 * time.Millisecond // past probation: a crash, not a failed update
-	installScript(t, dir, "1.14.0", `eval "echo ready >&$TSP_READY_FD"; sleep 0.4; exit 2`)
+	installScript(t, dir, "1.14.0", `eval "echo ready >&$DCP_READY_FD"; sleep 0.4; exit 2`)
 	runSupervisorFor(t, dir, ln)
 	st := waitState(t, dir, "three crashes, then the rollback", func(st proxyState) bool { return st.Crashes >= 3 && st.Rollbacks >= 1 })
 	if !isBadVersion(dir, "1.14.0") || st.Mode != "builtin" {
@@ -222,7 +222,7 @@ func TestSupervisor_refusesADowngrade(t *testing.T) {
 	}
 }
 
-// TestSupervisor_swapDropsNoRequest swaps between two real tsp workers while a
+// TestSupervisor_swapDropsNoRequest swaps between two real dcp workers while a
 // client keeps sending requests through the shared socket: none may fail.
 func TestSupervisor_swapDropsNoRequest(t *testing.T) {
 	dir, ln := superviseFor(t)
@@ -318,13 +318,13 @@ func TestSupervisor_redirectsHTTPThroughTheWorker(t *testing.T) {
 	}
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	req, _ := http.NewRequest("GET", "http://"+httpLn.Addr().String()+"/a?b=1", nil)
-	req.Host = "tsp.localhost" // the dashboard: on by default, unlike an unknown name (the catch-all is off)
+	req.Host = "dcp.localhost" // the dashboard: on by default, unlike an unknown name (the catch-all is off)
 	resp, err := client.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusPermanentRedirect || resp.Header.Get("Location") != "https://tsp.localhost/a?b=1" {
+	if resp.StatusCode != http.StatusPermanentRedirect || resp.Header.Get("Location") != "https://dcp.localhost/a?b=1" {
 		t.Errorf("http: %s %q", resp.Status, resp.Header.Get("Location"))
 	}
 }

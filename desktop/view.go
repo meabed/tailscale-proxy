@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/meabed/tailscale-proxy/core"
+	"github.com/meabed/dev-code-proxy/core"
 )
 
 // rows is the whole tray menu: sharing online per provider, this machine's
@@ -85,7 +85,7 @@ func (u *ui) sharingRows(pv []core.Provider, cfg core.Config, health core.Tailsc
 			if strings.HasPrefix(fix, "https://") {
 				sub = append(sub, action("Fix: Open "+clip(strings.TrimPrefix(fix, "https://"), 50), func() { u.open(fix) }).withTip(fix))
 			} else if fix != "" {
-				sub = append(sub, action("Fix: Copy “"+clip(fix, 50)+"”", func() { u.copy(fix) }).withTip("Run it in a terminal; tsp tries again every few seconds"))
+				sub = append(sub, action("Fix: Copy “"+clip(fix, 50)+"”", func() { u.copy(fix) }).withTip("Run it in a terminal; dcp tries again every few seconds"))
 			}
 		}
 		if len(sub) > 0 {
@@ -98,27 +98,27 @@ func (u *ui) sharingRows(pv []core.Provider, cfg core.Config, health core.Tailsc
 				choice("Anyone with the Link (Funnel)", !cfg.Private, func() { u.save(func(c *core.Config) { c.Private = false }) }),
 				choice("My Tailnet Only (Serve)", cfg.Private, func() { u.save(func(c *core.Config) { c.Private = true }) }),
 				line(),
-				action("Turn Tailscale Sharing Off", func() { u.setProvider(name, false) }).withTip("Removes tsp's Funnel entry: the links stop working"),
+				action("Turn Tailscale Sharing Off", func() { u.setProvider(name, false) }).withTip("Removes dcp's Funnel entry: the links stop working"),
 			)
 		case p.On:
 			sub = append(sub,
-				action("Sync Now", u.reload).withTip("tsp cloudflare sync: the tunnel, a DNS record per app, the connector, now"),
+				action("Sync Now", u.reload).withTip("dcp cloudflare sync: the tunnel, a DNS record per app, the connector, now"),
 				line(),
 				action("Turn Cloudflare Sharing Off", func() { u.setProvider(name, false) }).withTip("Stops the tunnel's connector; its DNS records stay"),
 			)
 		case p.Name == "cloudflare" && cfg.CloudflareZone == "":
-			setup := "tsp cloudflare on --zone example.com --env-file .env"
+			setup := "dcp cloudflare on --zone example.com --env-file .env"
 			sub = append(sub, action("Set Up: Copy “"+setup+"”", func() { u.copy(setup) }).withTip("Run it in a terminal once: it checks the credentials, saves them and brings the tunnel up"))
 		default:
 			sub = append(sub, action("Turn "+title+" Sharing On", func() { u.setProvider(name, true) }))
 		}
 		if p.On && p.Online {
-			sub = append(sub, action("Check Links…", u.checkLinks).withTip("tsp check: open every link from the outside: DNS, certificate, answer"))
+			sub = append(sub, action("Check Links…", u.checkLinks).withTip("dcp check: open every link from the outside: DNS, certificate, answer"))
 		}
 		if p.Name == "cloudflare" && !p.On && p.Zone != "" {
 			sub = append(sub,
-				action("Delete Tunnel and DNS Records…", u.purgeCloudflare).withTip("tsp cloudflare off --purge"),
-				action("Forget Credentials…", u.forgetCloudflare).withTip("tsp cloudflare off --forget"),
+				action("Delete Tunnel and DNS Records…", u.purgeCloudflare).withTip("dcp cloudflare off --purge"),
+				action("Forget Credentials…", u.forgetCloudflare).withTip("dcp cloudflare off --forget"),
 			)
 		}
 		docs := p.Docs
@@ -190,7 +190,7 @@ func (u *ui) localRows(local core.LocalState, cfg core.Config) []row {
 	if !local.Proxy.Running {
 		return append(rows,
 			info("Local HTTPS is not set up").withIcon(dotRed),
-			action("Copy Setup Command (tsp service install)", func() { u.copy("tsp service install") }),
+			action("Copy Setup Command (dcp service install)", func() { u.copy("dcp service install") }),
 		)
 	}
 	if len(local.Apps) == 0 {
@@ -200,11 +200,11 @@ func (u *ui) localRows(local core.LocalState, cfg core.Config) []row {
 		rows = append(rows, info(clip(n, 70)).withTip(n))
 	}
 	if cfg.LocalDashboard {
-		rows = append(rows, action("Open Dashboard", func() { u.open("https://tsp.localhost") }).withTip("https://tsp.localhost: every app, its links, requests, latency"))
+		rows = append(rows, action("Open Dashboard", func() { u.open("https://dcp.localhost") }).withTip("https://dcp.localhost: every app, its links, requests, latency"))
 	}
 	return append(rows,
-		action("Rescan Now", u.reload).withTip("tsp reload: read the settings again and look for dev servers now"),
-		action("Restart Local Proxy", u.restart).withTip("tsp restart: a fresh copy takes over live, no sudo, no dropped requests"),
+		action("Rescan Now", u.reload).withTip("dcp reload: read the settings again and look for dev servers now"),
+		action("Restart Local Proxy", u.restart).withTip("dcp restart: a fresh copy takes over live, no sudo, no dropped requests"),
 	)
 }
 
@@ -248,7 +248,7 @@ func (u *ui) appMenu(v appView) []row {
 		}
 		rows = append(rows, action(label, open).withTip(tip))
 	}
-	rows = append(rows, action(v.Address, func() { u.open(v.Address) }).withTip("The app itself, without tsp"))
+	rows = append(rows, action(v.Address, func() { u.open(v.Address) }).withTip("The app itself, without dcp"))
 
 	rows = append(rows, heading("Copy"))
 	details := []string{v.Name, "URL: " + v.Local}
@@ -302,7 +302,7 @@ func facts(rt, source string, port, pid int) string {
 	}
 	switch source {
 	case "run":
-		parts = append(parts, "tsp run")
+		parts = append(parts, "dcp run")
 	case "found":
 		parts = append(parts, "found")
 	}

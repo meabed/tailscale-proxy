@@ -14,16 +14,16 @@ if (!version) {
 
 // [npmPlatform, npmArch, archiveFile, exe, isZip]
 const targets = [
-  ["darwin", "arm64", "tsp_darwin_arm64.tar.gz", "tsp", false],
-  ["darwin", "x64", "tsp_darwin_amd64.tar.gz", "tsp", false],
-  ["linux", "x64", "tsp_linux_amd64.tar.gz", "tsp", false],
-  ["linux", "arm64", "tsp_linux_arm64.tar.gz", "tsp", false],
-  ["win32", "x64", "tsp_windows_amd64.zip", "tsp.exe", true],
-  ["win32", "arm64", "tsp_windows_arm64.zip", "tsp.exe", true],
+  ["darwin", "arm64", "dcp_darwin_arm64.tar.gz", "dcp", false],
+  ["darwin", "x64", "dcp_darwin_amd64.tar.gz", "dcp", false],
+  ["linux", "x64", "dcp_linux_amd64.tar.gz", "dcp", false],
+  ["linux", "arm64", "dcp_linux_arm64.tar.gz", "dcp", false],
+  ["win32", "x64", "dcp_windows_amd64.zip", "dcp.exe", true],
+  ["win32", "arm64", "dcp_windows_arm64.zip", "dcp.exe", true],
 ];
 
 for (const [os, arch, archiveFile, exe, isZip] of targets) {
-  const pkgName = `tailscale-proxy-${os}-${arch}`;
+  const pkgName = `dev-code-proxy-${os}-${arch}`;
   const outDir = join("npm", "dist", pkgName);
   const binDir = join(outDir, "bin");
   mkdirSync(binDir, { recursive: true });
@@ -44,13 +44,13 @@ for (const [os, arch, archiveFile, exe, isZip] of targets) {
   const pkg = {
     name: pkgName,
     version,
-    description: `Prebuilt tailscale-proxy binary for ${os}-${arch}.`,
+    description: `Prebuilt dev-code-proxy binary for ${os}-${arch}.`,
     os: [os],
     cpu: [arch],
     license: "MIT",
     repository: {
       type: "git",
-      url: "git+https://github.com/meabed/dev-server-proxy.git",
+      url: "git+https://github.com/meabed/dev-code-proxy.git",
     },
     files: [`bin/${exe}`],
   };

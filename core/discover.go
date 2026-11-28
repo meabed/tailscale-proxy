@@ -14,7 +14,7 @@ import (
 
 // Service is one discovered listening dev server.
 type Service struct {
-	Slug    string // URL path segment (tsp start), from the project's path or folder
+	Slug    string // URL path segment (dcp start), from the project's path or folder
 	Name    string // its local name: https://<name>.localhost (the project's name, else the folder slug)
 	Share   string // the project's share setting: "", "off", "private", "public"
 	Port    int    // upstream port
@@ -83,7 +83,7 @@ var runtimeByExe = map[string]string{
 
 // projectMarkers identify a project root when walking up from a process's cwd.
 var projectMarkers = []string{
-	".tsp.json", ".git",
+	".dcp.json", ".git",
 	"package.json", "deno.json", "deno.jsonc", "bun.lockb",
 	"go.mod",
 	"pyproject.toml", "requirements.txt", "Pipfile", "setup.py",
@@ -231,7 +231,7 @@ func projectBaseSlug(l listener) string {
 //   - Listeners are grouped by project-root directory.
 //   - Multiple ports from the SAME process (e.g. a dev server + its HMR port)
 //     collapse to one entry per process: the port the app was given (a port in
-//     prefer: a tsp run app's PORT; or the project config's "port"), else its
+//     prefer: a dcp run app's PORT; or the project config's "port"), else its
 //     lowest. Vite's HMR port can be the lower one.
 //   - Within a project, the process on the LOWEST port is the "main" service and
 //     gets the clean project slug; every other distinct process is kept too, with
@@ -416,7 +416,7 @@ type procInfo struct{ comm, psComm, cwd, root string }
 
 func newDiscoverer(r Runner) *discoverer { return &discoverer{run: r, procs: map[int]procInfo{}} }
 
-// runAppPorts are the ports tsp run gave its apps: each is the app, whatever
+// runAppPorts are the ports dcp run gave its apps: each is the app, whatever
 // else its process listens on.
 func runAppPorts() map[int]bool {
 	dir, err := stateDir()
@@ -443,7 +443,7 @@ func (d *discoverer) discover(cfg discoverConfig) ([]Service, []duplicate, error
 		ls = mergeListeners(ls, dockerListeners(cfg.rng))
 	}
 	svcs, dups := buildServices(ls, cfg.all, cfg.runtimes, runAppPorts())
-	if !cfg.local { // `tsp start` leaves out the projects that say "share": false
+	if !cfg.local { // `dcp start` leaves out the projects that say "share": false
 		kept := svcs[:0]
 		for _, svc := range svcs {
 			if svc.Share != "off" {

@@ -11,10 +11,10 @@ import (
 )
 
 func TestCheckRootOnly(t *testing.T) {
-	if err := checkRootOnly("/usr/bin/tsp-test-none"); err != nil {
+	if err := checkRootOnly("/usr/bin/dcp-test-none"); err != nil {
 		t.Errorf("/usr/bin: %v", err)
 	}
-	if err := checkRootOnly(filepath.Join(t.TempDir(), "x", "tsp")); err == nil {
+	if err := checkRootOnly(filepath.Join(t.TempDir(), "x", "dcp")); err == nil {
 		t.Error("a user's temp dir passed the root-only check")
 	}
 }
@@ -62,7 +62,7 @@ func TestDropPrivileges_needsRoot(t *testing.T) {
 }
 
 func TestRunChild_forwardsTerm(t *testing.T) {
-	// The app sends SIGTERM to tsp (its parent) once its trap is set: tsp passes it
+	// The app sends SIGTERM to dcp (its parent) once its trap is set: dcp passes it
 	// on, and the app's exit code comes back.
 	done := make(chan int, 1)
 	go func() {

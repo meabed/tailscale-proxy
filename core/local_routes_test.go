@@ -55,7 +55,7 @@ func testRegistry(t *testing.T) *localRegistry {
 	return reg
 }
 
-// running registers rt the way its `tsp run` does (claim, then the route file)
+// running registers rt the way its `dcp run` does (claim, then the route file)
 // and returns the function that ends that run's claim.
 func running(t *testing.T, reg *localRegistry, rt localRoute) (stop func()) {
 	t.Helper()

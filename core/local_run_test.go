@@ -46,7 +46,7 @@ func TestResolveRun_explicit(t *testing.T) {
 }
 
 func TestResolveRun_packageJSON(t *testing.T) {
-	pkg := `{"scripts":{"dev":"tsp run","dev:app":"bun --hot src/index.ts"},"tsp":{"name":"api.acme","script":"dev:app"}}`
+	pkg := `{"scripts":{"dev":"dcp run","dev:app":"bun --hot src/index.ts"},"dcp":{"name":"api.acme","script":"dev:app"}}`
 	spec, err := resolveRun(nil, writePkg(t, pkg), env(map[string]string{"npm_execpath": "/opt/bun"}))
 	if err != nil || spec.name != "api.acme" || strings.Join(spec.argv, " ") != "/opt/bun run dev:app" {
 		t.Fatalf("got %+v, %v", spec, err)
@@ -60,10 +60,10 @@ func TestResolveRun_packageJSON(t *testing.T) {
 		"":                       "name the app and its dev command",
 		"{":                      "package.json: unexpected end of JSON input",
 		`{"scripts":{}}`:         "name the app and its dev command",
-		`{"tsp":{"name":"a"}}`:   "name the app and its dev command",
-		`{"tsp":{"script":"x"}}`: "name the app and its dev command",
-		`{"scripts":{},"tsp":{"name":"a","script":"dev:app"}}`:                `no script "dev:app"`,
-		`{"scripts":{"dev:app":"x"},"tsp":{"name":"A_B","script":"dev:app"}}`: "invalid name",
+		`{"dcp":{"name":"a"}}`:   "name the app and its dev command",
+		`{"dcp":{"script":"x"}}`: "name the app and its dev command",
+		`{"scripts":{},"dcp":{"name":"a","script":"dev:app"}}`:                `no script "dev:app"`,
+		`{"scripts":{"dev:app":"x"},"dcp":{"name":"A_B","script":"dev:app"}}`: "invalid name",
 	} {
 		if _, err := resolveRun(nil, writePkg(t, body), env(nil)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("package.json %q: err = %v, want %q", body, err, want)
@@ -124,7 +124,7 @@ func TestCmdRun_registersWhileRunning(t *testing.T) {
 	home, cwd := isolate(t)
 	t.Setenv("NODE_EXTRA_CA_CERTS", "")
 	out := filepath.Join(cwd, "seen")
-	script := "echo $PORT $HOST $NODE_EXTRA_CA_CERTS > seen; ls " + filepath.Join(home, ".tsp", "routes") + " >> seen"
+	script := "echo $PORT $HOST $NODE_EXTRA_CA_CERTS > seen; ls " + filepath.Join(home, ".dcp", "routes") + " >> seen"
 	if runtime.GOOS == "windows" {
 		t.Skip("uses a POSIX shell")
 	}
@@ -140,18 +140,18 @@ func TestCmdRun_registersWhileRunning(t *testing.T) {
 	if port < localPortMin || port > localPortMax || fields[1] != "127.0.0.1" {
 		t.Errorf("PORT=%s HOST=%s", fields[0], fields[1])
 	}
-	if fields[2] != filepath.Join(home, ".tsp", "ca", "ca.pem") {
+	if fields[2] != filepath.Join(home, ".dcp", "ca", "ca.pem") {
 		t.Errorf("NODE_EXTRA_CA_CERTS=%s", fields[2])
 	}
 	if fields[3] != "api.acme.json" || fields[4] != "api.acme.lock" {
 		t.Errorf("while running, the routes dir held %v", fields[3:])
 	}
-	if routes := newLocalRegistry(filepath.Join(home, ".tsp", "routes")).list(); len(routes) != 0 {
+	if routes := newLocalRegistry(filepath.Join(home, ".dcp", "routes")).list(); len(routes) != 0 {
 		t.Errorf("routes left after the app exited: %+v", routes)
 	}
 }
 
-func TestCmdRun_exitCodeAndTSP0(t *testing.T) {
+func TestCmdRun_exitCodeAndDCP0(t *testing.T) {
 	isolate(t)
 	if runtime.GOOS == "windows" {
 		t.Skip("uses a POSIX shell")
@@ -159,17 +159,17 @@ func TestCmdRun_exitCodeAndTSP0(t *testing.T) {
 	if code := cmdRun(append([]string{"api", "--"}, shell("exit 5")...)); code != 5 {
 		t.Errorf("exit code passed through = %d, want 5", code)
 	}
-	t.Setenv("TSP", "0")
+	t.Setenv("DCP", "0")
 	t.Setenv("PORT", "")
 	if code := cmdRun(append([]string{"api", "--"}, shell(`test -z "$PORT"`)...)); code != 0 {
-		t.Error("TSP=0 still set PORT")
+		t.Error("DCP=0 still set PORT")
 	}
 }
 
 // TestHelperHoldName is not a test: started by TestCmdRun_nameTakenAndForce as a
-// stand-in `tsp run` in another process, it claims a name and holds it until SIGTERM.
+// stand-in `dcp run` in another process, it claims a name and holds it until SIGTERM.
 func TestHelperHoldName(t *testing.T) {
-	dir := os.Getenv("TSP_TEST_HOLD")
+	dir := os.Getenv("DCP_TEST_HOLD")
 	if dir == "" {
 		t.Skip("helper process")
 	}
@@ -193,10 +193,10 @@ func TestCmdRun_nameTakenAndForce(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses a POSIX shell and SIGTERM")
 	}
-	routes := filepath.Join(home, ".tsp", "routes")
+	routes := filepath.Join(home, ".dcp", "routes")
 	_ = os.MkdirAll(routes, 0o755)
 	holder := exec.Command(os.Args[0], "-test.run=^TestHelperHoldName$")
-	holder.Env = append(os.Environ(), "TSP_TEST_HOLD="+routes)
+	holder.Env = append(os.Environ(), "DCP_TEST_HOLD="+routes)
 	out, _ := holder.StdoutPipe()
 	if err := holder.Start(); err != nil {
 		t.Fatal(err)
@@ -229,7 +229,7 @@ func TestCmdRun_argumentShapes(t *testing.T) {
 		{"api"},                       // name without a command
 	} {
 		if code := cmdRun(argv); code != 2 {
-			t.Errorf("tsp run %v = %d, want 2", argv, code)
+			t.Errorf("dcp run %v = %d, want 2", argv, code)
 		}
 	}
 }

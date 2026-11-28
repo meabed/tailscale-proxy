@@ -121,7 +121,7 @@ jobs:
           # run; 0.0.0 means nothing was released.
           VER=$(node -p "require('./package.json').version" 2>/dev/null || echo "")
           {
-            echo "## 📦 tailscale-proxy release"
+            echo "## 📦 dev-code-proxy release"
             echo
             if [ "$DRY" = "true" ]; then
               echo "🟡 **Dry run** — nothing was published."
@@ -130,9 +130,9 @@ jobs:
               echo
               echo "| | |"
               echo "|---|---|"
-              echo "| npm | \`npx tailscale-proxy@$VER\` · [package](https://www.npmjs.com/package/tailscale-proxy/v/$VER) |"
+              echo "| npm | \`npx dev-code-proxy@$VER\` · [package](https://www.npmjs.com/package/dev-code-proxy/v/$VER) |"
               echo "| GitHub release | [v$VER](https://github.com/$REPO/releases/tag/v$VER) |"
-              echo "| Homebrew | \`brew install meabed/tap/tsp\` |"
+              echo "| Homebrew | \`brew install meabed/tap/dcp\` |"
               echo
               echo "Platforms: darwin/linux/windows × amd64/arm64."
             else

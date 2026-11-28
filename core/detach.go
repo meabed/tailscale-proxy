@@ -5,7 +5,7 @@ import (
 	"os/exec"
 )
 
-// spawnDetached re-execs tsp without --bg, detached (detachSysProcAttr), with
+// spawnDetached re-execs dcp without --bg, detached (detachSysProcAttr), with
 // output to logPath.
 func spawnDetached(logPath string) (int, error) {
 	exe, err := os.Executable()

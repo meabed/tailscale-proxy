@@ -70,7 +70,7 @@ func TestLocalWatcher_aNewServerAnswersOnTheFirstRequest(t *testing.T) {
 	}
 }
 
-func TestLocalWatcher_tspRunWinsOverAFoundName(t *testing.T) {
+func TestLocalWatcher_dcpRunWinsOverAFoundName(t *testing.T) {
 	run := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("run")) }))
 	defer run.Close()
 	runPort := run.Listener.Addr().(*net.TCPAddr).Port
@@ -82,7 +82,7 @@ func TestLocalWatcher_tspRunWinsOverAFoundName(t *testing.T) {
 	w.scan()
 	h := newLocalHandler(t.TempDir(), reg, w, newProxyMetrics(), everyOption)
 	if rec := get(h, "api.localhost", "/", ""); rec.Body.String() != "run" {
-		t.Errorf("api: %d %q, want the tsp run app", rec.Code, rec.Body.String())
+		t.Errorf("api: %d %q, want the dcp run app", rec.Code, rec.Body.String())
 	}
 	all := allRoutes(reg, w)
 	if len(all) != 2 || all[0].Name != "api" || all[0].Source != sourceRun || all[1].Source != sourceFound {

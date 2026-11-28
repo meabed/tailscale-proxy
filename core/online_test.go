@@ -67,24 +67,24 @@ func TestDashboard_showsEachAppsTailscaleLink(t *testing.T) {
 	reg := testRegistry(t)
 	running(t, reg, localRoute{Name: "api", Port: 4200, PID: 42, Dir: "/src/api"})
 	h := newLocalHandler(dir, reg, nil, newProxyMetrics(), everyOption)
-	if html := get(h, "tsp.localhost", "/", "text/html").Body.String(); !strings.Contains(html, "not online") {
+	if html := get(h, "dcp.localhost", "/", "text/html").Body.String(); !strings.Contains(html, "not online") {
 		t.Error("the dashboard does not say nothing is shared")
 	}
 	withMachine(t, "box.tail.ts.net")
 	w, _ := fakeWatcher(t, reg, func() []Service { return nil })
 	w.slugs = map[int]portSlug{4200: {Slug: "api"}}
-	later := get(newLocalHandler(dir, reg, w, newProxyMetrics(), everyOption), "tsp.localhost", "/", "text/html").Body.String()
+	later := get(newLocalHandler(dir, reg, w, newProxyMetrics(), everyOption), "dcp.localhost", "/", "text/html").Body.String()
 	if !strings.Contains(later, "https://box.tail.ts.net/api/") || strings.Contains(later, `href="https://box.tail.ts.net/`) {
 		t.Errorf("a link nothing shares yet should show, not be clickable:\n%s", later)
 	}
 
 	publishOnline(ModeFunnel, "https://box.tail.ts.net", map[string]Service{"api": {Slug: "api", Port: 4200, PID: 42}})
-	html := get(h, "tsp.localhost", "/", "text/html").Body.String()
+	html := get(h, "dcp.localhost", "/", "text/html").Body.String()
 	if !strings.Contains(html, `href="https://box.tail.ts.net/api/"`) || !strings.Contains(html, "anyone with a link") {
 		t.Errorf("no Tailscale link on the dashboard:\n%s", html)
 	}
 	var st dashboardStatus
-	if err := json.Unmarshal(get(h, "tsp.localhost", "/api/status", "").Body.Bytes(), &st); err != nil {
+	if err := json.Unmarshal(get(h, "dcp.localhost", "/api/status", "").Body.Bytes(), &st); err != nil {
 		t.Fatal(err)
 	}
 	if ts := st.Proxy.Sharing.Tailscale; !ts.Online || ts.Base != "https://box.tail.ts.net" || st.Apps[0].Links.Tailscale == nil || !st.Apps[0].Links.Tailscale.Public {
@@ -101,7 +101,7 @@ func withMachine(t *testing.T, name string) {
 	t.Cleanup(func() { machineName = saved; tailnetName.at = time.Time{} })
 }
 
-func TestAppLinks_theLinkTspGivesBeforeItShares(t *testing.T) {
+func TestAppLinks_theLinkDcpGivesBeforeItShares(t *testing.T) {
 	home, _ := isolate(t)
 	dir := filepath.Join(home, stateDirName)
 	withMachine(t, "box.tail.ts.net")

@@ -12,7 +12,7 @@ import (
 )
 
 func TestPrivateRunDir(t *testing.T) {
-	dir := filepath.Join(shortHome(t), ".tsp")
+	dir := filepath.Join(shortHome(t), ".dcp")
 	if err := privateRunDir(dir); err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestPrivateRunDir(t *testing.T) {
 }
 
 func TestAdminSocket_privateAndShortOnly(t *testing.T) {
-	dir := filepath.Join(shortHome(t), ".tsp")
+	dir := filepath.Join(shortHome(t), ".dcp")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go adminServer(ctx, dir, func() *localServer { return nil }, nil)

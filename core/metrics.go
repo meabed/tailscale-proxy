@@ -20,8 +20,8 @@ import (
 // Metrics for the proxies, cheap enough to leave on: per name (a .localhost name,
 // or a project slug behind Tailscale) atomic counters and a latency histogram of
 // fixed buckets, so the request path takes no lock beyond a sync.Map read. A
-// running proxy answers `tsp stats` over a unix socket (adminServer) and appends a
-// one-minute summary to ~/.tsp/logs/stats.jsonl (historyLoop), so the history
+// running proxy answers `dcp stats` over a unix socket (adminServer) and appends a
+// one-minute summary to ~/.dcp/logs/stats.jsonl (historyLoop), so the history
 // outlives restarts and swaps.
 
 // The names metrics never grow past: unregistered names count as one, and a
@@ -177,7 +177,7 @@ type processStats struct {
 	Certs      uint64  `json:"certificatesIssued"`
 }
 
-// metricsSnapshot is what `tsp stats` reads live.
+// metricsSnapshot is what `dcp stats` reads live.
 type metricsSnapshot struct {
 	Process processStats             `json:"process"`
 	Routes  map[string]routeSnapshot `json:"routes"`
@@ -271,10 +271,10 @@ func (w *meteredWriter) result() (int, time.Duration) {
 	return w.status, w.ttfb
 }
 
-// adminSocketPath is where proxy pid answers `tsp stats`: ~/.tsp/run/<pid>.sock,
+// adminSocketPath is where proxy pid answers `dcp stats`: ~/.dcp/run/<pid>.sock,
 // one socket per process, so a proxy being swapped out never answers for the new
 // one. A unix socket path must fit in about 100 bytes (macOS); a home deeper than
-// that gets no admin socket, and tsp stats then shows the history only.
+// that gets no admin socket, and dcp stats then shows the history only.
 func adminSocketPath(dir string, pid int) (string, error) {
 	p := filepath.Join(dir, "run", strconv.Itoa(pid)+".sock")
 	if len(p) >= 100 {
@@ -283,7 +283,7 @@ func adminSocketPath(dir string, pid int) (string, error) {
 	return p, nil
 }
 
-// privateRunDir makes ~/.tsp/run (0700) and checks it is a real folder this user
+// privateRunDir makes ~/.dcp/run (0700) and checks it is a real folder this user
 // owns that no one else can write, so no other user can plant or swap a socket in it.
 func privateRunDir(dir string) error {
 	run := filepath.Join(dir, "run")
@@ -394,7 +394,7 @@ func adminClient(dir string, pid int, timeout time.Duration) *http.Client {
 // fetchLiveStats asks proxy pid for its snapshot.
 func fetchLiveStats(dir string, pid int) (metricsSnapshot, error) {
 	var s metricsSnapshot
-	resp, err := adminClient(dir, pid, 3*time.Second).Get("http://tsp/stats")
+	resp, err := adminClient(dir, pid, 3*time.Second).Get("http://dcp/stats")
 	if err != nil {
 		return s, err
 	}

@@ -16,9 +16,9 @@ import (
 	"time"
 )
 
-const repoSlug = "meabed/dev-server-proxy"
+const repoSlug = "meabed/dev-code-proxy"
 
-// cmdUpdate updates tsp to the latest release, or prints the right command for
+// cmdUpdate updates dcp to the latest release, or prints the right command for
 // Homebrew/npm installs.
 func cmdUpdate(argv []string) int {
 	latest, err := latestVersion()
@@ -43,12 +43,12 @@ func cmdUpdate(argv []string) int {
 
 	switch method := installMethod(exe); method {
 	case "npx":
-		fmt.Println("\nRun through npx: `npx tailscale-proxy@latest` fetches the latest release each time.")
+		fmt.Println("\nRun through npx: `npx dev-code-proxy@latest` fetches the latest release each time.")
 		return 0
 	case "brew", "npm":
-		argv := []string{"brew", "upgrade", "tsp"}
+		argv := []string{"brew", "upgrade", "dcp"}
 		if method == "npm" {
-			argv = []string{"npm", "install", "-g", "tailscale-proxy@latest"}
+			argv = []string{"npm", "install", "-g", "dev-code-proxy@latest"}
 		}
 		fmt.Printf("\nInstalled via %s: running %s\n", method, strings.Join(argv, " "))
 		if err := interactive(argv); err != nil {
@@ -78,7 +78,7 @@ func installMethod(path string) string {
 	switch {
 	case strings.Contains(p, "/_npx/"):
 		return "npx"
-	case strings.Contains(p, "/node_modules/") || strings.Contains(p, "/.cache/tailscale-proxy/"):
+	case strings.Contains(p, "/node_modules/") || strings.Contains(p, "/.cache/dev-code-proxy/"):
 		return "npm"
 	case strings.Contains(p, "/cellar/") || strings.Contains(p, "/caskroom/") || strings.Contains(p, "/homebrew/"):
 		return "brew"
@@ -86,14 +86,14 @@ func installMethod(path string) string {
 	return "standalone"
 }
 
-// printServiceNextStep runs the updated tsp once, which copies it in as the local
+// printServiceNextStep runs the updated dcp once, which copies it in as the local
 // HTTPS proxy (syncProxyBin), and says what happens to the proxy next.
 func printServiceNextStep(exe string) {
 	s, supported := servicePlatform()
 	if !supported || !s.installed() {
 		return
 	}
-	if path, err := lookPath("tsp"); err == nil {
+	if path, err := lookPath("dcp"); err == nil {
 		exe = path
 	}
 	_, _, _ = serviceRunner.Run(exe, "--version")
@@ -101,7 +101,7 @@ func printServiceNextStep(exe string) {
 		fmt.Println("✓ the local HTTPS proxy restarts on it by itself (no sudo)")
 		return
 	}
-	fmt.Println("Next: `tsp service install` once (sudo asks): after that the local HTTPS proxy updates itself.")
+	fmt.Println("Next: `dcp service install` once (sudo asks): after that the local HTTPS proxy updates itself.")
 }
 
 // normalizeVer strips a leading v and surrounding whitespace.
@@ -113,7 +113,7 @@ func normalizeVer(v string) string {
 func latestVersion() (string, error) {
 	url := "https://api.github.com/repos/" + repoSlug + "/releases/latest"
 	req, _ := http.NewRequest("GET", url, nil)
-	req.Header.Set("User-Agent", "tailscale-proxy-updater")
+	req.Header.Set("User-Agent", "dev-code-proxy-updater")
 	req.Header.Set("Accept", "application/vnd.github+json")
 	client := &http.Client{Timeout: 20 * time.Second}
 	resp, err := client.Do(req)
@@ -145,7 +145,7 @@ func selfReplace(exe, tag string) error {
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(exe), ".tsp-dl-*")
+	tmp, err := os.CreateTemp(filepath.Dir(exe), ".dcp-dl-*")
 	if err != nil {
 		return err
 	}
@@ -197,7 +197,7 @@ func extractTarGzEntry(r io.Reader, binName string, out io.Writer) error {
 
 // extractZipEntry copies the binName file out of a .zip stream (buffered to temp).
 func extractZipEntry(r io.Reader, binName string, out io.Writer) error {
-	tmp, err := os.CreateTemp("", "tsp-zip-*")
+	tmp, err := os.CreateTemp("", "dcp-zip-*")
 	if err != nil {
 		return err
 	}

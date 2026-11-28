@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/meabed/tailscale-proxy/core"
+	"github.com/meabed/dev-code-proxy/core"
 )
 
 // The app's own releases: the rolling desktop-latest release, named
-// "Tailscale Proxy desktop <version>" (the CLI's releases are separate).
-const latestAppRelease = "https://api.github.com/repos/meabed/dev-server-proxy/releases/tags/desktop-latest"
+// "Dev Code Proxy desktop <version>" (the CLI's releases are separate).
+const latestAppRelease = "https://api.github.com/repos/meabed/dev-code-proxy/releases/tags/desktop-latest"
 
 // appUpdate is this app against the newest desktop release.
 type appUpdate struct {

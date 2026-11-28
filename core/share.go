@@ -3,14 +3,14 @@ package core
 // Sharing online is on by default: the local HTTPS proxy shares every dev server
 // through each provider the config turns on, Tailscale (config "tailscale", on)
 // and a Cloudflare Tunnel ("cloudflare", off; cloudflare.go). For Tailscale it
-// runs what `tsp start` runs: the routing proxy on 127.0.0.1:<port> (the first
+// runs what `dcp start` runs: the routing proxy on 127.0.0.1:<port> (the first
 // path segment picks the dev server) and the Funnel entry (Serve with
 // "private") that points at it. It looks every few seconds and keeps each
 // provider in place: a reboot, a Tailscale restart or a changed setting is
 // mended on the next look. Its own shutdown leaves the Tailscale entry and the
-// tunnel (the next worker carries on); turning a provider off removes tsp's
+// tunnel (the next worker carries on); turning a provider off removes dcp's
 // Tailscale entry, or stops the tunnel's connector. What it shares, or why it
-// cannot, is in ~/.tsp/online.json for the dashboard, tsp ls, tsp status, tsp
+// cannot, is in ~/.dcp/online.json for the dashboard, dcp ls, dcp status, dcp
 // doctor and the desktop app.
 
 import (
@@ -50,7 +50,7 @@ type sharer struct {
 	addr     string
 	scanned  time.Time
 	blocked  time.Time // since when the routing port is taken (during a swap: the worker before this one)
-	exposed  bool      // this process put (or found) tsp's Tailscale entry in place
+	exposed  bool      // this process put (or found) dcp's Tailscale entry in place
 	dnsSet   bool      // accept-dns was set as configured
 }
 
@@ -63,7 +63,7 @@ func newSharer(r Runner) *sharer {
 func (s *sharer) loop(ctx context.Context) {
 	s.ctx = ctx
 	if dir, err := stateDir(); err == nil {
-		go historyLoop(ctx, dir, "start", s.metrics) // per-project requests for tsp stats
+		go historyLoop(ctx, dir, "start", s.metrics) // per-project requests for dcp stats
 	}
 	for {
 		wait := s.look()
@@ -128,7 +128,7 @@ func (s *sharer) look() time.Duration {
 	return wait
 }
 
-// lookTailscale keeps the routing proxy and tsp's Funnel (or Serve) entry in place.
+// lookTailscale keeps the routing proxy and dcp's Funnel (or Serve) entry in place.
 func (s *sharer) lookTailscale(cfg Config) (*providerState, time.Duration) {
 	mode := modeOf(cfg.Private)
 	problem := func(base, problem, fix string) *providerState {
@@ -149,7 +149,7 @@ func (s *sharer) lookTailscale(cfg Config) (*providerState, time.Duration) {
 	if s.srv == nil {
 		// One process holds the port: during a swap the new worker waits for the old
 		// one to let go (a fraction of a second). Never SO_REUSEPORT: another
-		// program could then listen beside tsp and take a share of the requests.
+		// program could then listen beside dcp and take a share of the requests.
 		ln, err := net.Listen("tcp", addr)
 		if err != nil {
 			if s.blocked.IsZero() {
@@ -158,7 +158,7 @@ func (s *sharer) lookTailscale(cfg Config) (*providerState, time.Duration) {
 			if time.Since(s.blocked) < 15*time.Second {
 				return tailscaleState(mode, "", nil), 300 * time.Millisecond
 			}
-			return problem("", fmt.Sprintf("cannot listen on %s: %v", addr, err), "something else holds the port (a tsp start in a terminal?): stop it, or tsp configure --port <free port>"), shareEvery
+			return problem("", fmt.Sprintf("cannot listen on %s: %v", addr, err), "something else holds the port (a dcp start in a terminal?): stop it, or dcp configure --port <free port>"), shareEvery
 		}
 		s.blocked = time.Time{}
 		s.srv = newServer(addr, newHandler(s.store, false, cfg.ForwardHost, s.metrics))
@@ -167,7 +167,7 @@ func (s *sharer) lookTailscale(cfg Config) (*providerState, time.Duration) {
 		go func(srv *http.Server, ln net.Listener) { _ = srv.Serve(ln) }(s.srv, ln)
 	}
 
-	// Tailscale: this machine's name, then tsp's entry.
+	// Tailscale: this machine's name, then dcp's entry.
 	node, err := nodeDNSName(shareRunner)
 	if err != nil {
 		p, fix := tailscaleProblem(err)
@@ -201,20 +201,20 @@ func (s *sharer) resync() {
 	s.cf.resync()
 }
 
-// tailscaleOff stops the routing proxy and removes tsp's entry.
+// tailscaleOff stops the routing proxy and removes dcp's entry.
 func (s *sharer) tailscaleOff(cfg Config) {
 	s.stopServing()
 	if s.exposed {
-		if err := removeTspEntry(shareRunner, cfg.Port); err != nil {
+		if err := removeDcpEntry(shareRunner, cfg.Port); err != nil {
 			appLog().Warn("tailscale off: the entry stays", "err", err)
 		} else {
-			appLog().Info("tailscale off: tsp's entry removed")
+			appLog().Info("tailscale off: dcp's entry removed")
 		}
 		s.exposed = false
 	}
 }
 
-// found is one scan for the share: the configured ports, as `tsp start` scans.
+// found is one scan for the share: the configured ports, as `dcp start` scans.
 func (s *sharer) found() ([]Service, []duplicate, error) {
 	cfg, _, _, _ := LoadConfig()
 	rng, err := parsePortRange(cfg.Ports)
@@ -225,7 +225,7 @@ func (s *sharer) found() ([]Service, []duplicate, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	// A tsp run app keeps the name it was given (Cloudflare hostnames use it),
+	// A dcp run app keeps the name it was given (Cloudflare hostnames use it),
 	// whatever folder it runs from: a git worktree of the same project included.
 	if dir, err := stateDir(); err == nil {
 		names := map[int]string{}
@@ -248,7 +248,7 @@ func (s *sharer) stopServing() {
 	}
 }
 
-// serveConfig is what `tailscale serve status --json` says, as far as tsp reads it.
+// serveConfig is what `tailscale serve status --json` says, as far as dcp reads it.
 type serveConfig struct {
 	Web map[string]struct {
 		Handlers map[string]struct {
@@ -267,13 +267,13 @@ func readServeConfig(r Runner) (serveConfig, error) {
 	return sc, json.Unmarshal([]byte(out), &sc)
 }
 
-// pointsAtTsp reports whether a Serve handler proxies to tsp's routing port.
-func pointsAtTsp(proxy string, port int) bool {
+// pointsAtDcp reports whether a Serve handler proxies to dcp's routing port.
+func pointsAtDcp(proxy string, port int) bool {
 	return strings.TrimSuffix(strings.TrimPrefix(proxy, "http://"), "/") == "127.0.0.1:"+strconv.Itoa(port)
 }
 
-// ensureEntry puts tsp's entry in place for mode, unless it already is. It
-// replaces only tsp's own entry; another one on that port is left, with a problem.
+// ensureEntry puts dcp's entry in place for mode, unless it already is. It
+// replaces only dcp's own entry; another one on that port is left, with a problem.
 func ensureEntry(r Runner, mode Mode, node string, port, httpsPort int) error {
 	sc, err := readServeConfig(r)
 	if err != nil {
@@ -283,12 +283,12 @@ func ensureEntry(r Runner, mode Mode, node string, port, httpsPort int) error {
 	web, set := sc.Web[host]
 	root := web.Handlers["/"].Proxy
 	switch {
-	case set && pointsAtTsp(root, port) && sc.AllowFunnel[host] == (mode == ModeFunnel):
+	case set && pointsAtDcp(root, port) && sc.AllowFunnel[host] == (mode == ModeFunnel):
 		return nil // in place
-	case set && root != "" && !pointsAtTsp(root, port):
-		return fmt.Errorf("port %d of Tailscale Serve already forwards to %s, not to tsp: free it (tailscale serve status, tailscale serve reset) or tsp tailscale on --https-port 8443", httpsPort, root)
-	case set && pointsAtTsp(root, port):
-		if err := removeTspEntry(r, port); err != nil { // the other mode: start over
+	case set && root != "" && !pointsAtDcp(root, port):
+		return fmt.Errorf("port %d of Tailscale Serve already forwards to %s, not to dcp: free it (tailscale serve status, tailscale serve reset) or dcp tailscale on --https-port 8443", httpsPort, root)
+	case set && pointsAtDcp(root, port):
+		if err := removeDcpEntry(r, port); err != nil { // the other mode: start over
 			return err
 		}
 	}
@@ -308,16 +308,16 @@ func ensureEntry(r Runner, mode Mode, node string, port, httpsPort int) error {
 	return nil
 }
 
-// removeTspEntry removes the Serve/Funnel configuration when tsp's entry is in
+// removeDcpEntry removes the Serve/Funnel configuration when dcp's entry is in
 // it (tailscale has no command to remove one entry).
-func removeTspEntry(r Runner, port int) error {
+func removeDcpEntry(r Runner, port int) error {
 	sc, err := readServeConfig(r)
 	if err != nil {
 		return err
 	}
 	ours := false
 	for _, web := range sc.Web {
-		if pointsAtTsp(web.Handlers["/"].Proxy, port) {
+		if pointsAtDcp(web.Handlers["/"].Proxy, port) {
 			ours = true
 		}
 	}
@@ -358,5 +358,5 @@ func tailscaleProblem(err error) (problem, fix string) {
 	if u := urlInText.FindString(msg); u != "" { // Funnel or HTTPS certificates are off in the tailnet: Tailscale names the page
 		return firstLine(msg), strings.TrimRight(u, ".,)")
 	}
-	return firstLine(msg), "tsp doctor"
+	return firstLine(msg), "dcp doctor"
 }

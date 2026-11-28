@@ -126,7 +126,7 @@ func TestCmdStats_notRunning(t *testing.T) {
 			t.Errorf("code = %d", code)
 		}
 	})
-	if !strings.Contains(out, "✗ not running → tsp service install") || !strings.Contains(out, "No requests in the last 24h") {
+	if !strings.Contains(out, "✗ not running → dcp service install") || !strings.Contains(out, "No requests in the last 24h") {
 		t.Errorf("output:\n%s", out)
 	}
 }

@@ -4,16 +4,16 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/meabed/tailscale-proxy/core"
+	"github.com/meabed/dev-code-proxy/core"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// Stopping an app, the way `tsp stop` does: a native alert says what it ends
+// Stopping an app, the way `dcp stop` does: a native alert says what it ends
 // and the command it runs, then Stop (SIGTERM, like Ctrl-C), Force Stop
 // (SIGKILL to every process of it) or Copy Command. A stop that times out
 // offers Force Stop.
 
-const releasesURL = "https://github.com/meabed/dev-server-proxy/releases/tag/desktop-latest"
+const releasesURL = "https://github.com/meabed/dev-code-proxy/releases/tag/desktop-latest"
 
 // confirmStop asks before stopping the app at a name or a port.
 func (u *ui) confirmStop(target string) {
@@ -81,7 +81,7 @@ func (u *ui) showUpdate() {
 	u.mu.Unlock()
 	application.InvokeAsync(func() {
 		d := u.app.Dialog.Info().SetTitle(appName + " " + info.Latest + " is out").
-			SetMessage("You have " + info.Current + ". Download the new app from its release page, then replace this one.\n\nThe tsp command and the local HTTPS proxy update separately (brew upgrade, npm i -g tailscale-proxy; the proxy installs releases itself).")
+			SetMessage("You have " + info.Current + ". Download the new app from its release page, then replace this one.\n\nThe dcp command and the local HTTPS proxy update separately (brew upgrade, npm i -g dev-code-proxy; the proxy installs releases itself).")
 		d.AddButton("Open Releases").SetAsDefault().OnClick(func() { u.open(releasesURL) })
 		d.AddButton("Later").SetAsCancel()
 		d.Show()
@@ -92,9 +92,9 @@ func (u *ui) about() {
 	u.mu.Lock()
 	local := u.local.Proxy
 	u.mu.Unlock()
-	proxy := "not running (tsp service install sets it up)"
+	proxy := "not running (dcp service install sets it up)"
 	if local.Running {
-		proxy = "tsp " + local.Version + ", running"
+		proxy = "dcp " + local.Version + ", running"
 	}
 	application.InvokeAsync(func() {
 		d := u.app.Dialog.Info().SetTitle(appName + " " + core.Version).
@@ -147,7 +147,7 @@ func (u *ui) checkLinks() {
 func (u *ui) purgeCloudflare() {
 	application.InvokeAsync(func() {
 		d := u.app.Dialog.Warning().SetTitle("Delete the tunnel and its DNS records?").
-			SetMessage("tsp deletes the tunnel tsp-<this machine> and every DNS record that points at it in " + u.currentConfig().CloudflareZone + ". Turning Cloudflare sharing on again makes new ones.\n\nSame as: tsp cloudflare off --purge")
+			SetMessage("dcp deletes the tunnel dcp-<this machine> and every DNS record that points at it in " + u.currentConfig().CloudflareZone + ". Turning Cloudflare sharing on again makes new ones.\n\nSame as: dcp cloudflare off --purge")
 		d.AddButton("Delete").SetAsDefault().OnClick(func() {
 			go func() {
 				n, err := core.PurgeCloudflare()
@@ -170,7 +170,7 @@ func (u *ui) purgeCloudflare() {
 func (u *ui) forgetCloudflare() {
 	application.InvokeAsync(func() {
 		d := u.app.Dialog.Warning().SetTitle("Forget the Cloudflare credentials?").
-			SetMessage("tsp deletes the token or key it saved. To share through Cloudflare again: tsp cloudflare on --env-file <file>.\n\nSame as: tsp cloudflare off --forget")
+			SetMessage("dcp deletes the token or key it saved. To share through Cloudflare again: dcp cloudflare on --env-file <file>.\n\nSame as: dcp cloudflare off --forget")
 		d.AddButton("Forget").SetAsDefault().OnClick(func() {
 			if err := core.ForgetCloudflare(); err != nil {
 				u.fail("Could not forget the credentials", err.Error())

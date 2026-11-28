@@ -11,7 +11,7 @@ import (
 // HKCU Run key — the per-user "start at login" registry location.
 const (
 	autostartRunKey = `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
-	autostartName   = "TailscaleProxy"
+	autostartName   = "DevCodeProxy"
 )
 
 func hiddenReg(args ...string) *exec.Cmd {

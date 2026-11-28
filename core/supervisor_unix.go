@@ -21,7 +21,7 @@ import (
 
 // The boot service runs as root only to bind 443 (and 80, for the http redirect). It then drops to the user for
 // good and stays as the supervisor: it holds the listening sockets for its whole
-// life and runs the user's own tsp (~/.tsp/bin) as a worker that inherits them.
+// life and runs the user's own dcp (~/.dcp/bin) as a worker that inherits them.
 // Root never runs a file the user can write.
 //
 // A new release in bin/ (from a newer CLI, or the daily auto-update) is swapped in
@@ -35,12 +35,12 @@ import (
 
 // The environment a supervisor hands its worker.
 const (
-	envListenFDs  = "TSP_LISTEN_FDS"  // comma-separated inherited listener fds (https)
-	envHTTPFDs    = "TSP_HTTP_FDS"    // the same for port 80: http://*.localhost, redirected
-	envListenPort = "TSP_LISTEN_PORT" // the port they listen on
-	envLauncher   = "TSP_LAUNCHER"    // the supervisor's own release
-	envReadyFD    = "TSP_READY_FD"    // the worker writes "ready" here once it serves
-	envParentFD   = "TSP_PARENT_FD"   // EOF here: the supervisor is gone, so stop
+	envListenFDs  = "DCP_LISTEN_FDS"  // comma-separated inherited listener fds (https)
+	envHTTPFDs    = "DCP_HTTP_FDS"    // the same for port 80: http://*.localhost, redirected
+	envListenPort = "DCP_LISTEN_PORT" // the port they listen on
+	envLauncher   = "DCP_LAUNCHER"    // the supervisor's own release
+	envReadyFD    = "DCP_READY_FD"    // the worker writes "ready" here once it serves
+	envParentFD   = "DCP_PARENT_FD"   // EOF here: the supervisor is gone, so stop
 )
 
 // Supervision timings; shortened in tests.
@@ -103,7 +103,7 @@ func fileListeners(key, spec string) ([]net.Listener, error) {
 		if err != nil || fd < 3 {
 			return nil, fmt.Errorf("bad %s %q", key, spec)
 		}
-		f := os.NewFile(uintptr(fd), "tsp-listener-"+s)
+		f := os.NewFile(uintptr(fd), "dcp-listener-"+s)
 		ln, err := net.FileListener(f) // dups the fd
 		_ = f.Close()
 		if err != nil {
@@ -166,7 +166,7 @@ func runWorker(ctx context.Context, in inherited) int {
 	return code
 }
 
-// worker is one running copy of tsp under the supervisor.
+// worker is one running copy of dcp under the supervisor.
 type worker struct {
 	version string
 	cmd     *exec.Cmd
@@ -245,12 +245,12 @@ func startWorker(dir string, sk sockets, version string) (*worker, error) {
 		w.stop(time.Second)
 		if got == "" {
 			<-w.done
-			return nil, fmt.Errorf("tsp %s exited before it was ready: %v", version, w.err)
+			return nil, fmt.Errorf("dcp %s exited before it was ready: %v", version, w.err)
 		}
-		return nil, fmt.Errorf("tsp %s: %s", version, strings.TrimPrefix(got, "fail "))
+		return nil, fmt.Errorf("dcp %s: %s", version, strings.TrimPrefix(got, "fail "))
 	case <-time.After(readyTimeout):
 		w.stop(time.Second)
-		return nil, fmt.Errorf("tsp %s was not ready within %s", version, readyTimeout)
+		return nil, fmt.Errorf("dcp %s was not ready within %s", version, readyTimeout)
 	}
 }
 
@@ -310,7 +310,7 @@ type supervisor struct {
 	active   *worker
 	builtin  *localServer    // the supervisor serving by itself (no worker)
 	crashes  []time.Time     // recent crashes of the current release
-	restarts chan chan error // tsp restart, from the admin socket
+	restarts chan chan error // dcp restart, from the admin socket
 }
 
 // runSupervisor is the boot service after the privilege drop.
@@ -324,14 +324,14 @@ func runSupervisor(ctx context.Context, sk sockets) int {
 		return 1
 	}
 	initAppLog(dir, "supervisor")
-	// waitLock, not tryLock: a reader probing the lock (tsp doctor, tsp run) holds it for a moment.
+	// waitLock, not tryLock: a reader probing the lock (dcp doctor, dcp run) holds it for a moment.
 	release, ok, err := waitLock(proxyLockPath(dir), 3*time.Second)
 	switch {
 	case err != nil:
-		fmt.Fprintln(os.Stderr, "tsp proxy:", err)
+		fmt.Fprintln(os.Stderr, "dcp proxy:", err)
 		return 1
 	case !ok:
-		fmt.Fprintf(os.Stderr, "another tsp proxy already serves %s: tsp service status shows which\n", dir)
+		fmt.Fprintf(os.Stderr, "another dcp proxy already serves %s: dcp service status shows which\n", dir)
 		return 1
 	}
 	defer release()
@@ -345,7 +345,7 @@ func runSupervisor(ctx context.Context, sk sockets) int {
 	if sk.httpErr != "" {
 		appLog().Warn("http redirect off: port 80 is taken", "err", sk.httpErr)
 	}
-	log.Printf("tsp %s supervises https://*.%s on port %d", Version, localTLD, sk.port)
+	log.Printf("dcp %s supervises https://*.%s on port %d", Version, localTLD, sk.port)
 	s.startBest()
 	s.loop(ctx)
 	if s.active != nil {
@@ -414,7 +414,7 @@ func (s *supervisor) serveBuiltin(why string) {
 	}
 	if err != nil {
 		appLog().Error("built-in server failed", "err", err)
-		log.Printf("tsp: cannot serve: %v", err)
+		log.Printf("dcp: cannot serve: %v", err)
 		return
 	}
 	ls.serve(lns)
@@ -437,7 +437,7 @@ func (s *supervisor) rollback(v string, why error) {
 	s.state.Rollbacks++
 	s.saveState()
 	appLog().Error("release rolled back", "release", v, "err", why, "current", now)
-	log.Printf("tsp %s set aside: %v", v, why)
+	log.Printf("dcp %s set aside: %v", v, why)
 }
 
 // loop watches bin/ for a newer release, the worker for an exit, and its health.
@@ -479,7 +479,7 @@ func (s *supervisor) loop(ctx context.Context) {
 			if _, err := adminSocketPath(s.dir, s.active.cmd.Process.Pid); err != nil {
 				continue // no admin socket on this machine: the exit watch still covers crashes
 			}
-			if _, err := adminClient(s.dir, s.active.cmd.Process.Pid, 5*time.Second).Get("http://tsp/health"); err != nil {
+			if _, err := adminClient(s.dir, s.active.cmd.Process.Pid, 5*time.Second).Get("http://dcp/health"); err != nil {
 				misses++
 				appLog().Warn("worker health check failed", "worker", s.active.cmd.Process.Pid, "misses", misses, "err", err)
 				if misses >= 3 {
@@ -513,21 +513,21 @@ func (s *supervisor) maybeSwap() {
 		old.stop(drainTimeout + 5*time.Second)
 	}
 	appLog().Info("swapped", "from", from, "to", v)
-	log.Printf("tsp %s now serves (was %s)", v, from)
+	log.Printf("dcp %s now serves (was %s)", v, from)
 }
 
-// restart is tsp restart: a fresh copy of the release serving takes over once it
+// restart is dcp restart: a fresh copy of the release serving takes over once it
 // proves it serves, as a swap does; until then the current one keeps serving. A
 // copy that fails is not set aside (the one serving works): the error says why.
 func (s *supervisor) restart() error {
 	v := s.candidate()
 	if v == "" {
-		return fmt.Errorf("no runnable copy of tsp in %s, so the boot service serves by itself: tsp service install puts one there", binDir(s.dir))
+		return fmt.Errorf("no runnable copy of dcp in %s, so the boot service serves by itself: dcp service install puts one there", binDir(s.dir))
 	}
 	from := s.state.Worker
 	w, err := startWorker(s.dir, s.sk, v)
 	if err != nil {
-		return fmt.Errorf("tsp %s did not start, so the one serving keeps serving: %v", v, err)
+		return fmt.Errorf("dcp %s did not start, so the one serving keeps serving: %v", v, err)
 	}
 	old := s.active
 	s.crashes = nil

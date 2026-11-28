@@ -1,7 +1,7 @@
 # build artifacts
-/tsp
-/tsp.exe
-/tailscale-proxy
+/dcp
+/dcp.exe
+/dev-code-proxy
 /dist/
 /dist-tarball/
 /npm/dist/
@@ -13,7 +13,7 @@ node_modules/
 .remember
 
 # desktop app build artifacts
-desktop/tsp-app
+desktop/dcp-app
 desktop/desktop
 desktop/build/bin/
 desktop/dmgroot/

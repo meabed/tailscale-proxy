@@ -66,7 +66,7 @@ func runDoctor(r Runner, disc *discoverer, cfg discoverConfig, mode Mode) []chec
 			// Advisory: on a tailnet node with MagicDNS (accept-dns) on, *.ts.net
 			// resolves to the tailnet IP, so the public Funnel URL won't reach the
 			// public ingress when opened from that node. Informational only — not a
-			// failure, and not something tsp changes for you (it's a global, machine-
+			// failure, and not something dcp changes for you (it's a global, machine-
 			// wide setting that belongs on the consuming host).
 			if on, known := acceptDNSEnabled(r); known && on {
 				checks = append(checks, check{
@@ -90,7 +90,7 @@ func runDoctor(r Runner, disc *discoverer, cfg discoverConfig, mode Mode) []chec
 	} else {
 		// Zero services is not a failure: the proxy polls on a ticker and picks up
 		// dev servers as they start. Keep preflight passing and surface an advisory
-		// so the user isn't blocked from just leaving tsp running and watching.
+		// so the user isn't blocked from just leaving dcp running and watching.
 		detail := fmt.Sprintf("%d service(s) in %d-%d", len(svcs), cfg.rng.Lo, cfg.rng.Hi)
 		note := ""
 		if len(svcs) == 0 {

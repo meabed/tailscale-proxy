@@ -177,8 +177,8 @@ func TestBuildServices_sameProcessMultiPort(t *testing.T) {
 	}
 }
 
-func TestBuildServices_theTspRunPortWinsOverALowerHMRPort(t *testing.T) {
-	// Vite under tsp run: its app on PORT (4423), its HMR server on a lower port.
+func TestBuildServices_theDcpRunPortWinsOverALowerHMRPort(t *testing.T) {
+	// Vite under dcp run: its app on PORT (4423), its HMR server on a lower port.
 	root := t.TempDir()
 	web := mkProject(t, root, "web-www")
 	ls := []listener{
@@ -186,7 +186,7 @@ func TestBuildServices_theTspRunPortWinsOverALowerHMRPort(t *testing.T) {
 		{Port: 4423, PID: 80265, Comm: "bun", Cwd: web},
 	}
 	if svcs, _ := buildServices(ls, false, nil, map[int]bool{4423: true}); len(svcs) != 1 || svcs[0].Port != 4423 {
-		t.Errorf("the tsp run port should win, got %+v", svcs)
+		t.Errorf("the dcp run port should win, got %+v", svcs)
 	}
 	if svcs, _ := buildServices(ls, false, nil, nil); len(svcs) != 1 || svcs[0].Port != 4206 {
 		t.Errorf("without one, the lowest port stays, got %+v", svcs)

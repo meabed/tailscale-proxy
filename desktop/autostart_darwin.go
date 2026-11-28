@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 )
 
-const autostartLabel = "com.meabed.tailscale-proxy"
+const autostartLabel = "com.meabed.dev-code-proxy"
 
 func autostartPlistPath() (string, error) {
 	home, err := os.UserHomeDir()

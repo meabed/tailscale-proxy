@@ -20,9 +20,9 @@ import (
 	"time"
 )
 
-// The local CA signs the certificates `tsp proxy` presents for *.localhost. Its
+// The local CA signs the certificates `dcp proxy` presents for *.localhost. Its
 // name constraint limits it to localhost names, so even a leaked key cannot sign
-// a certificate for a real domain. Files: ~/.tsp/ca/{ca.pem,ca-key.pem}.
+// a certificate for a real domain. Files: ~/.dcp/ca/{ca.pem,ca-key.pem}.
 
 const (
 	caValidity   = 10 * 365 * 24 * time.Hour
@@ -60,7 +60,7 @@ func ensureCA(dir string) (*localCA, error) {
 		return nil, err
 	}
 	if !ok {
-		return nil, fmt.Errorf("another tsp is creating the local CA in %s", caDir)
+		return nil, fmt.Errorf("another dcp is creating the local CA in %s", caDir)
 	}
 	defer release()
 	if ca, err := loadCA(certPath, keyPath); err == nil {
@@ -80,7 +80,7 @@ func loadCA(certPath, keyPath string) (*localCA, error) {
 	}
 	pair, err := tls.X509KeyPair(certPEM, keyPEM)
 	if err != nil {
-		return nil, fmt.Errorf("reading the local CA in %s: %v (delete that folder to create a new one, then run tsp trust)", filepath.Dir(certPath), err)
+		return nil, fmt.Errorf("reading the local CA in %s: %v (delete that folder to create a new one, then run dcp trust)", filepath.Dir(certPath), err)
 	}
 	cert, err := x509.ParseCertificate(pair.Certificate[0])
 	if err != nil {
@@ -102,7 +102,7 @@ func createCA(certPath, keyPath string) (*localCA, error) {
 	now := time.Now()
 	tmpl := &x509.Certificate{
 		SerialNumber:          randomSerial(),
-		Subject:               pkix.Name{CommonName: "tailscale-proxy local CA (" + host + ")", Organization: []string{"tailscale-proxy"}},
+		Subject:               pkix.Name{CommonName: "dev-code-proxy local CA (" + host + ")", Organization: []string{"dev-code-proxy"}},
 		NotBefore:             now.Add(-time.Hour),
 		NotAfter:              now.Add(caValidity),
 		IsCA:                  true,
@@ -171,7 +171,7 @@ func (i *certIssuer) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certificat
 		name = localTLD // no SNI (an IP, an old client)
 	}
 	if name != localTLD && !strings.HasSuffix(name, "."+localTLD) {
-		return nil, fmt.Errorf("tsp proxy serves only %s names, not %q", localTLD, name)
+		return nil, fmt.Errorf("dcp proxy serves only %s names, not %q", localTLD, name)
 	}
 	return i.leaf(name)
 }

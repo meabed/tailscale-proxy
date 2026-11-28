@@ -1,6 +1,6 @@
 # Use with AI agents
 
-Coding agents start dev servers, call them and hand you links. With tsp they use names instead of ports, find what
+Coding agents start dev servers, call them and hand you links. With dcp they use names instead of ports, find what
 runs with one command, and give you a link you can open from anywhere.
 
 ## Give an agent the prompt
@@ -19,21 +19,21 @@ Add this section to the project's `AGENTS.md` (or `CLAUDE.md`), so every session
 
 | URL | What |
 | --- | --- |
-| [`/llms.txt`](/llms.txt) | What tsp is and a link to each page, in the [llms.txt](https://llmstxt.org) format |
+| [`/llms.txt`](/llms.txt) | What dcp is and a link to each page, in the [llms.txt](https://llmstxt.org) format |
 | [`/llms-full.txt`](/llms-full.txt) | Every page of these docs as one Markdown file |
 
 ## Commands agents rely on
 
 | Command | Gives the agent |
 | --- | --- |
-| `tsp service status` | three ✓/✗ lines and exit 1 when local HTTPS isn't ready |
-| `tsp ls --json` | one entry per app and link: `name`, `port`, `pid`, `source` (`run` or `found`), `dir`, `provider` (`local`, `tailscale`, `cloudflare`), `url`, `state` (`up`, `online`, `not shared`, `exited`), `public` |
-| `tsp url <app> --cloudflare` | just that URL (or `--tailscale`, `--local`), for `curl $(tsp url api --cloudflare)`; exit 1 when it is not online yet |
-| `tsp stop <name\|port> --yes` | the app behind a name or port stopped (SIGTERM, waits 5s; `--force` at once); exit 1 when it still runs |
-| `tsp run <name> -- <cmd...>` | an app at `https://<name>.localhost`, with `PORT` and `HOST` set for it |
-| `tsp share --json` | each provider: `on`, `online`, `base`, and when it is not online the `problem`, `fix` and `docs`; exit 1 when one that is on is not online |
-| `tsp share --check --json` | every online link opened from the outside: DNS, certificate (issuer, expiry), HTTP status, and the step that failed |
-| `tsp doctor` | what either half is missing, each ✗ with the command that fixes it; exit 1 when one fails |
+| `dcp service status` | three ✓/✗ lines and exit 1 when local HTTPS isn't ready |
+| `dcp ls --json` | one entry per app and link: `name`, `port`, `pid`, `source` (`run` or `found`), `dir`, `provider` (`local`, `tailscale`, `cloudflare`), `url`, `state` (`up`, `online`, `not shared`, `exited`), `public` |
+| `dcp url <app> --cloudflare` | just that URL (or `--tailscale`, `--local`), for `curl $(dcp url api --cloudflare)`; exit 1 when it is not online yet |
+| `dcp stop <name\|port> --yes` | the app behind a name or port stopped (SIGTERM, waits 5s; `--force` at once); exit 1 when it still runs |
+| `dcp run <name> -- <cmd...>` | an app at `https://<name>.localhost`, with `PORT` and `HOST` set for it |
+| `dcp share --json` | each provider: `on`, `online`, `base`, and when it is not online the `problem`, `fix` and `docs`; exit 1 when one that is on is not online |
+| `dcp share --check --json` | every online link opened from the outside: DNS, certificate (issuer, expiry), HTTP status, and the step that failed |
+| `dcp doctor` | what either half is missing, each ✗ with the command that fixes it; exit 1 when one fails |
 
 Every command prints what to do next when something is off, so an agent can recover without guessing. Commands that
-need the user (a password for `tsp service install`, a Tailscale sign-in, a Cloudflare token) say so.
+need the user (a password for `dcp service install`, a Tailscale sign-in, a Cloudflare token) say so.

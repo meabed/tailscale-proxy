@@ -17,7 +17,7 @@ func autostartDesktopPath() (string, error) {
 		}
 		dir = filepath.Join(home, ".config")
 	}
-	return filepath.Join(dir, "autostart", "tailscale-proxy.desktop"), nil
+	return filepath.Join(dir, "autostart", "dev-code-proxy.desktop"), nil
 }
 
 func autostartEnabled() bool {
@@ -43,7 +43,7 @@ func enableAutostart() error {
 	}
 	entry := fmt.Sprintf(`[Desktop Entry]
 Type=Application
-Name=Tailscale Proxy
+Name=Dev Code Proxy
 Exec=%s
 X-GNOME-Autostart-enabled=true
 Terminal=false

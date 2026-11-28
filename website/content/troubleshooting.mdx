@@ -3,8 +3,8 @@
 One command checks everything and prints the fix for each problem it finds:
 
 ```bash
-tsp doctor     # Tailscale, Funnel, discovery and each sharing provider; the boot service, the proxy and the trusted CA
-tsp share      # each provider online, or the problem, its fix and a help link
+dcp doctor     # Tailscale, Funnel, discovery and each sharing provider; the boot service, the proxy and the trusted CA
+dcp share      # each provider online, or the problem, its fix and a help link
 ```
 
 Find your symptom below; the rest of the page has the details.
@@ -13,25 +13,25 @@ Find your symptom below; the rest of the page has the details.
 
 | Symptom | Fix |
 | --- | --- |
-| `tsp run` warns "the local HTTPS proxy is not running" | `tsp service install` (it prints the proxy's log when it cannot start) |
-| Browser: "not private"; curl: certificate error | `tsp trust` (macOS: at the screen, not over SSH), then restart the browser |
-| `https://<name>.localhost` can't be reached (no answer, a TLS error) | nothing serves that name: start the app, or check its name with `tsp ls`; a server gets its folder's name unless its config says otherwise ([Pick the name](/local-https#pick-the-name)). `tsp configure --catch-all` makes such names show a page listing what runs |
+| `dcp run` warns "the local HTTPS proxy is not running" | `dcp service install` (it prints the proxy's log when it cannot start) |
+| Browser: "not private"; curl: certificate error | `dcp trust` (macOS: at the screen, not over SSH), then restart the browser |
+| `https://<name>.localhost` can't be reached (no answer, a TLS error) | nothing serves that name: start the app, or check its name with `dcp ls`; a server gets its folder's name unless its config says otherwise ([Pick the name](/local-https#pick-the-name)). `dcp configure --catch-all` makes such names show a page listing what runs |
 | `https://<name>.localhost` answers 404 "nothing runs at" | the catch-all is on and nothing serves that name: the page lists what does run |
-| A server runs but has no name | it listens outside the port range (`tsp configure --ports …`), its runtime isn't a web one (`--all`), discovery is off, or its config was skipped: `tsp ls` and `https://tsp.localhost` say which file and how to fix it |
-| It answers 502 "not answering" | the app is still starting, stopped, or (with `tsp run`) doesn't listen on `$PORT` and `$HOST`; the page shows the port, process and folder |
-| `http://<name>.localhost` doesn't redirect | another program holds port 80 (`tsp doctor` names it), or the boot service predates the redirect: `tsp service install` once |
-| "already runs (pid …)" | stop the other terminal's run, or `tsp run --force` |
-| A port is taken by a server you forgot | `tsp stop <port>` (or the Stop button on `https://tsp.localhost`); `--force` when it ignores the stop |
-| Something was slow or failed earlier | `tsp stats` (per name, p50/p95/p99) and `tsp logs` ([Logs and stats](/logs-and-stats)) |
-| Every `*.localhost` hangs | another program holds port 443: `lsof -nP -iTCP:443 -sTCP:LISTEN` ([Funnel next to the proxy](#funnel-on-443-next-to-tsp-proxy-macos)) |
+| A server runs but has no name | it listens outside the port range (`dcp configure --ports …`), its runtime isn't a web one (`--all`), discovery is off, or its config was skipped: `dcp ls` and `https://dcp.localhost` say which file and how to fix it |
+| It answers 502 "not answering" | the app is still starting, stopped, or (with `dcp run`) doesn't listen on `$PORT` and `$HOST`; the page shows the port, process and folder |
+| `http://<name>.localhost` doesn't redirect | another program holds port 80 (`dcp doctor` names it), or the boot service predates the redirect: `dcp service install` once |
+| "already runs (pid …)" | stop the other terminal's run, or `dcp run --force` |
+| A port is taken by a server you forgot | `dcp stop <port>` (or the Stop button on `https://dcp.localhost`); `--force` when it ignores the stop |
+| Something was slow or failed earlier | `dcp stats` (per name, p50/p95/p99) and `dcp logs` ([Logs and stats](/logs-and-stats)) |
+| Every `*.localhost` hangs | another program holds port 443: `lsof -nP -iTCP:443 -sTCP:LISTEN` ([Funnel next to the proxy](#funnel-on-443-next-to-dcp-proxy-macos)) |
 
 ## Online links (`*.ts.net`, Cloudflare)
 
 | Symptom | Fix |
 | --- | --- |
-| A provider is not online | `tsp share` prints the problem and its fix: [When a link does not open](/share#when-a-link-does-not-open) |
-| A link does not open from outside | `tsp share --check`: DNS, certificate and answer of every link, and the step that failed |
-| `tsp ls` shows no online links | [No services found](#no-services-found) |
+| A provider is not online | `dcp share` prints the problem and its fix: [When a link does not open](/share#when-a-link-does-not-open) |
+| A link does not open from outside | `dcp share --check`: DNS, certificate and answer of every link, and the step that failed |
+| `dcp ls` shows no online links | [No services found](#no-services-found) |
 | A webhook or callback never arrives | it needs a public link (Funnel or Cloudflare), not tailnet-only: [Webhooks](/webhooks#when-the-provider-cant-reach-it) |
 | The page loads without styles | open it through its `/<project>/` link: [A page loads without styles](#a-page-loads-without-styles) |
 | Opens on the phone, not on this Mac | [MagicDNS](#works-from-my-phone-but-not-my-mac-magicdns) |
@@ -53,7 +53,7 @@ request may be answered locally instead of traversing the public Funnel.
 
 ## A page loads without styles
 
-Fixed by cookie route-affinity: visiting `…/<slug>/` sets a `tsp_route` cookie so
+Fixed by cookie route-affinity: visiting `…/<slug>/` sets a `dcp_route` cookie so
 that tab's prefix-less requests (`/_next/...`, `/api/...`, HMR) reach the right
 backend.
 
@@ -68,15 +68,15 @@ This error means the container's DNS can't resolve the name. The fix depends on
 different ways:
 
 - **Funnel (public, default)** — the name is in **public DNS**; any host resolves it.
-- **Serve (`tsp share tailscale on --tailnet`)** — the name only resolves via **MagicDNS inside your
+- **Serve (`dcp share tailscale on --tailnet`)** — the name only resolves via **MagicDNS inside your
   tailnet**, pointing at a `100.x` address only tailnet members can route.
 
-### Container on the same machine as `tsp` (Docker Desktop)
+### Container on the same machine as `dcp` (Docker Desktop)
 
 Skip DNS — talk to the proxy directly by path. Bind it to a reachable address:
 
 ```bash
-tsp --bind 0.0.0.0
+dcp --bind 0.0.0.0
 ```
 
 ```bash
@@ -85,7 +85,7 @@ curl http://host.docker.internal:18443/<slug>/        # Docker Desktop
 # Linux: docker run --add-host=host.docker.internal:host-gateway ...
 ```
 
-`container → host tsp → 127.0.0.1:<service>`, no DNS or tailnet involved.
+`container → host dcp → 127.0.0.1:<service>`, no DNS or tailnet involved.
 
 <Callout type="warning">
   `0.0.0.0` exposes the proxy to your LAN — bind a specific interface (e.g. the
@@ -134,18 +134,18 @@ nslookup your-node.ts.net 8.8.8.8           # NXDOMAIN (not cached yet)
 nslookup your-node.ts.net 100.100.100.100   # resolves via MagicDNS
 ```
 
-`tsp doctor` prints an advisory `magicdns` note whenever the node has `accept-dns`
+`dcp doctor` prints an advisory `magicdns` note whenever the node has `accept-dns`
 on, as a reminder of this gotcha.
 
 The Funnel name **is** in public DNS, so stop MagicDNS from shadowing it on the
-**consuming host** (the remote one — not the machine running `tsp`):
+**consuming host** (the remote one — not the machine running `dcp`):
 
 ```bash
 tailscale set --accept-dns=false      # use public DNS for *.ts.net; re-enable with =true
 dig +short your-node.ts.net @8.8.8.8  # now confirms → 209.177.145.192
 ```
 
-Prefer `tsp` to do it on start (opt-in, off by default)? Pass `tsp --accept-dns=false`.
+Prefer `dcp` to do it on start (opt-in, off by default)? Pass `dcp --accept-dns=false`.
 It persists after exit — revert with `tailscale set --accept-dns=true`.
 
 Don't want to change the host's DNS? Fix only the container — point it at MagicDNS,
@@ -157,10 +157,10 @@ docker run --add-host your-node.ts.net:209.177.145.192 ...    # or skip DNS enti
 ```
 
 <Callout type="info">
-  **Why `tsp` doesn't set `--accept-dns=false` for you:** it's a global, persistent,
+  **Why `dcp` doesn't set `--accept-dns=false` for you:** it's a global, persistent,
   machine-wide Tailscale setting that disables MagicDNS for *every* `*.ts.net` name
   (breaking resolution for your other tailnet nodes), and it belongs on the
-  **consumer** host — usually a different machine from the one running `tsp`. A dev
+  **consumer** host — usually a different machine from the one running `dcp`. A dev
   proxy silently changing your system DNS would be surprising and out of scope, so
   it's a deliberate, reversible step you run yourself.
 </Callout>
@@ -185,22 +185,22 @@ docker run --add-host "your-node.ts.net:100.x.y.z" ...
 
 ## No services found
 
-`tsp` only registers known web runtimes within the port range by default.
+`dcp` only registers known web runtimes within the port range by default.
 
 ```bash
-tsp --ports 3000-9000          # widen the range (single port: --ports 4000)
-tsp --runtimes node,bun,python # add runtimes
-tsp --all                      # every listener, incl. unrecognized binaries
+dcp --ports 3000-9000          # widen the range (single port: --ports 4000)
+dcp --runtimes node,bun,python # add runtimes
+dcp --all                      # every listener, incl. unrecognized binaries
 ```
 
 ## The same project shows on multiple ports / a slug has a `-<port>` suffix
 
-Expected. Within one project folder, `tsp` keeps the process on the **lowest port**
+Expected. Within one project folder, `dcp` keeps the process on the **lowest port**
 as the "main" service (clean slug) and gives any *other* process in the same folder
 a `-<port>` suffix so it stays reachable — e.g. `bun dev` on `:3087` → `myapp/`,
 an aux tool on `:4983` → `myapp-4983/`. A single process on several ports is
 collapsed to its lowest port. Two **distinct** projects sharing a folder name also
-get a `-<port>` suffix. Run `tsp ls` for the canonical slugs.
+get a `-<port>` suffix. Run `dcp ls` for the canonical slugs.
 
 ## `lsof` not found (macOS/Linux)
 
@@ -208,14 +208,14 @@ Install it: `apt install lsof` / `dnf install lsof`. macOS ships it.
 
 ## Funnel still on after a hard kill
 
-A terminal `tsp start` resets on `Ctrl-C`. After `kill -9`, clear it manually:
+A terminal `dcp start` resets on `Ctrl-C`. After `kill -9`, clear it manually:
 
 ```bash
 tailscale funnel reset   # or: tailscale serve reset (for Serve)
 tailscale serve status   # should print "No serve config"
 ```
 
-The local HTTPS proxy's share is meant to stay on; `tsp share tailscale off` removes its entry.
+The local HTTPS proxy's share is meant to stay on; `dcp share tailscale off` removes its entry.
 
 ## `502` upstream error
 
@@ -224,24 +224,24 @@ scans). The body names the failed `127.0.0.1:<port>`; it clears on the next scan
 once the server is back.
 
 <Callout type="info">
-  `tsp start --bg` runs detached and logs to `./tsp.log`. Stop it by `kill`-ing
+  `dcp start --bg` runs detached and logs to `./dcp.log`. Stop it by `kill`-ing
   the printed pid, then `tailscale serve status` to be sure the entry is down.
 </Callout>
-## Funnel on 443 next to `tsp proxy` (macOS)
+## Funnel on 443 next to `dcp proxy` (macOS)
 
-Tailscale.app's Serve/Funnel on `443` listens on every address (`*:443`); `tsp proxy`
+Tailscale.app's Serve/Funnel on `443` listens on every address (`*:443`); `dcp proxy`
 listens on `127.0.0.1:443` and `[::1]:443`. macOS hands local connections to the more
-specific listener, so both run side by side in either start order (`tsp proxy` binds as
-root, before it drops to your user): `https://*.localhost` goes to `tsp proxy`, the
+specific listener, so both run side by side in either start order (`dcp proxy` binds as
+root, before it drops to your user): `https://*.localhost` goes to `dcp proxy`, the
 public `https://<node>.ts.net/<project>/` to the Funnel.
 
 Another local HTTPS proxy that listens on `*:443` itself cannot share the port. If every
-`https://*.localhost` hangs while tsp runs, `lsof -nP -iTCP:443 -sTCP:LISTEN` shows who
+`https://*.localhost` hangs while dcp runs, `lsof -nP -iTCP:443 -sTCP:LISTEN` shows who
 holds it; move the Funnel off 443 with:
 
 ```bash
-tsp share tailscale on --https-port 8443    # tsp's entry moves to 8443
+dcp share tailscale on --https-port 8443    # dcp's entry moves to 8443
 ```
 
-The local proxy port (`port`, default `18443`) must never be the public port: tsp
+The local proxy port (`port`, default `18443`) must never be the public port: dcp
 refuses a `port` equal to `httpsPort`.

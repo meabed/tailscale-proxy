@@ -22,7 +22,7 @@ func TestLocalStatusAndPlanStop_theDesktopAppsView(t *testing.T) {
 
 	var m ProcessMeter
 	st := LocalStatus(&m)
-	if st.Proxy.Running || len(st.Notes) == 0 || !strings.Contains(st.Notes[0], "tsp service install") {
+	if st.Proxy.Running || len(st.Notes) == 0 || !strings.Contains(st.Notes[0], "dcp service install") {
 		t.Errorf("no proxy runs here, so the notes say how to start one: %+v", st)
 	}
 	if len(st.Apps) != 1 {

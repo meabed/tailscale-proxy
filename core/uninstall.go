@@ -11,31 +11,31 @@ import (
 	"strings"
 )
 
-// `tsp uninstall` takes back everything tsp set up on this machine, safe to run
-// again: the Serve/Funnel entry pointing at tsp, the boot service, the local CA's
-// trust, and ~/.tsp. The CLI itself is removed the way it was
+// `dcp uninstall` takes back everything dcp set up on this machine, safe to run
+// again: the Serve/Funnel entry pointing at dcp, the boot service, the local CA's
+// trust, and ~/.dcp. The CLI itself is removed the way it was
 // installed (brew, npm), which it prints; a standalone binary goes with --all.
 
 func uninstallUsage() {
-	fmt.Print(`tsp uninstall — remove everything tsp set up on this machine
+	fmt.Print(`dcp uninstall — remove everything dcp set up on this machine
 
 Usage:
-  tsp uninstall [--yes] [--all]
+  dcp uninstall [--yes] [--all]
 
 Removes, each only if present:
-  the Tailscale Serve/Funnel entry that points at tsp
+  the Tailscale Serve/Funnel entry that points at dcp
   the boot service (the local HTTPS proxy; sudo asks for your password)
   the local CA from the OS trust store (macOS: a dialog at the Mac's screen)
-  ~/.tsp: the CA, running names, the proxy's copy of tsp
-Then prints how to remove the tsp command itself (brew uninstall, npm rm).
+  ~/.dcp: the CA, running names, the proxy's copy of dcp
+Then prints how to remove the dcp command itself (brew uninstall, npm rm).
 
 Flags:
   --yes   don't ask first (needed without a terminal)
-  --all   also config.json, and a standalone tsp binary itself
+  --all   also config.json, and a standalone dcp binary itself
 
 Examples:
-  tsp uninstall           # asks, then removes; run it again any time, it is safe
-  tsp uninstall --yes --all
+  dcp uninstall           # asks, then removes; run it again any time, it is safe
+  dcp uninstall --yes --all
 `)
 }
 
@@ -74,10 +74,10 @@ func cmdUninstall(argv []string) int {
 	}
 	if !*yes {
 		if !stdinIsTerminal() {
-			fmt.Fprintln(os.Stderr, "tsp uninstall: add --yes to remove without asking (no terminal to ask in)")
+			fmt.Fprintln(os.Stderr, "dcp uninstall: add --yes to remove without asking (no terminal to ask in)")
 			return 2
 		}
-		fmt.Print("Remove tsp's boot service, its CA from the trust store, and ~/.tsp? [y/N] ")
+		fmt.Print("Remove dcp's boot service, its CA from the trust store, and ~/.dcp? [y/N] ")
 		answer, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 		if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
 			fmt.Println("Nothing removed.")
@@ -91,13 +91,13 @@ func cmdUninstall(argv []string) int {
 	ok = uninstallState(dir, *all) && ok
 	uninstallBinary(*all)
 	if !ok {
-		fmt.Println("\nSome steps failed: fix the ✗ lines, then run tsp uninstall again (it skips what is gone).")
+		fmt.Println("\nSome steps failed: fix the ✗ lines, then run dcp uninstall again (it skips what is gone).")
 		return 1
 	}
 	return 0
 }
 
-// uninstallExposure removes the Serve/Funnel entry when it points at tsp's local
+// uninstallExposure removes the Serve/Funnel entry when it points at dcp's local
 // proxy port; anyone else's entry stays.
 func uninstallExposure() bool {
 	if _, err := lookPath("tailscale"); err != nil {
@@ -107,7 +107,7 @@ func uninstallExposure() bool {
 	target := "127.0.0.1:" + strconv.Itoa(cfg.Port)
 	out, _, err := serviceRunner.Run("tailscale", "serve", "status")
 	if err != nil || !strings.Contains(out, target) {
-		return uninstallStep(true, true, "Tailscale Serve/Funnel: no entry points at tsp", "")
+		return uninstallStep(true, true, "Tailscale Serve/Funnel: no entry points at dcp", "")
 	}
 	for _, m := range []Mode{ModeFunnel, ModeServe} {
 		if err := exposeReset(serviceRunner, m); err != nil {
@@ -117,7 +117,7 @@ func uninstallExposure() bool {
 	return uninstallStep(true, false, "Tailscale Serve/Funnel entry removed (it pointed at "+target+")", "")
 }
 
-// uninstallService removes the boot service through `tsp service uninstall` (sudo).
+// uninstallService removes the boot service through `dcp service uninstall` (sudo).
 func uninstallService() bool {
 	s, supported := servicePlatform()
 	if !supported || !s.installed() {
@@ -126,11 +126,11 @@ func uninstallService() bool {
 	code, done := elevate([]string{"uninstall"}, "removing the boot service")
 	if !done {
 		if err := s.uninstall(serviceRunner); err != nil {
-			return uninstallStep(false, false, "boot service: "+err.Error(), "sudo tsp service uninstall")
+			return uninstallStep(false, false, "boot service: "+err.Error(), "sudo dcp service uninstall")
 		}
 		code = 0
 	}
-	return uninstallStep(code == 0, false, "boot service removed: nothing answers https://*.localhost now", "sudo tsp service uninstall")
+	return uninstallStep(code == 0, false, "boot service removed: nothing answers https://*.localhost now", "sudo dcp service uninstall")
 }
 
 // untrustCommands returns the commands that take the CA out of the OS trust store
@@ -143,12 +143,12 @@ func untrustCommands(goos, caPath, home string, root bool) [][]string {
 		if caPath != "" {
 			cmds = append(cmds, []string{"security", "remove-trusted-cert", caPath})
 		}
-		return append(cmds, []string{"security", "delete-certificate", "-c", "tailscale-proxy local CA", keychain})
+		return append(cmds, []string{"security", "delete-certificate", "-c", "dev-code-proxy local CA", keychain})
 	case "windows":
-		return [][]string{{"certutil", "-user", "-delstore", "Root", "tailscale-proxy local CA"}}
+		return [][]string{{"certutil", "-user", "-delstore", "Root", "dev-code-proxy local CA"}}
 	}
 	cmds := [][]string{
-		{"rm", "-f", "/usr/local/share/ca-certificates/tailscale-proxy-ca.crt", "/etc/pki/ca-trust/source/anchors/tailscale-proxy-ca.pem"},
+		{"rm", "-f", "/usr/local/share/ca-certificates/dev-code-proxy-ca.crt", "/etc/pki/ca-trust/source/anchors/dev-code-proxy-ca.pem"},
 	}
 	if _, err := lookPath("update-ca-certificates"); err == nil {
 		cmds = append(cmds, []string{"update-ca-certificates", "--fresh"})
@@ -171,19 +171,19 @@ func uninstallTrust(dir string) bool {
 	}
 	if runtime.GOOS == "darwin" && os.Getenv("SSH_CONNECTION") != "" {
 		return uninstallStep(false, false, "local CA still trusted: macOS asks for that in a dialog at the Mac's screen",
-			"run `tsp uninstall` in a terminal there, or remove \"tailscale-proxy local CA\" in Keychain Access")
+			"run `dcp uninstall` in a terminal there, or remove \"dev-code-proxy local CA\" in Keychain Access")
 	}
 	home, _ := os.UserHomeDir()
 	for _, c := range untrustCommands(runtime.GOOS, ca.certPEM, home, geteuid() == 0) {
 		if err := interactive(c); err != nil && c[len(c)-1] != "update-ca-trust" {
 			return uninstallStep(false, false, "local CA: "+strings.Join(c, " ")+": "+err.Error(),
-				`remove "tailscale-proxy local CA" from the trust store by hand (Keychain Access on macOS)`)
+				`remove "dev-code-proxy local CA" from the trust store by hand (Keychain Access on macOS)`)
 		}
 	}
 	return uninstallStep(true, false, "local CA removed from the OS trust store", "")
 }
 
-// uninstallState deletes ~/.tsp, keeping config.json unless all.
+// uninstallState deletes ~/.dcp, keeping config.json unless all.
 func uninstallState(dir string, all bool) bool {
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
@@ -209,8 +209,8 @@ func uninstallState(dir string, all bool) bool {
 	return uninstallStep(true, false, dir+" removed", "")
 }
 
-// uninstallBinary removes a standalone tsp with --all, and otherwise says how the
-// tsp command goes, the way it was installed.
+// uninstallBinary removes a standalone dcp with --all, and otherwise says how the
+// dcp command goes, the way it was installed.
 func uninstallBinary(all bool) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -221,20 +221,20 @@ func uninstallBinary(all bool) {
 	}
 	switch installMethod(exe) {
 	case "brew":
-		fmt.Println("\nLast step, the tsp command: brew uninstall tsp")
+		fmt.Println("\nLast step, the dcp command: brew uninstall dcp")
 	case "npm":
-		fmt.Println("\nLast step, the tsp command: npm rm -g tailscale-proxy")
+		fmt.Println("\nLast step, the dcp command: npm rm -g dev-code-proxy")
 	case "npx":
-		fmt.Println("\nNothing else: npx keeps no tsp installed.")
+		fmt.Println("\nNothing else: npx keeps no dcp installed.")
 	default:
 		if !all {
-			fmt.Println("\nLast step, the tsp command: rm " + exe + "   (or tsp uninstall --all)")
+			fmt.Println("\nLast step, the dcp command: rm " + exe + "   (or dcp uninstall --all)")
 			return
 		}
 		if err := os.Remove(exe); err != nil {
-			uninstallStep(false, false, "tsp binary "+exe+": "+err.Error(), "rm "+exe)
+			uninstallStep(false, false, "dcp binary "+exe+": "+err.Error(), "rm "+exe)
 			return
 		}
-		uninstallStep(true, false, "tsp binary "+exe+" removed", "")
+		uninstallStep(true, false, "dcp binary "+exe+" removed", "")
 	}
 }

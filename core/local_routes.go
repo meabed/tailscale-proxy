@@ -16,10 +16,10 @@ import (
 	"time"
 )
 
-// Local HTTPS names: `tsp run` starts an app on a free port and registers
-// <name> → port here; `tsp proxy` serves https://<name>.localhost from it.
-// Each route is <name>.json in ~/.tsp/routes, written atomically by
-// its `tsp run`, which holds <name>.lock for as long as it runs. The lock is the
+// Local HTTPS names: `dcp run` starts an app on a free port and registers
+// <name> → port here; `dcp proxy` serves https://<name>.localhost from it.
+// Each route is <name>.json in ~/.dcp/routes, written atomically by
+// its `dcp run`, which holds <name>.lock for as long as it runs. The lock is the
 // proof of life: the OS drops it when the run ends in any way (kill -9, a crash,
 // a reboot), so a route without a held lock is dead and is removed, under that
 // same lock, by whoever reads it next. Claiming the lock is also what makes a
@@ -27,7 +27,7 @@ import (
 
 const (
 	localTLD     = "localhost"
-	localPortMin = 4000 // app ports `tsp run` hands out: localPortMin..localPortMax
+	localPortMin = 4000 // app ports `dcp run` hands out: localPortMin..localPortMax
 	localPortMax = 4999
 )
 
@@ -35,12 +35,12 @@ const (
 type localRoute struct {
 	Name    string `json:"name"`              // e.g. "workspace-api.help-ai" → https://workspace-api.help-ai.localhost
 	Port    int    `json:"port"`              // the app's port
-	PID     int    `json:"pid"`               // tsp run's process (run), or the server's own (found)
+	PID     int    `json:"pid"`               // dcp run's process (run), or the server's own (found)
 	Dir     string `json:"dir"`               // where it runs (shown in lists)
-	Source  string `json:"source,omitempty"`  // "run" (tsp run) or "found" (discovered); not in route files
+	Source  string `json:"source,omitempty"`  // "run" (dcp run) or "found" (discovered); not in route files
 	Runtime string `json:"runtime,omitempty"` // found routes: node, python, …
 	Host    string `json:"-"`                 // found routes: the address it listens on (default 127.0.0.1)
-	Slug    string `json:"slug,omitempty"`    // its online path (tsp shares it at /<slug>/); not in route files
+	Slug    string `json:"slug,omitempty"`    // its online path (dcp shares it at /<slug>/); not in route files
 	Share   string `json:"share,omitempty"`   // the project's share setting; not in route files
 }
 
@@ -50,7 +50,7 @@ const (
 	sourceFound = "found"
 )
 
-// URL is the route's HTTPS address behind `tsp proxy` on 443.
+// URL is the route's HTTPS address behind `dcp proxy` on 443.
 func (r localRoute) URL() string { return "https://" + r.Name + "." + localTLD }
 
 var nameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$`)
@@ -61,7 +61,7 @@ func validateName(name string) error {
 		return fmt.Errorf("invalid name %q: use lowercase letters, digits and dashes, labels joined by dots (e.g. workspace-api.help-ai)", name)
 	}
 	if strings.HasSuffix(name, "."+localTLD) || name == localTLD {
-		return fmt.Errorf("invalid name %q: leave out .%s (tsp adds it)", name, localTLD)
+		return fmt.Errorf("invalid name %q: leave out .%s (dcp adds it)", name, localTLD)
 	}
 	if why, ok := reservedNames[name]; ok {
 		return fmt.Errorf("the name %q is reserved: %s. Pick another (e.g. %s.app)", name, why, name)

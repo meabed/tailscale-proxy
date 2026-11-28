@@ -12,7 +12,7 @@ import (
 )
 
 // Version is injected at build time via
-// -ldflags "-X github.com/meabed/tailscale-proxy/core.Version=...".
+// -ldflags "-X github.com/meabed/dev-code-proxy/core.Version=...".
 var Version = "dev"
 
 // Run dispatches the subcommand and returns a process exit code. With no
@@ -84,10 +84,10 @@ func Run(argv []string) int {
 	}
 }
 
-// beforeCommand runs ahead of every command a person types: it copies this tsp in
+// beforeCommand runs ahead of every command a person types: it copies this dcp in
 // as the local HTTPS proxy when it is newer (the proxy restarts on it, no sudo),
 // and in a terminal says once a day when a newer release is out. It never touches
-// the network itself: a background `tsp update-check` refreshes update.json.
+// the network itself: a background `dcp update-check` refreshes update.json.
 func beforeCommand(argv []string) {
 	cmd := ""
 	if len(argv) > 0 {
@@ -111,9 +111,9 @@ func beforeCommand(argv []string) {
 	quiet := !stderrIsTerminal() || slices.Contains(argv, "--json") || cmd == "-v" || cmd == "--version" || cmd == "version"
 	if copied && err == nil && !quiet {
 		if s, ok := servicePlatform(); ok && s.selfUpdating() {
-			fmt.Fprintf(os.Stderr, "tsp: the local HTTPS proxy moves to tsp %s by itself (no sudo)\n", Version)
+			fmt.Fprintf(os.Stderr, "dcp: the local HTTPS proxy moves to dcp %s by itself (no sudo)\n", Version)
 		} else if ok && s.installed() {
-			fmt.Fprintln(os.Stderr, "tsp: `tsp service install` once (sudo) makes the local HTTPS proxy update itself")
+			fmt.Fprintln(os.Stderr, "dcp: `dcp service install` once (sudo) makes the local HTTPS proxy update itself")
 		}
 	}
 	if quiet || !autoUpdateEnabled() || cmd == "update" {
@@ -125,11 +125,11 @@ func beforeCommand(argv []string) {
 		spawnUpdateCheck(self)
 	}
 	if line := updateNotice(dir, self, time.Now()); line != "" {
-		fmt.Fprintln(os.Stderr, "tsp: "+line)
+		fmt.Fprintln(os.Stderr, "dcp: "+line)
 	}
 }
 
-// spawnUpdateCheck starts `tsp update-check` detached, its output discarded.
+// spawnUpdateCheck starts `dcp update-check` detached, its output discarded.
 func spawnUpdateCheck(self string) {
 	cmd := exec.Command(self, "update-check")
 	cmd.SysProcAttr = detachSysProcAttr()

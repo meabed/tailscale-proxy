@@ -33,13 +33,13 @@ func testService(t *testing.T, kind string) (serviceSystem, string) {
 	checkRootOnlyPath = func(string) error { return nil } // temp dirs belong to the user
 	t.Cleanup(func() { checkRootOnlyPath = orig })
 	dir := t.TempDir()
-	src := filepath.Join(dir, "tsp-src")
+	src := filepath.Join(dir, "dcp-src")
 	_ = os.WriteFile(src, []byte("#!/bin/sh\n"), 0o755)
 	return serviceSystem{
 		kind:     kind,
 		unitPath: filepath.Join(dir, "unit"),
-		binPath:  filepath.Join(dir, "lib", "tailscale-proxy", "tsp"),
-		logPath:  "/var/log/tailscale-proxy.log",
+		binPath:  filepath.Join(dir, "lib", "dev-code-proxy", "dcp"),
+		logPath:  "/var/log/dev-code-proxy.log",
 	}, src
 }
 
@@ -53,7 +53,7 @@ func TestServiceUnit_launchd(t *testing.T) {
 		"<string>" + s.binPath + "</string>",
 		"<string>proxy</string>", "<string>--uid</string>", "<string>501</string>", "<string>20</string>",
 		"<string>/Users/me &amp; co</string>",
-		"<key>KeepAlive</key>", "<key>RunAtLoad</key>", "/var/log/tailscale-proxy.log",
+		"<key>KeepAlive</key>", "<key>RunAtLoad</key>", "/var/log/dev-code-proxy.log",
 	} {
 		if !strings.Contains(u, want) {
 			t.Errorf("plist lacks %q:\n%s", want, u)
@@ -192,25 +192,25 @@ func TestServiceInstallUninstall_systemd(t *testing.T) {
 	if err := s.install(r, src, testUser); err != nil {
 		t.Fatal(err)
 	}
-	want := "systemctl daemon-reload; systemctl enable tailscale-proxy.service; systemctl restart tailscale-proxy.service"
+	want := "systemctl daemon-reload; systemctl enable dev-code-proxy.service; systemctl restart dev-code-proxy.service"
 	if got := strings.Join(r.calls, "; "); got != want {
 		t.Errorf("commands = %s", got)
 	}
 	r.calls = nil
 	_ = s.install(r, src, testUser) // unchanged unit: no reload
-	if got := strings.Join(r.calls, "; "); got != "systemctl enable tailscale-proxy.service; systemctl restart tailscale-proxy.service" {
+	if got := strings.Join(r.calls, "; "); got != "systemctl enable dev-code-proxy.service; systemctl restart dev-code-proxy.service" {
 		t.Errorf("unchanged install = %s", got)
 	}
 	r.calls = nil
 	_ = s.uninstall(r)
-	if got := strings.Join(r.calls, "; "); got != "systemctl disable --now tailscale-proxy.service; systemctl daemon-reload" {
+	if got := strings.Join(r.calls, "; "); got != "systemctl disable --now dev-code-proxy.service; systemctl daemon-reload" {
 		t.Errorf("uninstall commands = %s", got)
 	}
 }
 
 func TestServiceInstall_errors(t *testing.T) {
 	s, src := testService(t, "systemd")
-	r := &recRunner{fail: map[string]bool{"systemctl enable tailscale-proxy.service": true}}
+	r := &recRunner{fail: map[string]bool{"systemctl enable dev-code-proxy.service": true}}
 	err := s.install(r, src, testUser)
 	if err == nil || !strings.Contains(err.Error(), "systemctl enable") || !strings.Contains(err.Error(), "boom") {
 		t.Errorf("err = %v, want the failing command and its stderr", err)
@@ -312,14 +312,14 @@ func TestCmdServiceStatus_notSetUp(t *testing.T) {
 	if code != 1 {
 		t.Errorf("status with nothing installed = %d, want 1", code)
 	}
-	if !strings.Contains(out, "✗ local HTTPS proxy not running\n    → tsp service install") || strings.Contains(out, "pid 0") {
+	if !strings.Contains(out, "✗ local HTTPS proxy not running\n    → dcp service install") || strings.Contains(out, "pid 0") {
 		t.Errorf("status output:\n%s", out)
 	}
 }
 
 func TestCmdServiceStatus_proxyRunning(t *testing.T) {
 	home, _ := isolate(t)
-	dir := filepath.Join(home, ".tsp")
+	dir := filepath.Join(home, ".dcp")
 	_ = os.MkdirAll(dir, 0o755)
 	data, _ := json.Marshal(proxyState{PID: 41, Worker: 42, Version: Version, Port: 443, Mode: "worker"})
 	_ = os.WriteFile(proxyStatePath(dir), data, 0o644)
@@ -327,7 +327,7 @@ func TestCmdServiceStatus_proxyRunning(t *testing.T) {
 	defer release()
 	s, _ := testService(t, "launchd")
 	out := captureStdout(t, func() { cmdServiceStatus(s, true) })
-	if !strings.Contains(out, "\n✓ proxy running (tsp "+Version+", pid 42, port 443)\n") {
+	if !strings.Contains(out, "\n✓ proxy running (dcp "+Version+", pid 42, port 443)\n") {
 		t.Errorf("status output:\n%s", out)
 	}
 }
@@ -372,7 +372,7 @@ func TestCmdServiceInstall_setsUpAsTheCaller(t *testing.T) {
 	home, _ := isolate(t)
 	t.Setenv("SSH_CONNECTION", "1") // macOS: leave the keychain dialog as a next step
 	ran := pinSystem(t, 501, &recRunner{})
-	dir := filepath.Join(home, ".tsp")
+	dir := filepath.Join(home, ".dcp")
 	sudoStartsProxy(t, dir, ran)
 	s, _ := testService(t, "launchd")
 	code := 0
@@ -384,7 +384,7 @@ func TestCmdServiceInstall_setsUpAsTheCaller(t *testing.T) {
 	if !strings.Contains(got, " service install --uid ") || !strings.HasSuffix(got, "--home "+home) {
 		t.Errorf("sudo argv = %s", got)
 	}
-	if !strings.Contains(out, "→ installing the local HTTPS proxy as a boot service") || !strings.Contains(out, "✓ local HTTPS proxy running (tsp "+Version+", pid 42") {
+	if !strings.Contains(out, "→ installing the local HTTPS proxy as a boot service") || !strings.Contains(out, "✓ local HTTPS proxy running (dcp "+Version+", pid 42") {
 		t.Errorf("output:\n%s", out)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "ca", "ca.pem")); err != nil {
@@ -403,7 +403,7 @@ func TestCmdServiceInstall_upToDateNeedsNoSudo(t *testing.T) {
 	home, _ := isolate(t)
 	t.Setenv("SSH_CONNECTION", "1")
 	ran := pinSystem(t, 501, &recRunner{})
-	dir := filepath.Join(home, ".tsp")
+	dir := filepath.Join(home, ".dcp")
 	_ = os.MkdirAll(dir, 0o755)
 	data, _ := json.Marshal(proxyState{PID: 6, Worker: 7, Version: Version, Port: 443, Mode: "worker"})
 	_ = os.WriteFile(proxyStatePath(dir), data, 0o644)
@@ -420,7 +420,7 @@ func TestCmdServiceInstall_upToDateNeedsNoSudo(t *testing.T) {
 			t.Errorf("the boot service was reinstalled although everything is current: %v", c)
 		}
 	}
-	if !strings.Contains(out, "✓ local HTTPS proxy running (tsp "+Version+", pid 7, port 443); it updates itself") {
+	if !strings.Contains(out, "✓ local HTTPS proxy running (dcp "+Version+", pid 7, port 443); it updates itself") {
 		t.Errorf("output:\n%s", out)
 	}
 }
@@ -452,7 +452,7 @@ func TestSetupReason(t *testing.T) {
 	}
 	_ = copyExecutable(src, s.binPath)
 	_ = os.WriteFile(s.unitPath, []byte("old"), 0o644)
-	if got := setupReason(s, testUser, proxyState{}, false); !strings.HasPrefix(got, "updating the boot service to this tsp's supervisor") {
+	if got := setupReason(s, testUser, proxyState{}, false); !strings.HasPrefix(got, "updating the boot service to this dcp's supervisor") {
 		t.Errorf("old unit: %s", got)
 	}
 	_ = os.WriteFile(s.unitPath, []byte(s.unit(testUser)), 0o644)
@@ -516,7 +516,7 @@ func TestCmdServiceInstall_asRoot(t *testing.T) {
 	if code := cmdServiceInstall(s, []string{"--bogus"}); code != 2 {
 		t.Errorf("bad flag = %d, want 2", code)
 	}
-	r.fail = map[string]bool{"systemctl restart tailscale-proxy.service": true}
+	r.fail = map[string]bool{"systemctl restart dev-code-proxy.service": true}
 	if code := cmdServiceInstall(s, []string{"--uid", "1000", "--gid", "1000", "--home", "/home/me"}); code != 1 {
 		t.Errorf("failing systemctl = %d, want 1", code)
 	}
@@ -547,8 +547,8 @@ func TestCmdService_uninstall(t *testing.T) {
 
 func TestHealProxy_outsideATerminalOnlyWarns(t *testing.T) {
 	home, _ := isolate(t)
-	stderr := captureStderr(t, func() { healProxy(filepath.Join(home, ".tsp"), localRoute{Name: "api"}) })
-	if !strings.Contains(stderr, "https://api.localhost will not answer: tsp service install") {
+	stderr := captureStderr(t, func() { healProxy(filepath.Join(home, ".dcp"), localRoute{Name: "api"}) })
+	if !strings.Contains(stderr, "https://api.localhost will not answer: dcp service install") {
 		t.Errorf("stderr:\n%s", stderr)
 	}
 }
@@ -562,7 +562,7 @@ func TestCmdService_status(t *testing.T) {
 
 func TestLocalHTTPSChecks_outdatedProxyNotes(t *testing.T) {
 	home, _ := isolate(t)
-	dir := filepath.Join(home, ".tsp")
+	dir := filepath.Join(home, ".dcp")
 	_ = os.MkdirAll(dir, 0o755)
 	data, _ := json.Marshal(proxyState{PID: 41, Worker: 42, Version: "0.0.1", Port: 443, Mode: "worker"})
 	_ = os.WriteFile(proxyStatePath(dir), data, 0o644)
@@ -575,7 +575,7 @@ func TestLocalHTTPSChecks_outdatedProxyNotes(t *testing.T) {
 	}
 	for _, c := range checks {
 		if strings.HasPrefix(c.Name, "proxy running") {
-			if Version != "dev" && !strings.Contains(c.Note, "tsp service install moves it") {
+			if Version != "dev" && !strings.Contains(c.Note, "dcp service install moves it") {
 				t.Errorf("outdated proxy note = %q", c.Note)
 			}
 			return
@@ -584,11 +584,11 @@ func TestLocalHTTPSChecks_outdatedProxyNotes(t *testing.T) {
 	t.Errorf("no proxy check in %+v", checks)
 }
 
-func TestAutoUpdateCheck_neverShowsAnOlderLatestThanThisTsp(t *testing.T) {
+func TestAutoUpdateCheck_neverShowsAnOlderLatestThanThisDcp(t *testing.T) {
 	dir := t.TempDir()
 	defer func(v string) { Version = v }(Version)
 	Version = "1.14.0"
-	t.Setenv("TSP_NO_UPDATE", "")
+	t.Setenv("DCP_NO_UPDATE", "")
 	t.Setenv("CI", "")
 	now := time.Now()
 	saveUpdateState(dir, updateState{CheckedAt: now.Add(-time.Hour), Latest: "v1.13.0"})

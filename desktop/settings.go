@@ -5,11 +5,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/meabed/tailscale-proxy/core"
+	"github.com/meabed/dev-code-proxy/core"
 )
 
-// settingsRows is the Settings submenu: every setting of ~/.tsp/config.json
-// (the CLI's `tsp configure`), grouped by what it changes. Values with many
+// settingsRows is the Settings submenu: every setting of ~/.dcp/config.json
+// (the CLI's `dcp configure`), grouped by what it changes. Values with many
 // possibilities offer the common ones, plus the current one when it is not.
 
 var (
@@ -65,8 +65,8 @@ func (u *ui) settingsRows(cfg core.Config) row {
 		),
 
 		heading("https://*.localhost"),
-		flag("Name Every Dev Server Found", cfg.Discover, func(c *core.Config, v bool) { c.Discover = v }).withTip("Off: only apps started with tsp run get a name"),
-		flag("Dashboard at tsp.localhost", cfg.LocalDashboard, func(c *core.Config, v bool) { c.LocalDashboard = v }),
+		flag("Name Every Dev Server Found", cfg.Discover, func(c *core.Config, v bool) { c.Discover = v }).withTip("Off: only apps started with dcp run get a name"),
+		flag("Dashboard at dcp.localhost", cfg.LocalDashboard, func(c *core.Config, v bool) { c.LocalDashboard = v }),
 		flag("Answer Names Nothing Serves", cfg.LocalCatchAll, func(c *core.Config, v bool) { c.LocalCatchAll = v }).withTip("On: a page that lists what runs. Off: no answer, as if nothing listened"),
 		group("Request Log",
 			choice("Errors and Slow Requests", cfg.LocalRequestLog == "errors", set(func(c *core.Config) { c.LocalRequestLog = "errors" })),

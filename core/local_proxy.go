@@ -23,13 +23,13 @@ import (
 	"time"
 )
 
-// `tsp proxy` serves https://<name>.localhost on 127.0.0.1:443 and [::1]:443,
-// routing by host to the port `tsp run` registered. Three ways it runs:
+// `dcp proxy` serves https://<name>.localhost on 127.0.0.1:443 and [::1]:443,
+// routing by host to the port `dcp run` registered. Three ways it runs:
 //   - the boot service (--uid/--gid/--home, as root): it binds 443, drops to the
 //     user for good and stays as the supervisor, holding the sockets and running
-//     the user's own tsp as its worker (supervisor_unix.go);
-//   - a worker the supervisor started (the sockets inherited, TSP_READY_FD set);
-//   - in a terminal (`tsp proxy --port 8443`): it serves by itself.
+//     the user's own dcp as its worker (supervisor_unix.go);
+//   - a worker the supervisor started (the sockets inherited, DCP_READY_FD set);
+//   - in a terminal (`dcp proxy --port 8443`): it serves by itself.
 
 const (
 	localProxyPort = 443
@@ -47,13 +47,13 @@ type sockets struct {
 type localRouteKey struct{}
 
 // healthName is the name a proxy answers itself, for its readiness check.
-const healthName = "tsp-health"
+const healthName = "dcp-health"
 
 // newLocalHandler proxies <name>.localhost to the registered app port. The app
 // sees the original Host (its configured URL) and X-Forwarded-Proto: https. Every
 // response is counted in m, and logged per the RequestLog option.
-// Names come from tsp run (reg) first, then from what the watcher found (w, nil
-// when discovery is off). tsp.localhost is the dashboard (dir's state, the names,
+// Names come from dcp run (reg) first, then from what the watcher found (w, nil
+// when discovery is off). dcp.localhost is the dashboard (dir's state, the names,
 // m's traffic).
 func newLocalHandler(dir string, reg *localRegistry, w *localWatcher, m *proxyMetrics, opts func() localOptions) http.Handler {
 	proxy := &httputil.ReverseProxy{
@@ -111,7 +111,7 @@ func newLocalHandler(dir string, reg *localRegistry, w *localWatcher, m *proxyMe
 		} else if o.CatchAll {
 			writeNotFound(mw, r, allRoutes(reg, w), name, o.boardURL())
 		} else { // only a client that sent another name in TLS gets here
-			http.Error(mw, "tsp: no app at this name", http.StatusMisdirectedRequest)
+			http.Error(mw, "dcp: no app at this name", http.StatusMisdirectedRequest)
 		}
 		status, ttfb := mw.result()
 		m.record(key, status, ttfb, mw.bytes, mw.failed)
@@ -121,7 +121,7 @@ func newLocalHandler(dir string, reg *localRegistry, w *localWatcher, m *proxyMe
 
 // lookupWithParents resolves name, else its nearest registered parent:
 // acme.help-chat → help-chat, so one app serves every <tenant>.<name>.localhost.
-// A tsp run route wins over a found one of the same name.
+// A dcp run route wins over a found one of the same name.
 func lookupWithParents(reg *localRegistry, w *localWatcher, name string) (localRoute, bool) {
 	for n := name; n != ""; _, n, _ = strings.Cut(n, ".") {
 		if rt, ok := reg.lookup(n); ok {
@@ -135,7 +135,7 @@ func lookupWithParents(reg *localRegistry, w *localWatcher, name string) (localR
 	return localRoute{}, false
 }
 
-// allRoutes is every name served: tsp run's, then the found ones no run holds.
+// allRoutes is every name served: dcp run's, then the found ones no run holds.
 func allRoutes(reg *localRegistry, w *localWatcher) []localRoute {
 	out := reg.list()
 	held := map[string]bool{}
@@ -152,8 +152,8 @@ func allRoutes(reg *localRegistry, w *localWatcher) []localRoute {
 	return withSlugs(out, w.slugsNow())
 }
 
-// proxyState is ~/.tsp/proxy.json: which proxy serves this user's names. The
-// supervisor (or a standalone `tsp proxy`) holds proxy.lock while it runs and
+// proxyState is ~/.dcp/proxy.json: which proxy serves this user's names. The
+// supervisor (or a standalone `dcp proxy`) holds proxy.lock while it runs and
 // rewrites the file on every change: a swap, a rollback, a fallback.
 type proxyState struct {
 	PID       int       `json:"pid"`                 // the supervisor (or standalone proxy)
@@ -170,7 +170,7 @@ type proxyState struct {
 	HTTPError string    `json:"httpError,omitempty"` // why port 80 could not be bound
 }
 
-// outdated reports whether the running proxy is an older tsp than this one.
+// outdated reports whether the running proxy is an older dcp than this one.
 func (st proxyState) outdated() bool { return Version != "dev" && versionLess(st.Version, Version) }
 
 func proxyStatePath(dir string) string { return filepath.Join(dir, "proxy.json") }
@@ -208,16 +208,16 @@ func listenLoopback(port int) ([]net.Listener, error) {
 }
 
 func proxyUsage() {
-	fmt.Print(`tsp proxy — serve https://<name>.localhost for the apps "tsp run" starts
+	fmt.Print(`dcp proxy — serve https://<name>.localhost for the apps "dcp run" starts
 
 Usage:
-  tsp proxy [flags]     (the boot service runs this; see "tsp service install")
+  dcp proxy [flags]     (the boot service runs this; see "dcp service install")
 
 Flags:
   --port <n>     HTTPS port on 127.0.0.1 and [::1]   (default 443, needs root)
   --uid <n>      Started as root: run as this user after binding the port
   --gid <n>      That user's group
-  --home <dir>   That user's home (where ~/.tsp lives)
+  --home <dir>   That user's home (where ~/.dcp lives)
 `)
 }
 
@@ -243,7 +243,7 @@ func cmdProxy(argv []string) int {
 
 	inh, err := inheritedSockets()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "tsp proxy:", err)
+		fmt.Fprintln(os.Stderr, "dcp proxy:", err)
 		return 1
 	}
 	if inh.ok {
@@ -253,9 +253,9 @@ func cmdProxy(argv []string) int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "cannot listen on 127.0.0.1:%d: %v\n", *port, err)
 		if *port < 1024 && os.Geteuid() != 0 {
-			fmt.Fprintln(os.Stderr, "Ports below 1024 need root: install the boot service with `tsp service install`.")
+			fmt.Fprintln(os.Stderr, "Ports below 1024 need root: install the boot service with `dcp service install`.")
 		} else {
-			fmt.Fprintln(os.Stderr, "Another proxy holds it (a second tsp proxy?): `lsof -nP -iTCP:443 -sTCP:LISTEN` shows which.")
+			fmt.Fprintln(os.Stderr, "Another proxy holds it (a second dcp proxy?): `lsof -nP -iTCP:443 -sTCP:LISTEN` shows which.")
 		}
 		return 1
 	}
@@ -316,7 +316,7 @@ func newLocalServer(dir string) (*localServer, error) {
 	// site there, as if nothing listened (the catch-all off, the dashboard off).
 	srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 		if name := nameFromHost(hello.ServerName); !answers(reg, w, opts.get(), name) {
-			return nil, fmt.Errorf("tsp answers no app at %q", hello.ServerName)
+			return nil, fmt.Errorf("dcp answers no app at %q", hello.ServerName)
 		}
 		return iss.GetCertificate(hello)
 	}}
@@ -328,7 +328,7 @@ func newLocalServer(dir string) (*localServer, error) {
 }
 
 // reload reads config.json again, looks for dev servers now and syncs sharing
-// online with Cloudflare (tsp reload).
+// online with Cloudflare (dcp reload).
 func (ls *localServer) reload() {
 	ls.opts.reload()
 	ls.opts.get()
@@ -429,7 +429,7 @@ func (ls *localServer) shutdown(d time.Duration) {
 	_ = ls.srv.Shutdown(ctx)
 }
 
-// runStandalone is `tsp proxy` in a terminal: it serves by itself, holding the
+// runStandalone is `dcp proxy` in a terminal: it serves by itself, holding the
 // proxy lock and writing proxy.json like the supervisor does.
 func runStandalone(ctx context.Context, lns []net.Listener, port int) int {
 	dir, err := stateDir()
@@ -441,14 +441,14 @@ func runStandalone(ctx context.Context, lns []net.Listener, port int) int {
 		return 1
 	}
 	initAppLog(dir, "proxy")
-	// waitLock, not tryLock: a reader probing the lock (tsp doctor, tsp run) holds it for a moment.
+	// waitLock, not tryLock: a reader probing the lock (dcp doctor, dcp run) holds it for a moment.
 	release, ok, err := waitLock(proxyLockPath(dir), 3*time.Second)
 	switch {
 	case err != nil:
-		fmt.Fprintln(os.Stderr, "tsp proxy:", err)
+		fmt.Fprintln(os.Stderr, "dcp proxy:", err)
 		return 1
 	case !ok:
-		fmt.Fprintf(os.Stderr, "another tsp proxy already serves %s: tsp service status shows which\n", dir)
+		fmt.Fprintf(os.Stderr, "another dcp proxy already serves %s: dcp service status shows which\n", dir)
 		return 1
 	}
 	defer release()
@@ -467,7 +467,7 @@ func runStandalone(ctx context.Context, lns []net.Listener, port int) int {
 	go adminServer(ctx, dir, func() *localServer { return ls }, nil)
 	go historyLoop(ctx, dir, "local", ls.metrics)
 	appLog().Info("proxy started", "port", port, "mode", "standalone")
-	log.Printf("tsp proxy %s: https://*.%s on port %d (CA %s)", Version, localTLD, port, ls.ca.certPEM)
+	log.Printf("dcp proxy %s: https://*.%s on port %d (CA %s)", Version, localTLD, port, ls.ca.certPEM)
 	code := 0
 	select {
 	case err := <-errc:

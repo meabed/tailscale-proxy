@@ -17,11 +17,11 @@ func TestRestartAndReload_noSudoNoGap(t *testing.T) {
 	home := shortHome(t)
 	fastSupervision(t)
 	withVersion(t, "1.14.0")
-	dir := filepath.Join(home, ".tsp")
+	dir := filepath.Join(home, ".dcp")
 	if err := os.MkdirAll(binDir(dir), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := RestartLocalProxy(); err == nil || !strings.Contains(err.Error(), "tsp service install") {
+	if _, err := RestartLocalProxy(); err == nil || !strings.Contains(err.Error(), "dcp service install") {
 		t.Errorf("nothing runs: %v", err)
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

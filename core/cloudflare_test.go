@@ -155,16 +155,16 @@ func TestCloudflareSync_tunnelIngressAndOnlyItsOwnRecords(t *testing.T) {
 	if err := c.sync(ctx, cfg, "box", "127.0.0.1:18444", cfAuth{Token: "tok"}, []string{"web-box.tag.ai", "api-box.tag.ai"}); err != nil {
 		t.Fatal(err)
 	}
-	if c.tunnel.Name != "tsp-box" || c.token != "connector-token" || !strings.Contains(f.ingress, "http://127.0.0.1:18444") {
+	if c.tunnel.Name != "dcp-box" || c.token != "connector-token" || !strings.Contains(f.ingress, "http://127.0.0.1:18444") {
 		t.Fatalf("tunnel %+v token %q ingress %s", c.tunnel, c.token, f.ingress)
 	}
 	if got := f.names(); len(got) != 3 {
 		t.Fatalf("records = %v", got)
 	}
-	// An app gone, one whose name someone else holds: tsp removes only its own.
+	// An app gone, one whose name someone else holds: dcp removes only its own.
 	err := c.sync(ctx, cfg, "box", "127.0.0.1:18444", cfAuth{Token: "tok"}, []string{"web-box.tag.ai", "taken-box.tag.ai"})
 	if err == nil || !strings.Contains(err.Error(), "taken-box.tag.ai") {
-		t.Errorf("a name tsp did not make: %v", err)
+		t.Errorf("a name dcp did not make: %v", err)
 	}
 	got := strings.Join(f.names(), ",")
 	if strings.Contains(got, "api-box") || !strings.Contains(got, "taken-box") || !strings.Contains(got, "web-box") {
@@ -289,12 +289,12 @@ func TestShareStatus_cloudflareCredentialsStateAndForget(t *testing.T) {
 	}
 
 	_ = saveSecrets(dir, secrets{CloudflareKey: "k", CloudflareEmail: "me@x"})
-	saveCloudflareState(dir, cloudflareState{Zone: "tag.ai", Tunnel: "tsp-box", TunnelID: "t1", Status: "healthy", Connector: connector{PID: 1, Heartbeat: heartbeat{Ready: true, Connections: 4}}, Records: []string{"web-box.tag.ai"}})
+	saveCloudflareState(dir, cloudflareState{Zone: "tag.ai", Tunnel: "dcp-box", TunnelID: "t1", Status: "healthy", Connector: connector{PID: 1, Heartbeat: heartbeat{Ready: true, Connections: 4}}, Records: []string{"web-box.tag.ai"}})
 	if fi, err := os.Stat(cloudflareStatePath(dir)); err != nil || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("cloudflare.json mode = %v, %v", fi.Mode().Perm(), err)
 	}
 	cf = readShareStatus(dir).Cloudflare
-	if !strings.HasPrefix(cf.Credentials, "Global API Key of me@x (legacy") || !strings.Contains(cf.Credentials, "saved") || cf.Tunnel != "tsp-box: healthy, 4 connections" || len(cf.Records) != 1 {
+	if !strings.HasPrefix(cf.Credentials, "Global API Key of me@x (legacy") || !strings.Contains(cf.Credentials, "saved") || cf.Tunnel != "dcp-box: healthy, 4 connections" || len(cf.Records) != 1 {
 		t.Errorf("saved state: %+v", cf)
 	}
 

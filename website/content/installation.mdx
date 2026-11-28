@@ -1,63 +1,63 @@
 # Install
 
-tsp is one binary with two halves. Set up the half you need, or both: they don't depend on each other.
+dcp is one binary with two halves. Set up the half you need, or both: they don't depend on each other.
 
 | You want | Set up | Takes |
 | --- | --- | --- |
 | `https://<name>.localhost` on this machine | [Local HTTPS](#2-local-https-once-per-machine) | one command, your password once per machine |
 | A link that works from anywhere (webhooks, callbacks, sharing) | [Tailscale](#3-tailscale-for-online-links) | a free Tailscale account, two switches in its admin console |
-| A public link under your own domain | [Cloudflare](/share#cloudflare) | a domain on Cloudflare, an API token, one `tsp share cloudflare on` |
+| A public link under your own domain | [Cloudflare](/share#cloudflare) | a domain on Cloudflare, an API token, one `dcp share cloudflare on` |
 
-## 1. Install tsp
+## 1. Install dcp
 
 <Tabs items={["Homebrew", "npm", "Go", "No install"]}>
   <Tabs.Tab>
     ```bash
-    brew install meabed/tap/tsp
+    brew install meabed/tap/dcp
     ```
   </Tabs.Tab>
   <Tabs.Tab>
     ```bash
-    npm i -g tailscale-proxy        # the command is still tsp; a small Node launcher runs it
+    npm i -g dev-code-proxy        # the command is still dcp; a small Node launcher runs it
     ```
   </Tabs.Tab>
   <Tabs.Tab>
     ```bash
-    go install github.com/meabed/tailscale-proxy@latest
+    go install github.com/meabed/dev-code-proxy@latest
     ```
   </Tabs.Tab>
   <Tabs.Tab>
     ```bash
-    npx tailscale-proxy doctor      # any command, without installing
+    npx dev-code-proxy doctor      # any command, without installing
     ```
   </Tabs.Tab>
 </Tabs>
 
-Homebrew is the lightest on macOS and Linux: the binary runs directly, with no Node process beside each `tsp run`.
+Homebrew is the lightest on macOS and Linux: the binary runs directly, with no Node process beside each `dcp run`.
 macOS, Linux, Windows and WSL, on amd64 and arm64. Prefer a window to a terminal? The [desktop app](/desktop) shares
 dev servers from the menu bar.
 
 ## 2. Local HTTPS, once per machine
 
 ```bash
-tsp service install
+dcp service install
 ```
 
 ```
-✓ boot service /Library/LaunchDaemons/com.meabed.tailscale-proxy.plist
-✓ proxy running (tsp 1.11.0, pid 57001, port 443)
+✓ boot service /Library/LaunchDaemons/com.meabed.dev-code-proxy.plist
+✓ proxy running (dcp 1.11.0, pid 57001, port 443)
 ✓ local CA trusted by the OS
 ```
 
 It starts the local proxy at boot and adds its certificate authority to the system's trust store, so browsers, curl,
 Bun and Node accept `https://<name>.localhost`. Your password is asked once: port 443 needs admin rights to open.
-After that the proxy keeps itself current: a newer tsp, from `brew upgrade`, `npm update` or its own daily check,
-takes over within seconds, with no password and no command to run. Running `tsp service install` again is always safe;
-it checks what is in place and fixes only what is missing. `tsp service status` prints the same lines and exits 1 if
+After that the proxy keeps itself current: a newer dcp, from `brew upgrade`, `npm update` or its own daily check,
+takes over within seconds, with no password and no command to run. Running `dcp service install` again is always safe;
+it checks what is in place and fixes only what is missing. `dcp service status` prints the same lines and exits 1 if
 any is off.
 
 That's all: start a dev server the way you always do and it answers at `https://<folder>.localhost`. Open
-`https://tsp.localhost` to see the names. Naming apps and other ways to run them: [Local HTTPS names](/local-https).
+`https://dcp.localhost` to see the names. Naming apps and other ways to run them: [Local HTTPS names](/local-https).
 
 ## 3. Tailscale, for online links
 
@@ -95,13 +95,13 @@ Two switches in the [admin console](https://login.tailscale.com/admin), once per
 
 <Callout type="info">
   Links only for your own devices and teammates on your Tailscale network don't need step 2: use
-  `tsp share tailscale on --tailnet`.
+  `dcp share tailscale on --tailnet`.
 </Callout>
 
 Check both halves at once:
 
 ```bash
-tsp doctor
+dcp doctor
 ```
 
 ```
@@ -112,19 +112,19 @@ Sharing online (https://<machine>.<tailnet>.ts.net/<project>/, through Tailscale
 ✓ service discovery  (6 service(s) in 3000-6000)
 ✓ tailscale: online at https://bigfoot.tail1234.ts.net, anyone with a link (6 apps)
 ✓ cloudflare: off
-    note: tsp share cloudflare on --zone example.com turns it on
+    note: dcp share cloudflare on --zone example.com turns it on
 
-Local HTTPS names (https://<name>.localhost: every dev server found, and tsp run apps)
-✓ boot service /Library/LaunchDaemons/com.meabed.tailscale-proxy.plist
-✓ proxy running (tsp 1.16.2, pid 57001, port 443)
+Local HTTPS names (https://<name>.localhost: every dev server found, and dcp run apps)
+✓ boot service /Library/LaunchDaemons/com.meabed.dev-code-proxy.plist
+✓ proxy running (dcp 1.16.2, pid 57001, port 443)
 ✓ http://*.localhost redirects to https
 ✓ local CA trusted by the OS
 ✓ finds dev servers on ports 3000-6000 (2 found now; scans every 10s while in use, 1m0s idle)
-✓ dashboard: https://tsp.localhost (every app, its links, CPU, memory, requests, Stop)
+✓ dashboard: https://dcp.localhost (every app, its links, CPU, memory, requests, Stop)
 ✓ auto-update on (checked 2h ago, latest 1.16.2)
 
 All checks passed: your dev servers answer at https://<name>.localhost and online at their Tailscale links.
-Every app with both links: https://tsp.localhost
+Every app with both links: https://dcp.localhost
 ```
 
 Each ✗ is followed by the command that fixes it (a page for what only Tailscale's admin console changes), and the
@@ -136,31 +136,31 @@ the command that turns it on. Sharing online is on by default: [Share online](/s
 The local proxy updates itself without dropping a request: once a day it checks for a release and verifies the
 download against the release's checksums. The new version starts beside the running one and must answer a real HTTPS
 request before it takes over; then the old one finishes its requests and stops. A version that fails that check, or
-crashes in its first minute, is set aside and skipped, and the previous one keeps serving. `tsp logs` shows each
-swap. In a terminal, tsp tells you once a day when a release
+crashes in its first minute, is set aside and skipped, and the previous one keeps serving. `dcp logs` shows each
+swap. In a terminal, dcp tells you once a day when a release
 is out for the command itself.
 
 ```bash
-tsp update                          # now: runs brew or npm when that is how tsp was installed
-tsp configure --auto-update=false   # no automatic updates (TSP_NO_UPDATE=1 for one shell; off in CI)
+dcp update                          # now: runs brew or npm when that is how dcp was installed
+dcp configure --auto-update=false   # no automatic updates (DCP_NO_UPDATE=1 for one shell; off in CI)
 ```
 
 ## Remove
 
 ```bash
-tsp uninstall          # asks first; --yes to skip the question
+dcp uninstall          # asks first; --yes to skip the question
 ```
 
 ```
 ✓ Tailscale Serve/Funnel entry removed (it pointed at 127.0.0.1:18443)
 ✓ boot service removed: nothing answers https://*.localhost now
 ✓ local CA removed from the OS trust store
-✓ /Users/you/.tsp emptied (config.json kept: --all removes it)
+✓ /Users/you/.dcp emptied (config.json kept: --all removes it)
 
-Last step, the tsp command: brew uninstall tsp
+Last step, the dcp command: brew uninstall dcp
 ```
 
 A step with nothing to do prints `–`; one that fails prints `✗` and the command to finish it by hand.
 
-It removes only a Tailscale entry that points at tsp, so it never takes down someone else's. Safe to run twice.
-`tsp service uninstall` removes just the boot service.
+It removes only a Tailscale entry that points at dcp, so it never takes down someone else's. Safe to run twice.
+`dcp service uninstall` removes just the boot service.

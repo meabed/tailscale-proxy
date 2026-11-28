@@ -1,11 +1,11 @@
 /* Element styles for the MDX body (markdown has no class names). In the components layer so utilities on the
  * components MDX renders (Callout, Tabs, CodeBlock) still win. */
 @layer components {
-  .tsp-content {
+  .dcp-content {
     max-width: var(--measure);
   }
 
-  .tsp-content h1 {
+  .dcp-content h1 {
     font-size: clamp(2rem, 1.4rem + 2.4vw, 2.7rem);
     font-weight: 700;
     line-height: 1.12;
@@ -15,7 +15,7 @@
     overflow-wrap: anywhere;
   }
 
-  .tsp-content h2 {
+  .dcp-content h2 {
     font-size: 1.45rem;
     font-weight: 700;
     letter-spacing: -0.015em;
@@ -25,45 +25,45 @@
     border-top: 1px solid var(--border);
   }
 
-  .tsp-content h3 {
+  .dcp-content h3 {
     font-size: 1.14rem;
     font-weight: 700;
     color: var(--fg-strong);
     margin: var(--space-lg) 0 var(--space-sm);
   }
 
-  .tsp-content p {
+  .dcp-content p {
     margin: var(--space-md) 0;
   }
 
-  .tsp-content ul,
-  .tsp-content ol {
+  .dcp-content ul,
+  .dcp-content ol {
     margin: var(--space-md) 0;
     padding-left: 1.4rem;
   }
 
-  .tsp-content ul {
+  .dcp-content ul {
     list-style: disc;
   }
 
-  .tsp-content ol {
+  .dcp-content ol {
     list-style: decimal;
   }
 
-  .tsp-content li {
+  .dcp-content li {
     margin: 0.4rem 0;
   }
 
-  .tsp-content li::marker {
+  .dcp-content li::marker {
     color: var(--muted);
   }
 
-  .tsp-content strong {
+  .dcp-content strong {
     font-weight: 600;
     color: var(--fg-strong);
   }
 
-  .tsp-content code:not(pre code) {
+  .dcp-content code:not(pre code) {
     font-family: var(--font-mono);
     font-size: 0.85em;
     background: var(--code-bg);
@@ -73,7 +73,7 @@
     padding: 0.12em 0.4em;
   }
 
-  .tsp-content pre {
+  .dcp-content pre {
     background: var(--code-bg) !important;
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -85,12 +85,12 @@
     box-shadow: var(--shadow);
   }
 
-  .tsp-content pre code {
+  .dcp-content pre code {
     font-family: var(--font-mono);
     background: none;
   }
 
-  .tsp-content table {
+  .dcp-content table {
     width: 100%;
     border-collapse: collapse;
     margin: var(--space-lg) 0;
@@ -99,20 +99,20 @@
     overflow-x: auto;
   }
 
-  .tsp-content th,
-  .tsp-content td {
+  .dcp-content th,
+  .dcp-content td {
     border: 1px solid var(--border);
     padding: 0.55rem 0.8rem;
     text-align: left;
   }
 
-  .tsp-content th {
+  .dcp-content th {
     background: var(--paper-2);
     font-weight: 600;
     color: var(--fg-strong);
   }
 
-  .tsp-content blockquote {
+  .dcp-content blockquote {
     margin: var(--space-md) 0;
     padding: 0.4rem 1.1rem;
     border-left: 2.5px solid var(--accent);
@@ -121,7 +121,7 @@
     border-radius: 0 var(--radius) var(--radius) 0;
   }
 
-  .tsp-content hr {
+  .dcp-content hr {
     border: none;
     border-top: 1px solid var(--border);
     margin: var(--space-xl) 0;

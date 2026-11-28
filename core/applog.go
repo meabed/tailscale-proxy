@@ -11,11 +11,11 @@ import (
 	"time"
 )
 
-// The proxies' event log: JSON lines (log/slog) in ~/.tsp/logs/proxy.jsonl, at
+// The proxies' event log: JSON lines (log/slog) in ~/.dcp/logs/proxy.jsonl, at
 // most logMaxBytes, then rotated to proxy.jsonl.1 and .2. Several processes write
 // it (the supervisor and, during a swap, two workers): writes are O_APPEND lines,
 // rotation runs under logs/rotate.lock, and a writer reopens the file when another
-// one rotated it. `tsp logs` reads it.
+// one rotated it. `dcp logs` reads it.
 
 const (
 	logMaxBytes = 5 << 20

@@ -2,7 +2,7 @@ package core
 
 // The local HTTPS half for the desktop app, in-process: the proxy that serves
 // the names, the apps that run with what they cost, and stopping one the way
-// `tsp stop` does.
+// `dcp stop` does.
 
 import (
 	"strconv"
@@ -31,10 +31,10 @@ func (s ProcessStats) UpText() string {
 type LocalApp struct {
 	Name       string
 	URL        string // https://<name>.localhost
-	Source     string // "run" (tsp run) or "found" (a dev server tsp found)
+	Source     string // "run" (dcp run) or "found" (a dev server dcp found)
 	Runtime    string // found apps: node, python, …
 	Port       int
-	PID        int // tsp run's process (run), or the server's own (found)
+	PID        int // dcp run's process (run), or the server's own (found)
 	Dir        string
 	Stats      *ProcessStats // nil when ps does not show it (it exited, or Windows)
 	Exited     bool          // found apps stay listed a few scans after they exit
@@ -91,10 +91,10 @@ type Provider struct {
 	Enable  string // the command that turns it on
 	Apps    []SharedApp
 
-	// Cloudflare: what tsp made there.
+	// Cloudflare: what dcp made there.
 	Credentials string // which, and where from; "missing"
 	Zone        string
-	Tunnel      string // tsp-<machine>: healthy, 4 connections
+	Tunnel      string // dcp-<machine>: healthy, 4 connections
 	Records     int
 	SyncedAt    time.Time
 }
@@ -171,7 +171,7 @@ type StopPlan struct {
 
 // PlanStop finds what a stop ends: the app at a name ("web.acme", or its URL),
 // whatever listens on a port ("3000"), or one process when pid > 0. It refuses
-// what tsp never stops: itself, the program that started it, the local proxy.
+// what dcp never stops: itself, the program that started it, the local proxy.
 func PlanStop(target string, pid int) (StopPlan, error) {
 	dir, err := stateDir()
 	if err != nil {

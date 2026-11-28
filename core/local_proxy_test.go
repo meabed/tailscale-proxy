@@ -173,7 +173,7 @@ func TestRunStandalone_endToEnd(t *testing.T) {
 	unixOnly(t)
 	home := shortHome(t) // the admin socket needs a short path
 	t.Setenv("USERPROFILE", home)
-	dir := filepath.Join(home, ".tsp")
+	dir := filepath.Join(home, ".dcp")
 	reg := newLocalRegistry(filepath.Join(dir, "routes"))
 	running(t, reg, localRoute{Name: "api", Port: backend(t), PID: os.Getpid(), Dir: "/src/api"})
 
@@ -225,7 +225,7 @@ func TestRunStandalone_endToEnd(t *testing.T) {
 		t.Error("the proxy completed a TLS handshake for example.com")
 	}
 
-	// The proxy counts the request and answers tsp stats on its admin socket.
+	// The proxy counts the request and answers dcp stats on its admin socket.
 	var live metricsSnapshot
 	for i := 0; i < 100; i++ {
 		if live, err = fetchLiveStats(dir, os.Getpid()); err == nil {
@@ -270,7 +270,7 @@ func TestRunStandalone_secondProxyRefused(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	dir := filepath.Join(home, ".tsp")
+	dir := filepath.Join(home, ".dcp")
 	_ = os.MkdirAll(dir, 0o755)
 	release, _, _ := tryLock(proxyLockPath(dir))
 	defer release()

@@ -1,9 +1,9 @@
 package core
 
-// What is shared online, per provider: ~/.tsp/online.json, written by whatever
-// shares (the local HTTPS proxy, which shares by default; a terminal `tsp start`
+// What is shared online, per provider: ~/.dcp/online.json, written by whatever
+// shares (the local HTTPS proxy, which shares by default; a terminal `dcp start`
 // or the desktop app on a machine without it) after each look, and removed when
-// it stops. The dashboard, tsp status, tsp ls, the provider commands, tsp doctor and the desktop app
+// it stops. The dashboard, dcp status, dcp ls, the provider commands, dcp doctor and the desktop app
 // read it to show each app's links, or why a provider is not online.
 
 import (
@@ -86,7 +86,7 @@ func tailscaleState(mode Mode, base string, snap map[string]Service) *providerSt
 	return st
 }
 
-// publishOnline writes the Tailscale share of a terminal `tsp start` or the
+// publishOnline writes the Tailscale share of a terminal `dcp start` or the
 // desktop app. base "" (the machine's name is unknown) writes nothing.
 func publishOnline(mode Mode, base string, snap map[string]Service) {
 	if base != "" {

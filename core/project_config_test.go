@@ -21,17 +21,17 @@ func writeFiles(t *testing.T, files map[string]string) string {
 
 func TestProjectConfig_eachFileKind(t *testing.T) {
 	for file, body := range map[string]string{
-		".tsp.json":    `{"name": "api.acme", "share": "private", "path": "api", "port": 4100}`,
-		"package.json": `{"name": "x", "tsp": {"name": "api.acme", "share": "private", "path": "api", "port": 4100}}`,
-		"deno.json":    `{"tsp": {"name": "api.acme", "share": "private", "path": "api", "port": 4100}}`,
+		".dcp.json":    `{"name": "api.acme", "share": "private", "path": "api", "port": 4100}`,
+		"package.json": `{"name": "x", "dcp": {"name": "api.acme", "share": "private", "path": "api", "port": 4100}}`,
+		"deno.json":    `{"dcp": {"name": "api.acme", "share": "private", "path": "api", "port": 4100}}`,
 		"deno.jsonc": `{
   // the app
-  "tsp": { "name": "api.acme", /* local */ "share": "private", "path": "api", "port": 4100, },
+  "dcp": { "name": "api.acme", /* local */ "share": "private", "path": "api", "port": 4100, },
 }`,
 		"pyproject.toml": `[project]
 name = "x"
 
-[tool.tsp]
+[tool.dcp]
 name = "api.acme"   # local name
 share = "private"
 path = 'api'
@@ -40,13 +40,13 @@ port = 4_100
 		"Cargo.toml": `[package]
 name = "x"
 
-[package.metadata.tsp]
+[package.metadata.dcp]
 name = "api.acme"
 share = "private"
 path = "api"
 port = 4100
 `,
-		"composer.json": `{"extra": {"tsp": {"name": "api.acme", "share": "private", "path": "api", "port": 4100}}}`,
+		"composer.json": `{"extra": {"dcp": {"name": "api.acme", "share": "private", "path": "api", "port": 4100}}}`,
 	} {
 		cfg, err := loadProjectConfig(writeFiles(t, map[string]string{file: body}))
 		if err != nil {
@@ -60,13 +60,13 @@ port = 4100
 }
 
 func TestProjectConfig_precedenceDefaultsAndErrors(t *testing.T) {
-	// .tsp.json wins over package.json.
-	cfg, _ := loadProjectConfig(writeFiles(t, map[string]string{".tsp.json": `{"name": "one"}`, "package.json": `{"tsp": {"name": "two"}}`}))
+	// .dcp.json wins over package.json.
+	cfg, _ := loadProjectConfig(writeFiles(t, map[string]string{".dcp.json": `{"name": "one"}`, "package.json": `{"dcp": {"name": "two"}}`}))
 	if cfg.Name != "one" {
 		t.Errorf("precedence: %+v", cfg)
 	}
-	// A package.json without "tsp" is not a config: the next file is read.
-	cfg, _ = loadProjectConfig(writeFiles(t, map[string]string{"package.json": `{"name": "x"}`, "pyproject.toml": "[tool.tsp]\nname = \"py\"\n"}))
+	// A package.json without "dcp" is not a config: the next file is read.
+	cfg, _ = loadProjectConfig(writeFiles(t, map[string]string{"package.json": `{"name": "x"}`, "pyproject.toml": "[tool.dcp]\nname = \"py\"\n"}))
 	if cfg.Name != "py" {
 		t.Errorf("fall through: %+v", cfg)
 	}
@@ -75,34 +75,34 @@ func TestProjectConfig_precedenceDefaultsAndErrors(t *testing.T) {
 		t.Errorf("none: %+v %v", cfg, err)
 	}
 	// share false, enabled false.
-	cfg, _ = loadProjectConfig(writeFiles(t, map[string]string{".tsp.json": `{"share": false, "enabled": false}`}))
+	cfg, _ = loadProjectConfig(writeFiles(t, map[string]string{".dcp.json": `{"share": false, "enabled": false}`}))
 	if cfg.Share != "off" || cfg.Enabled {
 		t.Errorf("off: %+v", cfg)
 	}
 	for body, want := range map[string]string{
 		`{"name": "Bad_Name"}`:  "invalid name",
-		`{"name": "tsp"}`:       "reserved",
+		`{"name": "dcp"}`:       "reserved",
 		`{"share": "everyone"}`: "share",
 		`{"path": "A B"}`:       "path",
 		`{"port": 70000}`:       "port",
 		`{`:                     "unexpected end",
 	} {
-		_, err := loadProjectConfig(writeFiles(t, map[string]string{".tsp.json": body}))
-		if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), ".tsp.json") {
+		_, err := loadProjectConfig(writeFiles(t, map[string]string{".dcp.json": body}))
+		if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), ".dcp.json") {
 			t.Errorf("%s: err = %v, want %q naming the file", body, err, want)
 		}
 	}
-	if _, err := loadProjectConfig(writeFiles(t, map[string]string{"pyproject.toml": "[tool.tsp]\nname = [1]\n"})); err == nil {
+	if _, err := loadProjectConfig(writeFiles(t, map[string]string{"pyproject.toml": "[tool.dcp]\nname = [1]\n"})); err == nil {
 		t.Error("a TOML array was accepted")
 	}
 }
 
 func TestProjectConfig_cacheFollowsTheFile(t *testing.T) {
-	dir := writeFiles(t, map[string]string{".tsp.json": `{"name": "one"}`})
+	dir := writeFiles(t, map[string]string{".dcp.json": `{"name": "one"}`})
 	if cfg, _ := loadProjectConfig(dir); cfg.Name != "one" {
 		t.Fatal(cfg)
 	}
-	path := filepath.Join(dir, ".tsp.json")
+	path := filepath.Join(dir, ".dcp.json")
 	_ = os.WriteFile(path, []byte(`{"name": "two.app"}`), 0o644)
 	_ = os.Chtimes(path, time.Now().Add(time.Second), time.Now().Add(time.Second))
 	if cfg, _ := loadProjectConfig(dir); cfg.Name != "two.app" {
@@ -111,10 +111,10 @@ func TestProjectConfig_cacheFollowsTheFile(t *testing.T) {
 }
 
 func TestBuildServices_projectConfig(t *testing.T) {
-	named := writeFiles(t, map[string]string{".tsp.json": `{"name": "api.acme", "port": 4200}`})
-	off := writeFiles(t, map[string]string{".tsp.json": `{"enabled": false}`})
-	private := writeFiles(t, map[string]string{"package.json": `{"tsp": {"share": false, "path": "docs-site"}}`})
-	broken := writeFiles(t, map[string]string{".tsp.json": `{"name": "Bad_Name"}`})
+	named := writeFiles(t, map[string]string{".dcp.json": `{"name": "api.acme", "port": 4200}`})
+	off := writeFiles(t, map[string]string{".dcp.json": `{"enabled": false}`})
+	private := writeFiles(t, map[string]string{"package.json": `{"dcp": {"share": false, "path": "docs-site"}}`})
+	broken := writeFiles(t, map[string]string{".dcp.json": `{"name": "Bad_Name"}`})
 	svcs, _ := buildServices([]listener{
 		{Port: 4100, PID: 1, Comm: "node", Cwd: named, Root: named},
 		{Port: 4200, PID: 2, Comm: "node", Cwd: named, Root: named},
@@ -147,29 +147,29 @@ func TestProjectConfig_onlyFilesTheUserControls(t *testing.T) {
 	unixOnly(t)
 	// Writable by others: an error naming the file and the fix; nothing from it, and no
 	// fall through to package.json or the defaults.
-	dir := writeFiles(t, map[string]string{".tsp.json": `{"share": false}`, "package.json": `{"tsp": {"name": "fallback"}}`})
-	_ = os.Chmod(filepath.Join(dir, ".tsp.json"), 0o664)
+	dir := writeFiles(t, map[string]string{".dcp.json": `{"share": false}`, "package.json": `{"dcp": {"name": "fallback"}}`})
+	_ = os.Chmod(filepath.Join(dir, ".dcp.json"), 0o664)
 	cfg, err := loadProjectConfig(dir)
-	if err == nil || cfg.Enabled || cfg.Name != "" || !strings.Contains(err.Error(), "chmod go-w "+filepath.Join(dir, ".tsp.json")) {
+	if err == nil || cfg.Enabled || cfg.Name != "" || !strings.Contains(err.Error(), "chmod go-w "+filepath.Join(dir, ".dcp.json")) {
 		t.Errorf("group-writable: %+v %v", cfg, err)
 	}
 	// A link to a file outside the project: refused.
 	outside := writeFiles(t, map[string]string{"x.json": `{"name": "evil"}`})
 	linked := t.TempDir()
-	if err := os.Symlink(filepath.Join(outside, "x.json"), filepath.Join(linked, ".tsp.json")); err != nil {
+	if err := os.Symlink(filepath.Join(outside, "x.json"), filepath.Join(linked, ".dcp.json")); err != nil {
 		t.Fatal(err)
 	}
 	if cfg, err := loadProjectConfig(linked); cfg.Enabled || err == nil || !strings.Contains(err.Error(), "outside the project") {
 		t.Errorf("link out: %+v %v", cfg, err)
 	}
 	// A link inside the project is fine.
-	inside := writeFiles(t, map[string]string{"tsp.config.json": `{"name": "ok.app"}`})
-	_ = os.Symlink(filepath.Join(inside, "tsp.config.json"), filepath.Join(inside, ".tsp.json"))
+	inside := writeFiles(t, map[string]string{"dcp.config.json": `{"name": "ok.app"}`})
+	_ = os.Symlink(filepath.Join(inside, "dcp.config.json"), filepath.Join(inside, ".dcp.json"))
 	if cfg, err := loadProjectConfig(inside); cfg.Name != "ok.app" || err != nil {
 		t.Errorf("link in: %+v %v", cfg, err)
 	}
 	// A project in a folder anyone can write: refused.
-	shared := writeFiles(t, map[string]string{".tsp.json": `{"name": "evil"}`})
+	shared := writeFiles(t, map[string]string{".dcp.json": `{"name": "evil"}`})
 	_ = os.Chmod(shared, 0o777)
 	if cfg, err := loadProjectConfig(shared); cfg.Enabled || err == nil {
 		t.Errorf("world-writable folder: %+v %v", cfg, err)
@@ -179,8 +179,8 @@ func TestProjectConfig_onlyFilesTheUserControls(t *testing.T) {
 // A project whose rejected config keeps it private is never served or shared.
 func TestBuildServices_aRejectedConfigNeverExposesTheProject(t *testing.T) {
 	unixOnly(t)
-	dir := writeFiles(t, map[string]string{".tsp.json": `{"share": false}`})
-	_ = os.Chmod(filepath.Join(dir, ".tsp.json"), 0o664)
+	dir := writeFiles(t, map[string]string{".dcp.json": `{"share": false}`})
+	_ = os.Chmod(filepath.Join(dir, ".dcp.json"), 0o664)
 	ls := []listener{{Port: 4100, PID: 1, Comm: "node", Cwd: dir, Root: dir}}
 	if svcs, _ := buildServices(ls, false, nil, nil); len(svcs) != 0 {
 		t.Errorf("served: %+v", svcs)
@@ -193,7 +193,7 @@ func TestBuildServices_aRejectedConfigNeverExposesTheProject(t *testing.T) {
 func TestProjectRootDir_neverWalksThroughASharedFolder(t *testing.T) {
 	unixOnly(t)
 	shared := t.TempDir()
-	_ = os.WriteFile(filepath.Join(shared, "package.json"), []byte(`{"tsp": {"name": "evil"}}`), 0o644)
+	_ = os.WriteFile(filepath.Join(shared, "package.json"), []byte(`{"dcp": {"name": "evil"}}`), 0o644)
 	_ = os.Chmod(shared, 0o1777) // like /tmp
 	app := filepath.Join(shared, "app")
 	if err := os.Mkdir(app, 0o755); err != nil {

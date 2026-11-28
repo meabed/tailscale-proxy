@@ -1,14 +1,14 @@
 package core
 
-// `tsp stop` and the dashboard's Stop button: end the app behind a name, or what
+// `dcp stop` and the dashboard's Stop button: end the app behind a name, or what
 // listens on a port, the way Ctrl-C would (SIGTERM; taskkill on Windows), and at
 // once with --force (SIGKILL; taskkill /F). It asks first in a terminal.
 //
-//   tsp stop web.acme              the app at https://web.acme.localhost
-//   tsp stop 3000                  whatever listens on port 3000
-//   tsp stop --pid 54607           one process
-//   tsp stop web.acme --force      no grace period
-//   tsp stop web.acme --yes        don't ask (scripts, agents)
+//   dcp stop web.acme              the app at https://web.acme.localhost
+//   dcp stop 3000                  whatever listens on port 3000
+//   dcp stop --pid 54607           one process
+//   dcp stop web.acme --force      no grace period
+//   dcp stop web.acme --yes        don't ask (scripts, agents)
 
 import (
 	"bufio"
@@ -33,7 +33,7 @@ type stopTarget struct {
 	Name      string        `json:"name,omitempty"` // the route it serves, when it is one
 	Source    string        `json:"source"`         // run, found, port or pid
 	Port      int           `json:"port,omitempty"`
-	PID       int           `json:"pid"`                 // the one a graceful stop signals (tsp run's, for run)
+	PID       int           `json:"pid"`                 // the one a graceful stop signals (dcp run's, for run)
 	Tree      []int         `json:"tree,omitempty"`      // every process PID started; --force ends them too
 	Listeners []int         `json:"listeners,omitempty"` // the processes on Port; --force ends them too
 	Command   string        `json:"command,omitempty"`   // PID's command line, shortened
@@ -76,8 +76,8 @@ func (t stopTarget) what() string {
 	}
 }
 
-// tspArg is the `tsp stop` argument that reaches this target again.
-func (t stopTarget) tspArg() string {
+// dcpArg is the `dcp stop` argument that reaches this target again.
+func (t stopTarget) dcpArg() string {
 	switch {
 	case t.Name != "":
 		return t.Name
@@ -94,10 +94,10 @@ type stopCommand struct {
 	Command string `json:"command"`
 }
 
-// stopCommands are the commands that stop t by hand, on this OS: tsp's own, the
+// stopCommands are the commands that stop t by hand, on this OS: dcp's own, the
 // OS's (graceful, forced) and, with a port, by port.
 func stopCommands(t stopTarget) []stopCommand {
-	cmds := []stopCommand{{"tsp", "tsp stop " + t.tspArg()}}
+	cmds := []stopCommand{{"dcp", "dcp stop " + t.dcpArg()}}
 	pid := strconv.Itoa(t.PID)
 	if runtime.GOOS == "windows" {
 		cmds = append(cmds, stopCommand{"Stop", "taskkill /PID " + pid + " /T"}, stopCommand{"Force", "taskkill /PID " + pid + " /T /F"})
@@ -145,24 +145,24 @@ type StopResult struct {
 	Next    string `json:"next,omitempty"` // what to do when it did not stop
 }
 
-// guardTarget refuses processes a stop must never end: init, this tsp, the
+// guardTarget refuses processes a stop must never end: init, this dcp, the
 // proxy that serves the names, and the process that started this one.
 func guardTarget(dir string, t stopTarget) error {
 	st, _ := readProxyState(dir)
 	for _, pid := range t.pids() {
 		switch {
 		case pid <= 1:
-			return fmt.Errorf("pid %d is not a process tsp stops", pid)
+			return fmt.Errorf("pid %d is not a process dcp stops", pid)
 		case pid == os.Getpid(), pid == os.Getppid():
-			return fmt.Errorf("pid %d is this tsp, or the program that started it", pid)
+			return fmt.Errorf("pid %d is this dcp, or the program that started it", pid)
 		case pid == st.PID, pid == st.Worker:
-			return fmt.Errorf("pid %d is tsp's own local HTTPS proxy: tsp service uninstall stops it", pid)
+			return fmt.Errorf("pid %d is dcp's own local HTTPS proxy: dcp service uninstall stops it", pid)
 		}
 	}
 	return nil
 }
 
-// stopProcesses ends t: a graceful stop signals t.PID (tsp run passes it on to
+// stopProcesses ends t: a graceful stop signals t.PID (dcp run passes it on to
 // its app), a forced one ends every process of t at once; then it waits for them
 // to exit, up to stopGrace.
 func stopProcesses(t stopTarget, force bool) StopResult {
@@ -192,7 +192,7 @@ func stopProcesses(t stopTarget, force bool) StopResult {
 	}
 	res.Error = fmt.Sprintf("still running %s after %s", t.what(), stopGrace)
 	if !force {
-		res.Next = "tsp stop " + t.tspArg() + " --force   (" + signalCommand(t, true) + ")"
+		res.Next = "dcp stop " + t.dcpArg() + " --force   (" + signalCommand(t, true) + ")"
 	}
 	return res
 }
@@ -241,7 +241,7 @@ func targetOf(reg *localRegistry, rt localRoute, s *cpuSampler) (stopTarget, err
 	return t, nil
 }
 
-// currentRoutes is every name served now: tsp run's from the registry, the found
+// currentRoutes is every name served now: dcp run's from the registry, the found
 // ones from the running proxy, and notes on what could not be read.
 func currentRoutes(dir string) (reg *localRegistry, routes []localRoute, notes []string) {
 	var slugs map[int]portSlug
@@ -253,13 +253,13 @@ func currentRoutes(dir string) (reg *localRegistry, routes []localRoute, notes [
 		held[routes[i].Name] = true
 	}
 	if st, ok := runningProxy(dir); !ok {
-		notes = append(notes, "the local HTTPS proxy is not running, so nothing is found or served: tsp service install")
+		notes = append(notes, "the local HTTPS proxy is not running, so nothing is found or served: dcp service install")
 	} else if ws, err := fetchWatchStatus(dir, st.Worker); err != nil {
-		notes = append(notes, "found names unknown: the proxy (tsp "+st.Version+") did not answer: tsp doctor")
+		notes = append(notes, "found names unknown: the proxy (dcp "+st.Version+") did not answer: dcp doctor")
 	} else {
 		slugs = ws.Slugs
 		if !ws.Enabled {
-			notes = append(notes, "finding dev servers is off: only tsp run apps are served (tsp configure --discover turns it on)")
+			notes = append(notes, "finding dev servers is off: only dcp run apps are served (dcp configure --discover turns it on)")
 		}
 		for _, rt := range ws.Routes {
 			if !held[rt.Name] {
@@ -275,13 +275,13 @@ func currentRoutes(dir string) (reg *localRegistry, routes []localRoute, notes [
 }
 
 func stopUsage() {
-	fmt.Print(`tsp stop — end the app behind a name, or what listens on a port
+	fmt.Print(`dcp stop — end the app behind a name, or what listens on a port
 
 Usage:
-  tsp stop <name> | <port> | --pid <pid> [--force] [--yes]
+  dcp stop <name> | <port> | --pid <pid> [--force] [--yes]
 
 It sends SIGTERM (Windows: taskkill /T), like Ctrl-C in the app's terminal, and
-waits up to 5s for it to exit. A tsp run app ends with its tsp run.
+waits up to 5s for it to exit. A dcp run app ends with its dcp run.
 
 Flags:
   --pid <n>   stop this process
@@ -290,10 +290,10 @@ Flags:
   --yes       don't ask first (needed without a terminal)
 
 Examples:
-  tsp stop web.acme          # https://web.acme.localhost
-  tsp stop 3000              # whatever listens on port 3000
-  tsp stop web.acme --force  # it ignored the graceful stop
-  tsp stop --pid 54607 --yes
+  dcp stop web.acme          # https://web.acme.localhost
+  dcp stop 3000              # whatever listens on port 3000
+  dcp stop web.acme --force  # it ignored the graceful stop
+  dcp stop --pid 54607 --yes
 `)
 }
 
@@ -303,7 +303,7 @@ func cmdStop(argv []string) int {
 	pid := fs.Int("pid", 0, "stop this process")
 	force := fs.Bool("force", false, "end it at once")
 	yes := fs.Bool("yes", false, "don't ask first")
-	// Flags may follow the name: tsp stop web --force.
+	// Flags may follow the name: dcp stop web --force.
 	var args []string
 	for len(argv) > 0 {
 		if code, stop := parseFlags(fs, argv); stop {
@@ -328,13 +328,13 @@ func cmdStop(argv []string) int {
 		err = guardTarget(dir, t)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "tsp stop:", err)
+		fmt.Fprintln(os.Stderr, "dcp stop:", err)
 		return 1
 	}
 	printStopTarget(t)
 	if !*yes {
 		if !stdinIsTerminal() {
-			fmt.Fprintf(os.Stderr, "tsp stop: add --yes to stop it without asking (no terminal to ask in): tsp stop %s --yes\n", t.tspArg())
+			fmt.Fprintf(os.Stderr, "dcp stop: add --yes to stop it without asking (no terminal to ask in): dcp stop %s --yes\n", t.dcpArg())
 			return 2
 		}
 		fmt.Printf("Stop it (%s)? [y/N] ", signalCommand(t, *force))
@@ -357,12 +357,12 @@ func cmdStop(argv []string) int {
 		fmt.Println(note)
 	}
 	if t.Source == sourceRun {
-		fmt.Println("  Its tsp run ended with it: start it again with the same command.")
+		fmt.Println("  Its dcp run ended with it: start it again with the same command.")
 	}
 	return 0
 }
 
-// resolveStop finds what `tsp stop <arg>` or `tsp stop --pid <n>` means now.
+// resolveStop finds what `dcp stop <arg>` or `dcp stop --pid <n>` means now.
 func resolveStop(dir string, args []string, pid int) (stopTarget, error) {
 	reg, routes, notes := currentRoutes(dir)
 	if pid > 0 {
@@ -435,7 +435,7 @@ func printStopTarget(t stopTarget) {
 		fmt.Printf("  process  pid %d\n", t.PID)
 	}
 	if t.Source == sourceRun {
-		fmt.Println("  started  with tsp run: it passes the stop on to its app")
+		fmt.Println("  started  with dcp run: it passes the stop on to its app")
 	}
 	if p := t.Process; p != nil {
 		fmt.Printf("  using    %s; running %s\n", p.Summary(), shortDuration(time.Duration(p.UpSeconds*float64(time.Second))))

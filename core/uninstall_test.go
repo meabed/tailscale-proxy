@@ -8,8 +8,8 @@ import (
 )
 
 func TestUntrustCommands(t *testing.T) {
-	mac := untrustCommands("darwin", "/h/.tsp/ca/ca.pem", "/h", false)
-	if len(mac) != 2 || mac[0][1] != "remove-trusted-cert" || !strings.HasSuffix(mac[1][len(mac[1])-1], "login.keychain-db") || mac[1][3] != "tailscale-proxy local CA" {
+	mac := untrustCommands("darwin", "/h/.dcp/ca/ca.pem", "/h", false)
+	if len(mac) != 2 || mac[0][1] != "remove-trusted-cert" || !strings.HasSuffix(mac[1][len(mac[1])-1], "login.keychain-db") || mac[1][3] != "dev-code-proxy local CA" {
 		t.Errorf("darwin = %v", mac)
 	}
 	if mac := untrustCommands("darwin", "", "/h", false); len(mac) != 1 || mac[0][1] != "delete-certificate" {
@@ -29,8 +29,8 @@ func TestUntrustCommands(t *testing.T) {
 }
 
 func TestUninstallState_keepsConfigUnlessAll(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), ".tsp")
-	for _, p := range []string{"ca/ca.pem", "routes/api.json", "bin/tsp", "config.json", "update.json"} {
+	dir := filepath.Join(t.TempDir(), ".dcp")
+	for _, p := range []string{"ca/ca.pem", "routes/api.json", "bin/dcp", "config.json", "update.json"} {
 		_ = os.MkdirAll(filepath.Dir(filepath.Join(dir, p)), 0o755)
 		_ = os.WriteFile(filepath.Join(dir, p), []byte("x"), 0o644)
 	}
@@ -72,7 +72,7 @@ func TestCmdUninstall_nothingSetUp(t *testing.T) {
 	origP := servicePlatform
 	servicePlatform = func() (serviceSystem, bool) { return serviceSystem{unitPath: filepath.Join(home, "none")}, true }
 	t.Cleanup(func() { servicePlatform = origP })
-	dir := filepath.Join(home, ".tsp")
+	dir := filepath.Join(home, ".dcp")
 	_ = os.MkdirAll(filepath.Join(dir, "routes"), 0o755)
 	out := captureStdout(t, func() {
 		if code := cmdUninstall([]string{"--yes"}); code != 0 {
@@ -86,7 +86,7 @@ func TestCmdUninstall_nothingSetUp(t *testing.T) {
 	}
 }
 
-func TestUninstallExposure_onlyTspsEntry(t *testing.T) {
+func TestUninstallExposure_onlyDcpsEntry(t *testing.T) {
 	isolate(t)
 	r := &statusRunner{out: "https://node.ts.net (Funnel on)\n|-- / proxy http://127.0.0.1:3000\n"}
 	pinSystem(t, 501, r)

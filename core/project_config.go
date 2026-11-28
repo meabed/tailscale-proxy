@@ -14,34 +14,34 @@ import (
 	"time"
 )
 
-// A project can say how tsp serves it, in the file its ecosystem already has.
+// A project can say how dcp serves it, in the file its ecosystem already has.
 // The first of these in the project root wins:
 //
-//	.tsp.json                    { "name": "api.acme" }            any language
-//	package.json                 "tsp": { … }
-//	deno.json / deno.jsonc       "tsp": { … }
-//	pyproject.toml               [tool.tsp]
-//	Cargo.toml                   [package.metadata.tsp]
-//	composer.json                "extra": { "tsp": { … } }
+//	.dcp.json                    { "name": "api.acme" }            any language
+//	package.json                 "dcp": { … }
+//	deno.json / deno.jsonc       "dcp": { … }
+//	pyproject.toml               [tool.dcp]
+//	Cargo.toml                   [package.metadata.dcp]
+//	composer.json                "extra": { "dcp": { … } }
 //
-// One resolver serves the local names (the proxy's watcher), sharing online, `tsp
-// start` and `tsp run`.
+// One resolver serves the local names (the proxy's watcher), sharing online, `dcp
+// start` and `dcp run`.
 
-// projectConfig is a project's tsp settings; every field is optional.
+// projectConfig is a project's dcp settings; every field is optional.
 type projectConfig struct {
 	Name    string // https://<name>.localhost (default: the folder's slug)
-	Share   string // "" (the user's mode), "off", "private", "public": how `tsp start` exposes it
+	Share   string // "" (the user's mode), "off", "private", "public": how `dcp start` exposes it
 	Path    string // the Tailscale path segment (default: the name's first label, or the slug)
 	Port    int    // the app's listener when the project runs several
-	Enabled bool   // false: tsp leaves the project alone
-	Script  string // tsp run: a package.json script, or (other files) a shell command
+	Enabled bool   // false: dcp leaves the project alone
+	Script  string // dcp run: a package.json script, or (other files) a shell command
 	File    string // where it came from, "" when the project has none
 }
 
 // projectConfigFiles in the order they are tried.
-var projectConfigFiles = []string{".tsp.json", "package.json", "deno.json", "deno.jsonc", "pyproject.toml", "Cargo.toml", "composer.json"}
+var projectConfigFiles = []string{".dcp.json", "package.json", "deno.json", "deno.jsonc", "pyproject.toml", "Cargo.toml", "composer.json"}
 
-// rawProjectConfig is the "tsp" object as written; share is false or a string.
+// rawProjectConfig is the "dcp" object as written; share is false or a string.
 type rawProjectConfig struct {
 	Name    string          `json:"name"`
 	Share   json.RawMessage `json:"share"`
@@ -55,15 +55,15 @@ type configCacheEntry struct {
 	mod  time.Time
 	size int64
 	cfg  projectConfig
-	ok   bool // the file has a tsp section
+	ok   bool // the file has a dcp section
 	err  error
 }
 
 var configCache sync.Map // path → configCacheEntry
 
-// loadProjectConfig returns root's tsp settings (defaults when it has none). An
+// loadProjectConfig returns root's dcp settings (defaults when it has none). An
 // error names the file, what is wrong with it and the fix; every caller then
-// leaves the project alone. It fails closed: a config file tsp may not trust
+// leaves the project alone. It fails closed: a config file dcp may not trust
 // (owned by someone else, writable by others, a link out of the project) is an
 // error, never skipped for a later file or the defaults, which could expose a
 // project its own config keeps private. Only a file that is not there lets the
@@ -76,7 +76,7 @@ func loadProjectConfig(root string) (projectConfig, error) {
 		path := filepath.Join(root, name)
 		fi, why := trustedConfigFile(root, path)
 		if why != "" {
-			return projectConfig{}, fmt.Errorf("%s: not read, %s; tsp leaves this project alone until it is fixed", path, why)
+			return projectConfig{}, fmt.Errorf("%s: not read, %s; dcp leaves this project alone until it is fixed", path, why)
 		}
 		if fi == nil {
 			continue
@@ -99,7 +99,7 @@ func loadProjectConfig(root string) (projectConfig, error) {
 	return projectConfig{Enabled: true}, nil
 }
 
-// trustedConfigFile returns path's info when tsp may read it: a regular file this
+// trustedConfigFile returns path's info when dcp may read it: a regular file this
 // user owns that no one else can write, in a folder no one else can write; a link
 // is followed only to a file inside the project. nil and why when it is not; nil
 // and "" when there is no such file.
@@ -112,7 +112,7 @@ func trustedConfigFile(root, path string) (os.FileInfo, string) {
 		target, err := filepath.EvalSymlinks(path)
 		realRoot, rerr := filepath.EvalSymlinks(root)
 		if err != nil || rerr != nil {
-			return nil, "a link tsp cannot follow"
+			return nil, "a link dcp cannot follow"
 		}
 		if rel, err := filepath.Rel(realRoot, target); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			return nil, "a link to a file outside the project"
@@ -135,7 +135,7 @@ func trustedConfigFile(root, path string) (os.FileInfo, string) {
 	return fi, ""
 }
 
-// parseProjectConfigFile reads the tsp section of one file (ok=false: it has none).
+// parseProjectConfigFile reads the dcp section of one file (ok=false: it has none).
 func parseProjectConfigFile(path string) (projectConfig, bool, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -143,30 +143,30 @@ func parseProjectConfigFile(path string) (projectConfig, bool, error) {
 	}
 	var raw *rawProjectConfig
 	switch base := filepath.Base(path); base {
-	case ".tsp.json":
+	case ".dcp.json":
 		raw = &rawProjectConfig{}
 		err = json.Unmarshal(data, raw)
 	case "package.json", "deno.json", "deno.jsonc":
 		var doc struct {
-			TSP *rawProjectConfig `json:"tsp"`
+			DCP *rawProjectConfig `json:"dcp"`
 		}
 		if base == "deno.jsonc" {
 			data = stripJSONC(data)
 		}
 		err = json.Unmarshal(data, &doc)
-		raw = doc.TSP
+		raw = doc.DCP
 	case "composer.json":
 		var doc struct {
 			Extra struct {
-				TSP *rawProjectConfig `json:"tsp"`
+				DCP *rawProjectConfig `json:"dcp"`
 			} `json:"extra"`
 		}
 		err = json.Unmarshal(data, &doc)
-		raw = doc.Extra.TSP
+		raw = doc.Extra.DCP
 	case "pyproject.toml":
-		raw, err = tomlTable(data, "tool.tsp")
+		raw, err = tomlTable(data, "tool.dcp")
 	case "Cargo.toml":
-		raw, err = tomlTable(data, "package.metadata.tsp")
+		raw, err = tomlTable(data, "package.metadata.dcp")
 	}
 	if err != nil {
 		return projectConfig{}, false, fmt.Errorf("%s: %v", path, err)
@@ -267,7 +267,7 @@ func stripJSONC(in []byte) []byte {
 }
 
 // tomlTable reads the keys of one [table] of a TOML file: strings (basic and
-// literal), booleans and integers, which is all a tsp table holds. nil: the file
+// literal), booleans and integers, which is all a dcp table holds. nil: the file
 // has no such table.
 func tomlTable(data []byte, table string) (*rawProjectConfig, error) {
 	sc := bufio.NewScanner(bytes.NewReader(data))

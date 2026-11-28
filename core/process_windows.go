@@ -29,10 +29,10 @@ func dropPrivileges(uid, gid int) error {
 
 // requestFromOwner refuses every stop from the dashboard: Windows gives no cheap
 // way to see whose program holds the other end of a loopback connection, and a
-// stop tsp cannot attribute to the user is not made. The dashboard shows the
-// commands instead, and tsp stop runs as the user in a terminal.
+// stop dcp cannot attribute to the user is not made. The dashboard shows the
+// commands instead, and dcp stop runs as the user in a terminal.
 var requestFromOwner = func(*http.Request) error {
-	return fmt.Errorf("on Windows the dashboard cannot tell whose program asks, so it does not stop apps: run tsp stop <name> in a terminal")
+	return fmt.Errorf("on Windows the dashboard cannot tell whose program asks, so it does not stop apps: run dcp stop <name> in a terminal")
 }
 
 // psTable is empty on Windows: tasklist has no CPU time or parent, so the

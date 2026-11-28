@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Push the goreleaser-generated Homebrew cask to the tap repo. Best-effort:
 // skips cleanly if HOMEBREW_TAP_GITHUB_TOKEN is not set (e.g. local releases).
-// goreleaser (run with --skip=publish) writes dist/homebrew/Casks/tsp.rb, whose
+// goreleaser (run with --skip=publish) writes dist/homebrew/Casks/dcp.rb, whose
 // download URLs/sha256 reference the release assets uploaded by semantic-release.
 // Usage: node scripts/publish-homebrew.mjs <version>
 import { existsSync, mkdtempSync, copyFileSync, mkdirSync } from "node:fs";
@@ -13,7 +13,7 @@ const version = process.argv[2] ?? "";
 const token = process.env.HOMEBREW_TAP_GITHUB_TOKEN;
 const TAP = "meabed/homebrew-tap";
 
-const caskSrc = join("dist", "homebrew", "Casks", "tsp.rb");
+const caskSrc = join("dist", "homebrew", "Casks", "dcp.rb");
 if (!existsSync(caskSrc)) {
   console.log(`no cask at ${caskSrc} — skipping Homebrew publish`);
   process.exit(0);
@@ -33,16 +33,16 @@ function run(cmd, args, opts = {}) {
 }
 
 try {
-  const work = mkdtempSync(join(tmpdir(), "tsp-tap-"));
+  const work = mkdtempSync(join(tmpdir(), "dcp-tap-"));
   const repoURL = `https://x-access-token:${token}@github.com/${TAP}.git`;
   run("git", ["clone", "--depth", "1", repoURL, work]);
   mkdirSync(join(work, "Casks"), { recursive: true });
-  copyFileSync(caskSrc, join(work, "Casks", "tsp.rb"));
-  run("git", ["-C", work, "add", "Casks/tsp.rb"]);
+  copyFileSync(caskSrc, join(work, "Casks", "dcp.rb"));
+  run("git", ["-C", work, "add", "Casks/dcp.rb"]);
   run("git", ["-C", work, "-c", "user.name=meabed-bot", "-c", "user.email=mo@meabed.com",
-    "commit", "-m", `tsp ${version}`]);
+    "commit", "-m", `dcp ${version}`]);
   run("git", ["-C", work, "push", "origin", "HEAD"]);
-  console.log(`pushed Casks/tsp.rb (${version}) to ${TAP}`);
+  console.log(`pushed Casks/dcp.rb (${version}) to ${TAP}`);
 } catch (err) {
   console.warn(`! Homebrew tap update skipped (non-fatal): ${err.message}`);
 }

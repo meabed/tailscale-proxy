@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-// withVersion runs a test as tsp release v (tests build as "dev", which never syncs).
+// withVersion runs a test as dcp release v (tests build as "dev", which never syncs).
 func withVersion(t *testing.T, v string) {
 	t.Helper()
 	orig := Version
@@ -31,7 +31,7 @@ func withVersion(t *testing.T, v string) {
 
 func stateFor(t *testing.T) string {
 	home, _ := isolate(t)
-	dir := filepath.Join(home, ".tsp")
+	dir := filepath.Join(home, ".dcp")
 	if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -59,8 +59,8 @@ func TestVersionLess(t *testing.T) {
 
 func TestSyncProxyBin(t *testing.T) {
 	home, _ := isolate(t)
-	dir := filepath.Join(home, ".tsp")
-	self := filepath.Join(t.TempDir(), "tsp")
+	dir := filepath.Join(home, ".dcp")
+	self := filepath.Join(t.TempDir(), "dcp")
 	_ = os.WriteFile(self, []byte("new"), 0o755)
 	withVersion(t, "1.13.0")
 
@@ -92,7 +92,7 @@ func TestSyncProxyBin(t *testing.T) {
 
 func TestInstallProxyBin_keepsCurrentAndPreviousOnly(t *testing.T) {
 	dir := stateFor(t)
-	src := filepath.Join(t.TempDir(), "tsp")
+	src := filepath.Join(t.TempDir(), "dcp")
 	_ = os.WriteFile(src, []byte("x"), 0o755)
 	for _, v := range []string{"1.14.0", "1.15.0", "1.16.0"} {
 		if err := installProxyBin(dir, src, v); err != nil {
@@ -102,7 +102,7 @@ func TestInstallProxyBin_keepsCurrentAndPreviousOnly(t *testing.T) {
 	entries, _ := os.ReadDir(filepath.Join(dir, "bin"))
 	var names []string
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), "tsp") {
+		if strings.HasPrefix(e.Name(), "dcp") {
 			names = append(names, e.Name())
 		}
 	}
@@ -114,7 +114,7 @@ func TestInstallProxyBin_keepsCurrentAndPreviousOnly(t *testing.T) {
 
 func TestMarkBad_rollsBackAndIsSkipped(t *testing.T) {
 	dir := stateFor(t)
-	src := filepath.Join(t.TempDir(), "tsp")
+	src := filepath.Join(t.TempDir(), "dcp")
 	_ = os.WriteFile(src, []byte("x"), 0o755)
 	_ = installProxyBin(dir, src, "1.14.0")
 	_ = installProxyBin(dir, src, "1.15.0")
@@ -140,7 +140,7 @@ func releaseServer(t *testing.T, tag string, binary []byte, corrupt bool) (*http
 	var archive bytes.Buffer
 	gz := gzip.NewWriter(&archive)
 	tw := tar.NewWriter(gz)
-	_ = tw.WriteHeader(&tar.Header{Name: "tsp", Mode: 0o755, Size: int64(len(binary))})
+	_ = tw.WriteHeader(&tar.Header{Name: "dcp", Mode: 0o755, Size: int64(len(binary))})
 	_, _ = tw.Write(binary)
 	_ = tw.Close()
 	_ = gz.Close()
@@ -187,7 +187,7 @@ func TestUpdateProxyBin_installsAVerifiedNewerRelease(t *testing.T) {
 		t.Fatalf("tag=%q err=%v", tag, err)
 	}
 	if got, _ := os.ReadFile(proxyBinPath(dir, "1.13.0")); !strings.Contains(string(got), "echo 1.13.0") || proxyBinVersion(dir) != "1.13.0" {
-		t.Errorf("bin/tsp-1.13.0 = %q, current %q", got, proxyBinVersion(dir))
+		t.Errorf("bin/dcp-1.13.0 = %q, current %q", got, proxyBinVersion(dir))
 	}
 	st := loadUpdateState(dir)
 	if st.ETag != `"e1"` || st.Latest != "v1.13.0" || st.CheckedAt.IsZero() {
@@ -235,18 +235,18 @@ func TestUpdateNotice_oncePerDay(t *testing.T) {
 	withVersion(t, "1.12.0")
 	saveUpdateState(dir, updateState{Latest: "v1.13.0", CheckedAt: time.Now()})
 	now := time.Now()
-	line := updateNotice(dir, "/opt/homebrew/Caskroom/tsp/1.12.0/tsp", now)
-	if line != "tsp 1.13.0 is out (this is 1.12.0): brew upgrade tsp" {
+	line := updateNotice(dir, "/opt/homebrew/Caskroom/dcp/1.12.0/dcp", now)
+	if line != "dcp 1.13.0 is out (this is 1.12.0): brew upgrade dcp" {
 		t.Errorf("notice = %q", line)
 	}
-	if again := updateNotice(dir, "/opt/homebrew/Caskroom/tsp/1.12.0/tsp", now.Add(time.Hour)); again != "" {
+	if again := updateNotice(dir, "/opt/homebrew/Caskroom/dcp/1.12.0/dcp", now.Add(time.Hour)); again != "" {
 		t.Errorf("said twice in a day: %q", again)
 	}
-	if next := updateNotice(dir, "/usr/lib/node_modules/tailscale-proxy/bin/tsp", now.Add(25*time.Hour)); !strings.HasSuffix(next, "npm install -g tailscale-proxy@latest") {
+	if next := updateNotice(dir, "/usr/lib/node_modules/dev-code-proxy/bin/dcp", now.Add(25*time.Hour)); !strings.HasSuffix(next, "npm install -g dev-code-proxy@latest") {
 		t.Errorf("next day = %q", next)
 	}
 	withVersion(t, "1.13.0")
-	if line := updateNotice(dir, "/usr/local/bin/tsp", now.Add(72*time.Hour)); line != "" {
+	if line := updateNotice(dir, "/usr/local/bin/dcp", now.Add(72*time.Hour)); line != "" {
 		t.Errorf("notice when current: %q", line)
 	}
 }
@@ -254,15 +254,15 @@ func TestUpdateNotice_oncePerDay(t *testing.T) {
 func TestAutoUpdateEnabled(t *testing.T) {
 	isolate(t)
 	t.Setenv("CI", "")
-	t.Setenv("TSP_NO_UPDATE", "")
+	t.Setenv("DCP_NO_UPDATE", "")
 	if !autoUpdateEnabled() {
 		t.Error("off by default")
 	}
-	t.Setenv("TSP_NO_UPDATE", "1")
+	t.Setenv("DCP_NO_UPDATE", "1")
 	if autoUpdateEnabled() {
-		t.Error("TSP_NO_UPDATE=1 left it on")
+		t.Error("DCP_NO_UPDATE=1 left it on")
 	}
-	t.Setenv("TSP_NO_UPDATE", "")
+	t.Setenv("DCP_NO_UPDATE", "")
 	cfg := defaultConfig()
 	cfg.AutoUpdate = false
 	if _, err := SaveConfig(cfg); err != nil {
@@ -274,11 +274,11 @@ func TestAutoUpdateEnabled(t *testing.T) {
 }
 
 func TestChecksumFor(t *testing.T) {
-	sums := []byte("ABC123  tsp_darwin_arm64.tar.gz\nffff  tsp_linux_amd64.tar.gz\n")
-	if got := checksumFor(sums, "tsp_darwin_arm64.tar.gz"); got != "abc123" {
+	sums := []byte("ABC123  dcp_darwin_arm64.tar.gz\nffff  dcp_linux_amd64.tar.gz\n")
+	if got := checksumFor(sums, "dcp_darwin_arm64.tar.gz"); got != "abc123" {
 		t.Errorf("got %q", got)
 	}
-	if got := checksumFor(sums, "tsp_windows_amd64.zip"); got != "" {
+	if got := checksumFor(sums, "dcp_windows_amd64.zip"); got != "" {
 		t.Errorf("got %q for a missing name", got)
 	}
 }
@@ -286,14 +286,14 @@ func TestChecksumFor(t *testing.T) {
 func TestServiceUnit_launcherRevision(t *testing.T) {
 	for _, kind := range []string{"launchd", "systemd"} {
 		s, _ := testService(t, kind)
-		if !strings.Contains(s.unit(testUser), "TSP_LAUNCHER_REVISION") {
+		if !strings.Contains(s.unit(testUser), "DCP_LAUNCHER_REVISION") {
 			t.Errorf("%s unit has no launcher revision", kind)
 		}
 		_ = os.WriteFile(s.unitPath, []byte(s.unit(testUser)), 0o644)
 		if !s.selfUpdating() {
 			t.Errorf("%s: a launcher unit is not self-updating", kind)
 		}
-		// Revision 3 (before tsp restart) still updates itself, but install replaces it.
+		// Revision 3 (before dcp restart) still updates itself, but install replaces it.
 		_ = os.WriteFile(s.unitPath, []byte(strings.ReplaceAll(s.unit(testUser), "REVISION="+launcherRevision, "REVISION=3")), 0o644)
 		if kind == "launchd" {
 			_ = os.WriteFile(s.unitPath, []byte(strings.ReplaceAll(s.unit(testUser), "<string>"+launcherRevision+"</string>", "<string>3</string>")), 0o644)
@@ -308,13 +308,13 @@ func TestServiceUnit_launcherRevision(t *testing.T) {
 	}
 }
 
-func TestSetupLocalHTTPS_newerTspNeedsNoSudo(t *testing.T) {
+func TestSetupLocalHTTPS_newerDcpNeedsNoSudo(t *testing.T) {
 	unixOnly(t)
 	home, _ := isolate(t)
 	t.Setenv("SSH_CONNECTION", "1")
 	withVersion(t, "1.13.0")
 	ran := pinSystem(t, 501, &recRunner{})
-	dir := filepath.Join(home, ".tsp")
+	dir := filepath.Join(home, ".dcp")
 	_ = os.MkdirAll(filepath.Join(dir, "bin"), 0o755)
 	s, src := testService(t, "launchd")
 	_ = copyExecutable(src, s.binPath)
@@ -343,7 +343,7 @@ func TestSetupLocalHTTPS_newerTspNeedsNoSudo(t *testing.T) {
 			t.Errorf("sudo ran for an update: %v", c)
 		}
 	}
-	if !strings.Contains(out, "→ the local HTTPS proxy swaps from tsp 1.12.0 to 1.13.0 once the new one serves (no sudo)") || !strings.Contains(out, "✓ local HTTPS proxy running (tsp 1.13.0, pid 7, port 443); it updates itself") {
+	if !strings.Contains(out, "→ the local HTTPS proxy swaps from dcp 1.12.0 to 1.13.0 once the new one serves (no sudo)") || !strings.Contains(out, "✓ local HTTPS proxy running (dcp 1.13.0, pid 7, port 443); it updates itself") {
 		t.Errorf("output:\n%s", out)
 	}
 }
@@ -353,7 +353,7 @@ func TestSetupLocalHTTPS_oldDaemonMigratesOnce(t *testing.T) {
 	home, _ := isolate(t)
 	t.Setenv("SSH_CONNECTION", "1")
 	ran := pinSystem(t, 501, &recRunner{})
-	dir := filepath.Join(home, ".tsp")
+	dir := filepath.Join(home, ".dcp")
 	sudoStartsProxy(t, dir, ran)
 	s, src := testService(t, "launchd")
 	_ = copyExecutable(src, s.binPath)
@@ -362,7 +362,7 @@ func TestSetupLocalHTTPS_oldDaemonMigratesOnce(t *testing.T) {
 	if len(*ran) == 0 || (*ran)[0][0] != "sudo" {
 		t.Fatalf("ran %v, want the one sudo of the migration", *ran)
 	}
-	if !strings.Contains(out, "→ updating the boot service to this tsp's supervisor (sudo once: later updates need none)") {
+	if !strings.Contains(out, "→ updating the boot service to this dcp's supervisor (sudo once: later updates need none)") {
 		t.Errorf("output:\n%s", out)
 	}
 }
@@ -370,9 +370,9 @@ func TestSetupLocalHTTPS_oldDaemonMigratesOnce(t *testing.T) {
 func TestLocalHTTPSChecks_selfUpdatingNotes(t *testing.T) {
 	home, _ := isolate(t)
 	withVersion(t, "1.13.0")
-	t.Setenv("TSP_NO_UPDATE", "")
+	t.Setenv("DCP_NO_UPDATE", "")
 	t.Setenv("CI", "")
-	dir := filepath.Join(home, ".tsp")
+	dir := filepath.Join(home, ".dcp")
 	_ = os.MkdirAll(dir, 0o755)
 	data, _ := json.Marshal(proxyState{PID: 41, Worker: 42, Version: "1.12.0", Port: 443, Mode: "worker", Rollbacks: 1})
 	_ = os.WriteFile(proxyStatePath(dir), data, 0o644)
@@ -392,7 +392,7 @@ func TestLocalHTTPSChecks_selfUpdatingNotes(t *testing.T) {
 		names, notes = append(names, c.Name), append(notes, c.Note)
 	}
 	all := strings.Join(names, "\n") + "\n" + strings.Join(notes, "\n")
-	if !strings.Contains(all, "proxy running (tsp 1.12.0, pid 42, port 443)") || !strings.Contains(all, "it swaps within seconds once 1.13.0 serves") ||
+	if !strings.Contains(all, "proxy running (dcp 1.12.0, pid 42, port 443)") || !strings.Contains(all, "it swaps within seconds once 1.13.0 serves") ||
 		!strings.Contains(all, "set aside (failed to start here): 1.12.5") || !strings.Contains(all, "auto-update on (checked 2h0m0s ago, latest 1.13.0)") {
 		t.Errorf("checks:\n%s", all)
 	}

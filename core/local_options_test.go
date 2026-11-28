@@ -54,16 +54,16 @@ func TestLocalHandler_withoutDashboardOrCatchAll(t *testing.T) {
 	if rec := get(h, "web.localhost", "/", ""); rec.Code != 200 || rec.Body.String() != "app" {
 		t.Errorf("a served name: %d %q", rec.Code, rec.Body.String())
 	}
-	for _, host := range []string{"nope.localhost", "tsp.localhost", "localhost"} {
+	for _, host := range []string{"nope.localhost", "dcp.localhost", "localhost"} {
 		rec := get(h, host, "/", "text/html")
 		if rec.Code != http.StatusMisdirectedRequest || strings.Contains(rec.Body.String(), "web") {
 			t.Errorf("%s: %d\n%s", host, rec.Code, rec.Body.String())
 		}
 	}
-	// The dashboard on, the catch-all off: tsp.localhost answers, an unknown name does not.
+	// The dashboard on, the catch-all off: dcp.localhost answers, an unknown name does not.
 	board := newLocalHandler(t.TempDir(), reg, nil, newProxyMetrics(), func() localOptions { return localOptions{Dashboard: true} })
-	if rec := get(board, "tsp.localhost", "/", "text/html"); rec.Code != 200 {
-		t.Errorf("tsp.localhost with the dashboard on: %d", rec.Code)
+	if rec := get(board, "dcp.localhost", "/", "text/html"); rec.Code != 200 {
+		t.Errorf("dcp.localhost with the dashboard on: %d", rec.Code)
 	}
 	if rec := get(board, "nope.localhost", "/", "text/html"); rec.Code != http.StatusMisdirectedRequest {
 		t.Errorf("an unknown name with the catch-all off: %d", rec.Code)

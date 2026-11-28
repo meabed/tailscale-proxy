@@ -16,19 +16,19 @@ import (
 )
 
 func printHelp() {
-	fmt.Print(`tailscale-proxy (tsp): real HTTPS addresses for local dev servers
-  https://<name>.localhost                 on this machine: every dev server it finds, or tsp run
+	fmt.Print(`dev-code-proxy (dcp): real HTTPS addresses for local dev servers
+  https://<name>.localhost                 on this machine: every dev server it finds, or dcp run
   https://<machine>.<tailnet>.ts.net/<app>/   online through Tailscale (on by default)
-  https://<app>-<machine>.<your domain>       online through a Cloudflare Tunnel (tsp cloudflare on)
+  https://<app>-<machine>.<your domain>       online through a Cloudflare Tunnel (dcp cloudflare on)
 
 Usage:
-  tsp                      # = tsp status
-  tsp <command> [flags]    # every command: --json for scripts and agents, exit 0 ok, 1 a problem, 2 usage
+  dcp                      # = dcp status
+  dcp <command> [flags]    # every command: --json for scripts and agents, exit 0 ok, 1 a problem, 2 usage
 
 At a glance:
   status     Everything: local HTTPS, Tailscale, Cloudflare, apps, what to fix (--json, --watch)
-  ls         One line per app and link: local, tailscale, cloudflare (tsp ls web, --json)
-  url        Just one URL: tsp url api --cloudflare (or --tailscale, --local)
+  ls         One line per app and link: local, tailscale, cloudflare (dcp ls web, --json)
+  url        Just one URL: dcp url api --cloudflare (or --tailscale, --local)
   open       Open it in the browser
   check      Open every link from the outside: DNS, certificate, answer
   stop       Stop the app behind a name or a port (asks first; --force, --yes)
@@ -41,8 +41,8 @@ Sharing online (on by default: the local HTTPS proxy keeps it up, after reboots 
 
 Local HTTPS names (https://<name>.localhost):
              Start a dev server as usual: the local proxy finds it and serves it, named after its
-             folder or by the project's config (.tsp.json, or "tsp" in package.json, deno.json,
-             pyproject.toml [tool.tsp], Cargo.toml, composer.json). https://tsp.localhost lists them.
+             folder or by the project's config (.dcp.json, or "dcp" in package.json, deno.json,
+             pyproject.toml [tool.dcp], Cargo.toml, composer.json). https://dcp.localhost lists them.
   run        Run an app at https://<name>.localhost with PORT and HOST set for it
   restart    Restart the local HTTPS proxy: a fresh copy takes over live (no sudo, no dropped requests)
   reload     Read config.json again and look for dev servers now (settings also apply by themselves)
@@ -55,37 +55,37 @@ Both:
   doctor     Check everything; each ✗ comes with the command that fixes it
   stats      Health and requests per name (--since 1h, --json)
   logs       The proxy's events: sharing steps, updates, failed or slow requests (-f)
-  configure  Save defaults to ~/.tsp/config.json
-  update     Update tsp now (runs brew or npm when that installed it)
-  uninstall  Remove everything tsp set up (asks first)
+  configure  Save defaults to ~/.dcp/config.json
+  update     Update dcp now (runs brew or npm when that installed it)
+  uninstall  Remove everything dcp set up (asks first)
 
 Examples:
-  tsp service install        # once per machine: https://*.localhost and sharing, then it updates itself
-  echo '{"name":"api.acme"}' > .tsp.json   # name this project https://api.acme.localhost
-  tsp ls                     # every app with every link
-  tsp url api --tailscale    # one link, for scripts: curl $(tsp url api --tailscale)
-  tsp cloudflare on --zone example.com --env-file .env   # links on your own domain too
-  tsp check          # open every link from the outside: DNS, certificate, answer
-  tsp stop 3000              # stop what listens on port 3000 (or a name: tsp stop api)
-  tsp logs -f                # follow what the proxy does
+  dcp service install        # once per machine: https://*.localhost and sharing, then it updates itself
+  echo '{"name":"api.acme"}' > .dcp.json   # name this project https://api.acme.localhost
+  dcp ls                     # every app with every link
+  dcp url api --tailscale    # one link, for scripts: curl $(dcp url api --tailscale)
+  dcp cloudflare on --zone example.com --env-file .env   # links on your own domain too
+  dcp check          # open every link from the outside: DNS, certificate, answer
+  dcp stop 3000              # stop what listens on port 3000 (or a name: dcp stop api)
+  dcp logs -f                # follow what the proxy does
 
-Finding dev servers is on by default (tsp configure --discover=false: tsp run apps only).
-Everything tsp keeps is in ~/.tsp. The local HTTPS proxy installs new releases itself
+Finding dev servers is on by default (dcp configure --discover=false: dcp run apps only).
+Everything dcp keeps is in ~/.dcp. The local HTTPS proxy installs new releases itself
 (daily, checksum-verified, swapped in live and rolled back if it fails); off with
-tsp configure --auto-update=false or TSP_NO_UPDATE=1.
+dcp configure --auto-update=false or DCP_NO_UPDATE=1.
 
-Run "tsp <command> --help" for a command's flags. Global: -h/--help, -v/--version
-Docs: https://tailscaleproxy.vercel.app (for agents: /llms-full.txt)
+Run "dcp <command> --help" for a command's flags. Global: -h/--help, -v/--version
+Docs: https://dev-code-proxy.vercel.app (for agents: /llms-full.txt)
 `)
 }
 
 func startUsage() {
-	fmt.Print(`tsp start — discover services, run the proxy, and expose it
+	fmt.Print(`dcp start — discover services, run the proxy, and expose it
 
 Usage:
-  tsp start [flags]     (also the default: plain "tsp" runs this)
+  dcp start [flags]     (also the default: plain "dcp" runs this)
 
-Flags (defaults come from ~/.tsp/config.json if present):
+Flags (defaults come from ~/.dcp/config.json if present):
   --ports <lo-hi|port>   Port range or single port to scan   (default 3000-6000)
   --all                  Include all listeners, not just web runtimes
   --runtimes <list>      Comma-separated runtimes to keep (default: all known)
@@ -96,7 +96,7 @@ Flags (defaults come from ~/.tsp/config.json if present):
   --interval <sec>       Re-scan period in seconds            (default 20)
   --https-port <n>       Public/tailnet HTTPS port            (default 443)
   --deregister-cycles <n> Missing scans before a gone service is removed (default 5)
-  --bg                   Run tsp detached in the background (logs → ./tsp.log)
+  --bg                   Run dcp detached in the background (logs → ./dcp.log)
   --proxy-only           Run the proxy only; print the tailscale command
   --forward-host         Forward the public host to apps (X-Forwarded-Host/Proto);
                          default presents a local request (apps behave like localhost)
@@ -202,12 +202,12 @@ func cmdStart(argv []string) int {
 	}
 
 	if o.bg {
-		pid, err := spawnDetached("tsp.log")
+		pid, err := spawnDetached("dcp.log")
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "failed to detach: %v\n", err)
 			return 1
 		}
-		fmt.Printf("tailscale-proxy running in background (pid %d), logs → tsp.log\n", pid)
+		fmt.Printf("dev-code-proxy running in background (pid %d), logs → dcp.log\n", pid)
 		return 0
 	}
 
@@ -222,7 +222,7 @@ func cmdStart(argv []string) int {
 	runner := execRunner{}
 
 	// Opt-in: set MagicDNS (accept-dns) before exposing. Off by default — this is a
-	// global, persistent Tailscale setting, so tsp only touches it when asked, and
+	// global, persistent Tailscale setting, so dcp only touches it when asked, and
 	// does not revert it on exit (the user chose it deliberately).
 	if o.acceptDNS != "" {
 		if err := setAcceptDNS(runner, o.acceptDNS); err != nil {
@@ -275,7 +275,7 @@ func cmdStart(argv []string) int {
 	srv := newServer(fmt.Sprintf("%s:%d", o.bind, o.port), newHandler(store, o.logRequests, o.forwardHost, metrics))
 	srv.ConnState = metrics.connState
 	if dir, err := stateDir(); err == nil {
-		go historyLoop(ctx, dir, "start", metrics) // per-minute request summaries for tsp stats
+		go historyLoop(ctx, dir, "start", metrics) // per-minute request summaries for dcp stats
 	}
 	ln, err := net.Listen("tcp", srv.Addr)
 	if err != nil {

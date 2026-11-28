@@ -180,7 +180,7 @@ func TestHandler_proxiesUpgrade(t *testing.T) {
 
 // TestHandler_cookieAffinity verifies that a prefix-less asset/API request
 // (e.g. /_next/static/app.js) is routed to the app the browser last opened,
-// via the tsp_route cookie — and that the cookie is set on the prefixed visit.
+// via the dcp_route cookie — and that the cookie is set on the prefixed visit.
 func TestHandler_cookieAffinity(t *testing.T) {
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Echo-Path", r.URL.Path)
@@ -204,7 +204,7 @@ func TestHandler_cookieAffinity(t *testing.T) {
 		}
 	}
 	if cookie == nil || cookie.Value != "web" {
-		t.Fatalf("expected tsp_route=web cookie to be set, got %v", rec.Result().Cookies())
+		t.Fatalf("expected dcp_route=web cookie to be set, got %v", rec.Result().Cookies())
 	}
 
 	// 2. A prefix-less asset request WITH the cookie → routed full-path to the app.

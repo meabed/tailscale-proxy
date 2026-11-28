@@ -5,13 +5,13 @@ package core
 // one subdomain level, which Cloudflare's free certificate covers.
 //
 // The local HTTPS proxy keeps it in place, like the Tailscale entry: a tunnel
-// tsp-<machine> managed from Cloudflare's side (no local tunnel config), whose
-// one ingress rule sends everything to tsp's host router on 127.0.0.1:<port+1>
+// dcp-<machine> managed from Cloudflare's side (no local tunnel config), whose
+// one ingress rule sends everything to dcp's host router on 127.0.0.1:<port+1>
 // (the router picks the app by hostname); one proxied CNAME per app, commented
-// "tsp <machine>" and deleted only when it points at this tunnel; and a
+// "dcp <machine>" and deleted only when it points at this tunnel; and a
 // cloudflared connector it runs and restarts. It signs in with an API token
 // (Account › Cloudflare Tunnel › Edit, Zone › DNS › Edit) or a Global API Key
-// with its email, from ~/.tsp/secrets.json or the environment.
+// with its email, from ~/.dcp/secrets.json or the environment.
 
 import (
 	"bufio"
@@ -47,7 +47,7 @@ var (
 
 // The docs page for each kind of problem: every fix comes with one.
 const (
-	docsSite            = "https://tailscaleproxy.vercel.app"
+	docsSite            = "https://dev-code-proxy.vercel.app"
 	docsShare           = docsSite + "/share"
 	docsCloudflare      = docsSite + "/share#cloudflare"
 	docsCloudflareToken = docsSite + "/share#the-cloudflare-token"
@@ -97,7 +97,7 @@ func loadSecrets(dir string) secrets {
 	return s
 }
 
-// saveSecrets writes ~/.tsp/secrets.json, readable by this user only.
+// saveSecrets writes ~/.dcp/secrets.json, readable by this user only.
 func saveSecrets(dir string, s secrets) error {
 	b, _ := json.MarshalIndent(s, "", "  ")
 	if err := writeFileAtomic(secretsPath(dir), append(b, '\n'), 0o600); err != nil {
@@ -106,7 +106,7 @@ func saveSecrets(dir string, s secrets) error {
 	return os.Chmod(secretsPath(dir), 0o600)
 }
 
-// cfAuth is how tsp signs in to the Cloudflare API: a token, or a Global API Key with its email.
+// cfAuth is how dcp signs in to the Cloudflare API: a token, or a Global API Key with its email.
 type cfAuth struct{ Token, Key, Email string }
 
 func (a cfAuth) ok() bool { return a.Token != "" || a.Key != "" && a.Email != "" }
@@ -202,16 +202,16 @@ func (e *cfError) Error() string { return e.Message }
 
 // The Cloudflare API allows 1,200 requests per 5 minutes per user, counted
 // across the dashboard and every token, and blocks the user for 5 minutes past
-// it. tsp keeps to a fraction of that, and stops at once when Cloudflare says
+// it. dcp keeps to a fraction of that, and stops at once when Cloudflare says
 // to slow down, until the time it names.
 var cfBudget = struct {
 	sync.Mutex
 	calls       []time.Time
 	pausedUntil time.Time
-	limit       int // calls per 5 minutes tsp allows itself
+	limit       int // calls per 5 minutes dcp allows itself
 }{limit: 300}
 
-// cfCalls is how many API calls tsp made in the last 5 minutes, and until when
+// cfCalls is how many API calls dcp made in the last 5 minutes, and until when
 // Cloudflare asked it to pause.
 func cfCalls() (int, time.Time) {
 	cfBudget.Lock()
@@ -228,9 +228,9 @@ func spend() error {
 	defer cfBudget.Unlock()
 	switch {
 	case time.Now().Before(paused):
-		return &cfError{Status: 429, Message: "Cloudflare asked tsp to slow down: it waits until " + paused.Format("15:04:05")}
+		return &cfError{Status: 429, Message: "Cloudflare asked dcp to slow down: it waits until " + paused.Format("15:04:05")}
 	case n >= cfBudget.limit:
-		return &cfError{Status: 429, Message: fmt.Sprintf("tsp made %d Cloudflare API calls in 5 minutes, its own limit (Cloudflare allows 1200): it waits", n)}
+		return &cfError{Status: 429, Message: fmt.Sprintf("dcp made %d Cloudflare API calls in 5 minutes, its own limit (Cloudflare allows 1200): it waits", n)}
 	}
 	cfBudget.calls = append(cfBudget.calls, time.Now())
 	return nil
@@ -257,7 +257,7 @@ func (c *cfClient) call(ctx context.Context, method, path string, body, out any)
 		req.Header.Set("X-Auth-Key", c.auth.Key)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "tailscale-proxy/"+Version)
+	req.Header.Set("User-Agent", "dev-code-proxy/"+Version)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return fmt.Errorf("Cloudflare did not answer: %v", err)
@@ -272,7 +272,7 @@ func (c *cfClient) call(ctx context.Context, method, path string, body, out any)
 		cfBudget.pausedUntil = time.Now().Add(wait)
 		cfBudget.Unlock()
 		appLog().Warn("cloudflare: rate limited", "wait", wait.String())
-		return &cfError{Status: 429, Message: "Cloudflare rate-limited the API (1200 calls per 5 minutes per user, the dashboard's too): tsp waits " + wait.String()}
+		return &cfError{Status: 429, Message: "Cloudflare rate-limited the API (1200 calls per 5 minutes per user, the dashboard's too): dcp waits " + wait.String()}
 	}
 	var env struct {
 		Success bool `json:"success"`
@@ -457,15 +457,15 @@ func cloudflareProblem(err error, zone string) (problem, fix, docs string) {
 		case ce.Status == 404:
 			return err.Error() + ": the credentials need " + tokenPermission + " for it", tokenPage, docsCloudflareToken
 		}
-		return "Cloudflare: " + err.Error(), "tsp cloudflare --json", docsCloudflare
+		return "Cloudflare: " + err.Error(), "dcp cloudflare --json", docsCloudflare
 	}
-	return err.Error(), "tsp cloudflare", docsCloudflare
+	return err.Error(), "dcp cloudflare", docsCloudflare
 }
 
 // --------------------------------------------------------------- cloudflared
 
 // cloudflaredPath is cloudflared: on PATH (or where installers put it), else
-// the copy tsp keeps in ~/.tsp/tools, downloaded and checksum-verified the
+// the copy dcp keeps in ~/.dcp/tools, downloaded and checksum-verified the
 // first time it is needed.
 func cloudflaredPath(ctx context.Context, dir string) (string, error) {
 	if p := toolPath("cloudflared"); p != "cloudflared" {
@@ -613,14 +613,14 @@ func (c *cloudflareShare) look(ctx context.Context, dir string, cfg Config, snap
 		return ps
 	}
 	if cfg.CloudflareZone == "" {
-		return fail("no Cloudflare zone", "tsp cloudflare on --zone example.com", docsCloudflare)
+		return fail("no Cloudflare zone", "dcp cloudflare on --zone example.com", docsCloudflare)
 	}
 	if !auth.ok() {
-		return fail("no Cloudflare credentials", "tsp cloudflare on --env-file <file with CLOUDFLARE_API_TOKEN>", docsCloudflareToken)
+		return fail("no Cloudflare credentials", "dcp cloudflare on --env-file <file with CLOUDFLARE_API_TOKEN>", docsCloudflareToken)
 	}
 	machine := machineLabel()
 	if machine == "" {
-		return fail("this machine has no name for its hostnames", "tsp doctor", docsCloudflare)
+		return fail("this machine has no name for its hostnames", "dcp doctor", docsCloudflare)
 	}
 
 	// The apps and their hostnames.
@@ -631,7 +631,7 @@ func (c *cloudflareShare) look(ctx context.Context, dir string, cfg Config, snap
 		}
 		host, err := cloudflareHostname(cfg, svc.Name, machine)
 		if err != nil {
-			return fail(err.Error(), "tsp cloudflare on --host '{app}-{machine}'", docsCloudflare)
+			return fail(err.Error(), "dcp cloudflare on --host '{app}-{machine}'", docsCloudflare)
 		}
 		hosts[host] = svc
 	}
@@ -659,7 +659,7 @@ func (c *cloudflareShare) look(ctx context.Context, dir string, cfg Config, snap
 	if c.router == nil {
 		ln, err := net.Listen("tcp", routerAt)
 		if err != nil {
-			return fail(fmt.Sprintf("cannot listen on %s for the tunnel: %v", routerAt, err), "something else holds the port: tsp configure --port <free port> (the tunnel uses the next one)", docsShareProblems)
+			return fail(fmt.Sprintf("cannot listen on %s for the tunnel: %v", routerAt, err), "something else holds the port: dcp configure --port <free port> (the tunnel uses the next one)", docsShareProblems)
 		}
 		c.router = newServer(routerAt, c.hostHandler(cfg.ForwardHost, metrics))
 		c.routerAt = routerAt
@@ -687,7 +687,7 @@ func (c *cloudflareShare) look(ctx context.Context, dir string, cfg Config, snap
 		return fail("cloudflared is missing and could not be downloaded: "+err.Error(), "brew install cloudflared", docsCloudflare)
 	}
 	if err := c.runConnector(dir, bin); err != nil {
-		return fail(err.Error(), "tsp logs", docsShareProblems)
+		return fail(err.Error(), "dcp logs", docsShareProblems)
 	}
 	c.checkHeartbeat()
 
@@ -708,7 +708,7 @@ func (c *cloudflareShare) look(ctx context.Context, dir string, cfg Config, snap
 	return ps
 }
 
-// detail is the tunnel in one line: tsp-bigfoot: healthy, 4 connections (iad08, ewr02).
+// detail is the tunnel in one line: dcp-bigfoot: healthy, 4 connections (iad08, ewr02).
 func (c *cloudflareShare) detail() string {
 	d := fmt.Sprintf("tunnel %s: %s", c.tunnel.Name, cmpOr(c.tunnel.Status, "connecting"))
 	switch {
@@ -784,7 +784,7 @@ func (c *cloudflareShare) sync(ctx context.Context, cfg Config, machine, routerA
 	} else if auth.Token == "" {
 		c.tokenInfo = tokenInfo{}
 	}
-	name := "tsp-" + machine
+	name := "dcp-" + machine
 	if c.tunnel.ID != "" && c.tunnel.Name == name { // the one we know: its status (and that it still exists)
 		var t cfTunnel
 		err := api.call(ctx, http.MethodGet, "/accounts/"+c.account+"/cfd_tunnel/"+c.tunnel.ID, nil, &t)
@@ -845,8 +845,8 @@ func (c *cloudflareShare) sync(ctx context.Context, cfg Config, machine, routerA
 		if err != nil {
 			return err
 		}
-		if len(taken) == 1 && taken[0].Comment == "tsp "+machine && strings.HasSuffix(taken[0].Content, ".cfargotunnel.com") {
-			// tsp's own record, for a tunnel that was deleted and made again: point it at this one.
+		if len(taken) == 1 && taken[0].Comment == "dcp "+machine && strings.HasSuffix(taken[0].Content, ".cfargotunnel.com") {
+			// dcp's own record, for a tunnel that was deleted and made again: point it at this one.
 			if err := api.call(ctx, http.MethodPatch, "/zones/"+c.zoneID+"/dns_records/"+taken[0].ID, map[string]any{"content": target, "proxied": true}, nil); err != nil {
 				return err
 			}
@@ -857,7 +857,7 @@ func (c *cloudflareShare) sync(ctx context.Context, cfg Config, machine, routerA
 			conflicts = append(conflicts, h)
 			continue
 		}
-		if err := api.addRecord(ctx, c.zoneID, cfRecord{Type: "CNAME", Name: h, Content: target, Proxied: true, TTL: 1, Comment: "tsp " + machine}); err != nil {
+		if err := api.addRecord(ctx, c.zoneID, cfRecord{Type: "CNAME", Name: h, Content: target, Proxied: true, TTL: 1, Comment: "dcp " + machine}); err != nil {
 			return err
 		}
 		appLog().Info("cloudflare: DNS record added", "host", h)
@@ -872,7 +872,7 @@ func (c *cloudflareShare) sync(ctx context.Context, cfg Config, machine, routerA
 	}
 	c.hosts = slices.DeleteFunc(slices.Clone(hosts), func(h string) bool { return slices.Contains(conflicts, h) })
 	if len(conflicts) > 0 {
-		return &cfError{Message: "these hostnames already have DNS records tsp did not make: " + strings.Join(conflicts, ", ") + " (change cloudflareHost, or remove them)"}
+		return &cfError{Message: "these hostnames already have DNS records dcp did not make: " + strings.Join(conflicts, ", ") + " (change cloudflareHost, or remove them)"}
 	}
 	return nil
 }
@@ -884,7 +884,7 @@ var (
 
 // runConnector keeps cloudflared running for the tunnel, restarting it after it
 // exits. The token goes in its environment, never on its command line (other
-// users can read those). Its log goes to ~/.tsp/logs/cloudflared.log, read on
+// users can read those). Its log goes to ~/.dcp/logs/cloudflared.log, read on
 // the way for its metrics address (the heartbeat) and its version.
 func (c *cloudflareShare) runConnector(dir, bin string) error {
 	if c.connector != nil {
@@ -893,7 +893,7 @@ func (c *cloudflareShare) runConnector(dir, bin string) error {
 			c.connector, c.metrics, c.beat = nil, "", heartbeat{}
 			appLog().Warn("cloudflare: connector exited", "after", time.Since(c.started).Round(time.Second).String())
 			if time.Since(c.started) < 5*time.Second {
-				return errors.New("cloudflared exits right after it starts: see ~/.tsp/logs/cloudflared.log")
+				return errors.New("cloudflared exits right after it starts: see ~/.dcp/logs/cloudflared.log")
 			}
 		default:
 			return nil
@@ -1006,22 +1006,22 @@ func (c *cloudflareShare) hostHandler(forwardHost bool, m *proxyMetrics) http.Ha
 			tgt := target{host: svc.upstreamHost(), port: svc.Port, path: r.URL.Path}
 			proxy.ServeHTTP(mw, r.WithContext(context.WithValue(r.Context(), targetKey{}, tgt)))
 		} else {
-			http.Error(mw, "tsp: no app at this address", http.StatusNotFound) // never lists what runs
+			http.Error(mw, "dcp: no app at this address", http.StatusNotFound) // never lists what runs
 		}
 		status, ttfb := mw.result()
 		m.record(svc.Slug, status, ttfb, mw.bytes, mw.failed)
 	})
 }
 
-// purgeCloudflare deletes the tunnel tsp-<machine> and every DNS record that
-// points at it (tsp cloudflare off --purge).
+// purgeCloudflare deletes the tunnel dcp-<machine> and every DNS record that
+// points at it (dcp cloudflare off --purge).
 func purgeCloudflare(ctx context.Context, cfg Config, auth cfAuth) (int, error) {
 	api := newCFClient(auth)
 	zone, err := api.zone(ctx, cfg.CloudflareZone)
 	if err != nil {
 		return 0, err
 	}
-	t, ok, err := api.findTunnel(ctx, zone.Account.ID, "tsp-"+machineLabel())
+	t, ok, err := api.findTunnel(ctx, zone.Account.ID, "dcp-"+machineLabel())
 	if err != nil || !ok {
 		return 0, err
 	}
@@ -1046,10 +1046,10 @@ func cmpOr(s, or string) string {
 	return s
 }
 
-// cloudflareState is what tsp made in Cloudflare and how it last saw it:
-// ~/.tsp/cloudflare.json (this user's only: it names the account and email),
+// cloudflareState is what dcp made in Cloudflare and how it last saw it:
+// ~/.dcp/cloudflare.json (this user's only: it names the account and email),
 // written when it changes and at least every 30 seconds while sharing, for
-// tsp status, tsp cloudflare, the dashboard and the desktop app.
+// dcp status, dcp cloudflare, the dashboard and the desktop app.
 type cloudflareState struct {
 	Zone        string    `json:"zone"`
 	ZoneID      string    `json:"zoneId,omitempty"`
@@ -1060,13 +1060,13 @@ type cloudflareState struct {
 	Status      string    `json:"status,omitempty"` // healthy, degraded, inactive, down (Cloudflare's view)
 	Colos       []string  `json:"colos,omitempty"`  // the data centres its connections end at
 	Ingress     string    `json:"ingress,omitempty"`
-	Records     []string  `json:"records"` // the hostnames of tsp's DNS records
+	Records     []string  `json:"records"` // the hostnames of dcp's DNS records
 	Credentials string    `json:"credentials"`
 	Token       tokenInfo `json:"token,omitzero"`
 	Connector   connector `json:"connector,omitzero"`
 	APICalls    int       `json:"apiCalls"` // in the last 5 minutes, by this proxy
 	APILimit    int       `json:"apiLimit"`
-	PausedUntil time.Time `json:"pausedUntil,omitzero"` // Cloudflare asked tsp to slow down
+	PausedUntil time.Time `json:"pausedUntil,omitzero"` // Cloudflare asked dcp to slow down
 	SyncedAt    time.Time `json:"syncedAt,omitzero"`
 	NextSyncAt  time.Time `json:"nextSyncAt,omitzero"`
 	LastError   string    `json:"lastError,omitempty"`
@@ -1126,7 +1126,7 @@ func (c *cloudflareShare) record(dir, zone string, auth cfAuth, now bool) {
 	saveCloudflareState(dir, st)
 }
 
-// resync makes the next look sync with Cloudflare at once (tsp reload, tsp
+// resync makes the next look sync with Cloudflare at once (dcp reload, dcp
 // cloudflare sync), the token's status included.
 func (c *cloudflareShare) resync() {
 	c.mu.Lock()

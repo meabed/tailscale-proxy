@@ -152,7 +152,7 @@ func (c *Controller) Start(o Options) error {
 	c.publish()
 	go c.pollLoop(ctx, store, time.Duration(o.Interval)*time.Second)
 	if dir, err := stateDir(); err == nil {
-		go historyLoop(ctx, dir, "start", metrics) // per-minute request summaries for tsp stats
+		go historyLoop(ctx, dir, "start", metrics) // per-minute request summaries for dcp stats
 	}
 	c.notify()
 	return nil

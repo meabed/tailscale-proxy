@@ -10,17 +10,17 @@ import (
 	"time"
 )
 
-// The local proxy finds dev servers by itself: the same discovery `tsp start` runs
+// The local proxy finds dev servers by itself: the same discovery `dcp start` runs
 // (listeners in the port range whose process is a web runtime, grouped by project
 // root, named by the project's config or its folder), so any dev server answers at
-// https://<name>.localhost with no tsp run and no change to its scripts. Found
-// routes live in memory; a tsp run route with the same name wins.
+// https://<name>.localhost with no dcp run and no change to its scripts. Found
+// routes live in memory; a dcp run route with the same name wins.
 //
 // It scans every watchEvery while the names get requests (watchIdle when nothing
 // asked for watchActiveFor: an idle laptop pays one lsof a minute), and at once (at
 // most once a second) when a request asks for a name nothing serves yet, so a server
 // started a moment ago answers on the first try. A server that stops is dropped
-// after the same debounce as tsp start.
+// after the same debounce as dcp start.
 
 // Watcher timings; shortened in tests.
 var (
@@ -31,7 +31,7 @@ var (
 	rescanWaitMost = 1500 * time.Millisecond
 )
 
-// runPorts is where tsp run puts apps: always scanned, so the range covers them.
+// runPorts is where dcp run puts apps: always scanned, so the range covers them.
 var runPorts = portRange{Lo: 4000, Hi: 4999}
 
 // localWatcher keeps the found routes for the local proxy.
@@ -48,10 +48,10 @@ type localWatcher struct {
 	last     time.Time     // when the last scan started
 	lastErr  string
 	scans    int
-	slugs    map[int]portSlug // every dev server's online path by port, tsp run apps' too
+	slugs    map[int]portSlug // every dev server's online path by port, dcp run apps' too
 }
 
-// portSlug is how `tsp` shares the dev server on a port: at /<Slug>/, and the
+// portSlug is how `dcp` shares the dev server on a port: at /<Slug>/, and the
 // project's share setting.
 type portSlug struct {
 	Slug  string `json:"slug"`
@@ -70,7 +70,7 @@ func newLocalWatcher(reg *localRegistry, r Runner, opts func() localOptions) *lo
 // on reports whether finding dev servers is on.
 func (w *localWatcher) on() bool { return w != nil && w.opts().Discover }
 
-// scanConfig is what a scan looks for: the configured ports (with tsp run's),
+// scanConfig is what a scan looks for: the configured ports (with dcp run's),
 // runtimes and docker.
 func scanConfig() discoverConfig {
 	cfg, _, _, _ := LoadConfig()
@@ -83,7 +83,7 @@ func scanConfig() discoverConfig {
 }
 
 // found is one scan: discovered services keyed by local name, leaving out the
-// ports tsp run apps hold (they have their names already).
+// ports dcp run apps hold (they have their names already).
 func (w *localWatcher) found() ([]Service, []duplicate, error) {
 	svcs, dups, err := w.disc.discover(scanConfig())
 	if err != nil {
@@ -228,7 +228,7 @@ func (w *localWatcher) rescanSoon() {
 	}
 }
 
-// forget drops a found name whose process tsp just stopped, so lists show it
+// forget drops a found name whose process dcp just stopped, so lists show it
 // gone now, not after the de-register debounce.
 func (w *localWatcher) forget(name string) {
 	if w.on() {
@@ -273,7 +273,7 @@ func routeOf(svc Service) localRoute {
 	return localRoute{Name: svc.Name, Port: svc.Port, PID: svc.PID, Dir: svc.Dir, Source: sourceFound, Runtime: svc.Runtime, Host: svc.upstreamHost()}
 }
 
-// watchStatus is the watcher as `tsp ls`, doctor and the dashboard show it.
+// watchStatus is the watcher as `dcp ls`, doctor and the dashboard show it.
 type watchStatus struct {
 	Enabled   bool             `json:"enabled"`
 	Every     string           `json:"every"`
@@ -309,7 +309,7 @@ func (w *localWatcher) status() watchStatus {
 // fetchWatchStatus asks the serving proxy for its watcher's state.
 func fetchWatchStatus(dir string, pid int) (watchStatus, error) {
 	var st watchStatus
-	resp, err := adminClient(dir, pid, 3*time.Second).Get("http://tsp/routes")
+	resp, err := adminClient(dir, pid, 3*time.Second).Get("http://dcp/routes")
 	if err != nil {
 		return st, err
 	}

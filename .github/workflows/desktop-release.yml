@@ -51,7 +51,7 @@ jobs:
           CGO_ENABLED: "1"
         run: |
           set -euo pipefail
-          LD="-s -w -X github.com/meabed/tailscale-proxy/core.Version=${VERSION}"
+          LD="-s -w -X github.com/meabed/dev-code-proxy/core.Version=${VERSION}"
           mkdir -p ../dist
           # Stable, version-less asset names so releases/download/desktop-latest/<name>
           # is a permanent direct-download link per platform.
@@ -59,21 +59,21 @@ jobs:
             macos)
               # Native arm64; cross-build amd64 too and lipo into a universal binary
               # (falls back to arm64-only if the amd64 cross-build fails).
-              CGO_ENABLED=1 GOARCH=arm64 go build -trimpath -ldflags "$LD" -o tsp-arm64 .
-              if CGO_ENABLED=1 GOARCH=amd64 go build -trimpath -ldflags "$LD" -o tsp-amd64 . ; then
-                lipo -create -output tailscale-proxy tsp-arm64 tsp-amd64
+              CGO_ENABLED=1 GOARCH=arm64 go build -trimpath -ldflags "$LD" -o dcp-arm64 .
+              if CGO_ENABLED=1 GOARCH=amd64 go build -trimpath -ldflags "$LD" -o dcp-amd64 . ; then
+                lipo -create -output dev-code-proxy dcp-arm64 dcp-amd64
               else
-                echo "amd64 cross-build failed — shipping arm64-only"; cp tsp-arm64 tailscale-proxy
+                echo "amd64 cross-build failed — shipping arm64-only"; cp dcp-arm64 dev-code-proxy
               fi
-              bash scripts/make-macos-dmg.sh "$VERSION" tailscale-proxy "../dist/Tailscale-Proxy-macOS.dmg"
+              bash scripts/make-macos-dmg.sh "$VERSION" dev-code-proxy "../dist/Dev-Code-Proxy-macOS.dmg"
               ;;
             windows)
-              go build -trimpath -ldflags "$LD -H windowsgui" -o TailscaleProxy.exe .
-              7z a "../dist/Tailscale-Proxy-Windows.zip" TailscaleProxy.exe
+              go build -trimpath -ldflags "$LD -H windowsgui" -o DevCodeProxy.exe .
+              7z a "../dist/Dev-Code-Proxy-Windows.zip" DevCodeProxy.exe
               ;;
             linux)
-              go build -trimpath -ldflags "$LD" -o tailscale-proxy .
-              tar czf "../dist/Tailscale-Proxy-Linux.tar.gz" tailscale-proxy
+              go build -trimpath -ldflags "$LD" -o dev-code-proxy .
+              tar czf "../dist/Dev-Code-Proxy-Linux.tar.gz" dev-code-proxy
               ;;
           esac
           ls -la ../dist
@@ -100,21 +100,21 @@ jobs:
           # Rolling tag → permanent download URLs (releases/download/desktop-latest/<asset>)
           # that don't collide with the CLI's own `releases/latest`.
           tag_name: desktop-latest
-          name: Tailscale Proxy desktop ${{ inputs.version }}
+          name: Dev Code Proxy desktop ${{ inputs.version }}
           make_latest: false
           files: dist/*
           body: |
-            **Tailscale Proxy** menu-bar app ${{ inputs.version }} — a tray UI over the `tsp` engine.
+            **Dev Code Proxy** menu-bar app ${{ inputs.version }} — a tray UI over the `dcp` engine.
 
             | Platform | Download |
             | --- | --- |
-            | macOS (Apple Silicon & Intel) | [Tailscale-Proxy-macOS.dmg](https://github.com/meabed/dev-server-proxy/releases/download/desktop-latest/Tailscale-Proxy-macOS.dmg) |
-            | Windows | [Tailscale-Proxy-Windows.zip](https://github.com/meabed/dev-server-proxy/releases/download/desktop-latest/Tailscale-Proxy-Windows.zip) |
-            | Linux | [Tailscale-Proxy-Linux.tar.gz](https://github.com/meabed/dev-server-proxy/releases/download/desktop-latest/Tailscale-Proxy-Linux.tar.gz) |
+            | macOS (Apple Silicon & Intel) | [Dev-Code-Proxy-macOS.dmg](https://github.com/meabed/dev-code-proxy/releases/download/desktop-latest/Dev-Code-Proxy-macOS.dmg) |
+            | Windows | [Dev-Code-Proxy-Windows.zip](https://github.com/meabed/dev-code-proxy/releases/download/desktop-latest/Dev-Code-Proxy-Windows.zip) |
+            | Linux | [Dev-Code-Proxy-Linux.tar.gz](https://github.com/meabed/dev-code-proxy/releases/download/desktop-latest/Dev-Code-Proxy-Linux.tar.gz) |
 
             ### Install
-            - **macOS** — open the `.dmg`, drag **Tailscale Proxy** to Applications. It's unsigned, so the first launch needs: right-click the app → **Open** (or `xattr -dr com.apple.quarantine "/Applications/Tailscale Proxy.app"`). It lives in the **menu bar** (no Dock icon).
-            - **Windows** — unzip and run `TailscaleProxy.exe`. SmartScreen may warn (unsigned): **More info → Run anyway**.
-            - **Linux** — `tar xzf` and run `./tailscale-proxy`. Needs GTK4 + WebKitGTK 6.0 (`sudo apt install libgtk-4-1 libwebkitgtk-6.0-4`).
+            - **macOS** — open the `.dmg`, drag **Dev Code Proxy** to Applications. It's unsigned, so the first launch needs: right-click the app → **Open** (or `xattr -dr com.apple.quarantine "/Applications/Dev Code Proxy.app"`). It lives in the **menu bar** (no Dock icon).
+            - **Windows** — unzip and run `DevCodeProxy.exe`. SmartScreen may warn (unsigned): **More info → Run anyway**.
+            - **Linux** — `tar xzf` and run `./dev-code-proxy`. Needs GTK4 + WebKitGTK 6.0 (`sudo apt install libgtk-4-1 libwebkitgtk-6.0-4`).
 
             Requires [Tailscale](https://tailscale.com/download) installed and signed in — the app shows setup steps if it isn't.

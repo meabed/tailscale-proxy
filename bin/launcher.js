@@ -1,22 +1,22 @@
 #!/usr/bin/env node
 "use strict";
 
-// Resolves the native `tsp` binary and runs it. Primary path: the per-platform
+// Resolves the native `dcp` binary and runs it. Primary path: the per-platform
 // optionalDependency package (installed automatically by npm). Fallback: download
 // the matching binary from the GitHub release and cache it — so `npx
-// tailscale-proxy` always just works, even if the optional package was skipped.
+// dev-code-proxy` always just works, even if the optional package was skipped.
 
 const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-const REPO = "meabed/dev-server-proxy";
+const REPO = "meabed/dev-code-proxy";
 const VERSION = require("../package.json").version;
 
 const PLATFORM = process.platform; // 'darwin' | 'linux' | 'win32'
 const ARCH = process.arch; // 'x64' | 'arm64'
-const EXE = PLATFORM === "win32" ? "tsp.exe" : "tsp";
+const EXE = PLATFORM === "win32" ? "dcp.exe" : "dcp";
 
 // goreleaser archive naming uses Go's GOOS/GOARCH.
 const GOOS = PLATFORM === "win32" ? "windows" : PLATFORM;
@@ -24,14 +24,14 @@ const GOARCH = ARCH === "x64" ? "amd64" : ARCH;
 
 function fromOptionalDep() {
   try {
-    return require.resolve(`tailscale-proxy-${PLATFORM}-${ARCH}/bin/${EXE}`);
+    return require.resolve(`dev-code-proxy-${PLATFORM}-${ARCH}/bin/${EXE}`);
   } catch {
     return null;
   }
 }
 
 function cacheRoot() {
-  return path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "tailscale-proxy");
+  return path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "dev-code-proxy");
 }
 
 function cacheDir() {
@@ -59,7 +59,7 @@ function fromCache() {
 
 function downloadToCache() {
   const ext = PLATFORM === "win32" ? "zip" : "tar.gz";
-  const asset = `tsp_${GOOS}_${GOARCH}.${ext}`;
+  const asset = `dcp_${GOOS}_${GOARCH}.${ext}`;
   // Prefer the exact version; fall back to the latest release if that asset is
   // missing (e.g. a stale/placeholder launcher version) so it always self-heals.
   const urls = [
@@ -72,7 +72,7 @@ function downloadToCache() {
 
   let ok = false;
   for (const url of urls) {
-    process.stderr.write(`tailscale-proxy: fetching ${asset}…\n`);
+    process.stderr.write(`dev-code-proxy: fetching ${asset}…\n`);
     if (spawnSync("curl", ["-fsSL", "-o", archive, url], { stdio: ["ignore", "ignore", "inherit"] }).status === 0) {
       ok = true;
       break;
@@ -109,14 +109,14 @@ function resolveBinary() {
 // Runs the binary with this process's arguments and exits with its code. Ctrl-C
 // from the terminal reaches the binary directly (one process group), so this
 // process only waits for it; a SIGTERM or SIGHUP sent to this process alone is
-// passed on, so `tsp run` still releases its name and stops its app.
+// passed on, so `dcp run` still releases its name and stops its app.
 function main() {
   let bin;
   try {
     bin = resolveBinary();
   } catch (err) {
     console.error(
-      `tailscale-proxy: could not obtain a binary for ${PLATFORM}-${ARCH} (v${VERSION}).\n` +
+      `dev-code-proxy: could not obtain a binary for ${PLATFORM}-${ARCH} (v${VERSION}).\n` +
         `${err.message}\n` +
         `Install from source instead: go install github.com/${REPO}@latest\n` +
         `Releases: https://github.com/${REPO}/releases`

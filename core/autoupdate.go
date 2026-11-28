@@ -23,10 +23,10 @@ import (
 // the release's checksums.txt, installs a newer one in bin/ (never one that failed
 // here before); the supervisor then swaps to it once it proves it serves, and keeps
 // the old one serving if it does not. The CLI only says, once a day, that a release
-// is out and how to get it (brew, npm or tsp update). Off: `tsp configure
-// --auto-update=false`, TSP_NO_UPDATE=1, or CI.
+// is out and how to get it (brew, npm or dcp update). Off: `dcp configure
+// --auto-update=false`, DCP_NO_UPDATE=1, or CI.
 
-// updateState is ~/.tsp/update.json.
+// updateState is ~/.dcp/update.json.
 type updateState struct {
 	CheckedAt  time.Time `json:"checkedAt"`
 	ETag       string    `json:"etag,omitempty"`
@@ -58,9 +58,9 @@ var (
 	updateFirstDelay = func() time.Duration { return time.Minute + rand.N(9*time.Minute) } // jitter: machines don't all ask at boot
 )
 
-// autoUpdateEnabled is the config switch, overridden off by TSP_NO_UPDATE and CI.
+// autoUpdateEnabled is the config switch, overridden off by DCP_NO_UPDATE and CI.
 func autoUpdateEnabled() bool {
-	if os.Getenv("TSP_NO_UPDATE") != "" || os.Getenv("CI") != "" {
+	if os.Getenv("DCP_NO_UPDATE") != "" || os.Getenv("CI") != "" {
 		return false
 	}
 	cfg, _, _, _ := LoadConfig()
@@ -74,7 +74,7 @@ func checkLatest(ctx context.Context, st *updateState) error {
 	if err != nil {
 		return err
 	}
-	req.Header.Set("User-Agent", "tailscale-proxy/"+Version)
+	req.Header.Set("User-Agent", "dev-code-proxy/"+Version)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	if st.ETag != "" && st.Latest != "" {
 		req.Header.Set("If-None-Match", st.ETag)
@@ -105,13 +105,13 @@ func checkLatest(ctx context.Context, st *updateState) error {
 // releaseArchiveName is the archive goreleaser publishes for goos/goarch.
 func releaseArchiveName(goos, goarch string) string {
 	if goos == "windows" {
-		return fmt.Sprintf("tsp_%s_%s.zip", goos, goarch)
+		return fmt.Sprintf("dcp_%s_%s.zip", goos, goarch)
 	}
-	return fmt.Sprintf("tsp_%s_%s.tar.gz", goos, goarch)
+	return fmt.Sprintf("dcp_%s_%s.tar.gz", goos, goarch)
 }
 
 // fetchReleaseBinary downloads tag's archive for this platform, checks its sha256
-// against the release's checksums.txt, and returns the tsp binary inside it.
+// against the release's checksums.txt, and returns the dcp binary inside it.
 func fetchReleaseBinary(ctx context.Context, tag string) ([]byte, error) {
 	name := releaseArchiveName(runtime.GOOS, runtime.GOARCH)
 	sums, err := fetch(ctx, releaseDownload+"/"+tag+"/checksums.txt")
@@ -129,9 +129,9 @@ func fetchReleaseBinary(ctx context.Context, tag string) ([]byte, error) {
 	if got := sha256.Sum256(archive); hex.EncodeToString(got[:]) != want {
 		return nil, fmt.Errorf("%s does not match its checksum: not installed", name)
 	}
-	binName := "tsp"
+	binName := "dcp"
 	if runtime.GOOS == "windows" {
-		binName = "tsp.exe"
+		binName = "dcp.exe"
 	}
 	var out bytes.Buffer
 	if strings.HasSuffix(name, ".zip") {
@@ -158,7 +158,7 @@ func fetch(ctx context.Context, url string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "tailscale-proxy/"+Version)
+	req.Header.Set("User-Agent", "dev-code-proxy/"+Version)
 	resp, err := updateHTTP.Do(req)
 	if err != nil {
 		return nil, err
@@ -196,7 +196,7 @@ func updateProxyBin(ctx context.Context, dir string) (string, error) {
 	if err := os.MkdirAll(binDir(dir), 0o755); err != nil {
 		return "", err
 	}
-	tmp, err := os.CreateTemp(binDir(dir), ".tsp-update-*")
+	tmp, err := os.CreateTemp(binDir(dir), ".dcp-update-*")
 	if err != nil {
 		return "", err
 	}
@@ -243,17 +243,17 @@ func autoUpdateLoop(ctx context.Context, dir string) {
 	}
 }
 
-// upgradeCommand is how the user updates the tsp at exe themselves.
+// upgradeCommand is how the user updates the dcp at exe themselves.
 func upgradeCommand(exe string) string {
 	switch installMethod(exe) {
 	case "brew":
-		return "brew upgrade tsp"
+		return "brew upgrade dcp"
 	case "npm":
-		return "npm install -g tailscale-proxy@latest"
+		return "npm install -g dev-code-proxy@latest"
 	case "npx":
-		return "npx tailscale-proxy@latest"
+		return "npx dev-code-proxy@latest"
 	}
-	return "tsp update"
+	return "dcp update"
 }
 
 // updateNotice returns the once-a-day line about a newer release for the CLI at
@@ -265,7 +265,7 @@ func updateNotice(dir, exe string, now time.Time) string {
 	}
 	st.NotifiedAt = now
 	saveUpdateState(dir, st)
-	line := fmt.Sprintf("tsp %s is out (this is %s): %s", normalizeVer(st.Latest), Version, upgradeCommand(exe))
+	line := fmt.Sprintf("dcp %s is out (this is %s): %s", normalizeVer(st.Latest), Version, upgradeCommand(exe))
 	if proxyBinVersion(dir) != "" {
 		line += "; the local HTTPS proxy updates itself"
 	}

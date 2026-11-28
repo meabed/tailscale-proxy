@@ -21,9 +21,9 @@ func TestTrustCommands(t *testing.T) {
 	}{
 		{"darwin", false, false, "security add-trusted-cert -r trustRoot -k " + filepath.Join("/h", "Library", "Keychains", "login.keychain-db") + " /ca.pem"},
 		{"windows", false, false, "certutil -user -f -addstore Root /ca.pem"},
-		{"linux", false, true, "sudo install -m 0644 /ca.pem /usr/local/share/ca-certificates/tailscale-proxy-ca.crt; sudo update-ca-certificates"},
-		{"linux", true, true, "install -m 0644 /ca.pem /usr/local/share/ca-certificates/tailscale-proxy-ca.crt; update-ca-certificates"},
-		{"linux", false, false, "sudo install -m 0644 /ca.pem /etc/pki/ca-trust/source/anchors/tailscale-proxy-ca.pem; sudo update-ca-trust"},
+		{"linux", false, true, "sudo install -m 0644 /ca.pem /usr/local/share/ca-certificates/dev-code-proxy-ca.crt; sudo update-ca-certificates"},
+		{"linux", true, true, "install -m 0644 /ca.pem /usr/local/share/ca-certificates/dev-code-proxy-ca.crt; update-ca-certificates"},
+		{"linux", false, false, "sudo install -m 0644 /ca.pem /etc/pki/ca-trust/source/anchors/dev-code-proxy-ca.pem; sudo update-ca-trust"},
 	}
 	for _, c := range cases {
 		if got := join(trustCommands(c.goos, "/ca.pem", "/h", c.root, c.debian)); got != c.want {
@@ -44,7 +44,7 @@ func TestCmdTrust_usage(t *testing.T) {
 func TestCmdTrust_runsTheOSCommands(t *testing.T) {
 	isolate(t)
 	ran := pinSystem(t, 501, &recRunner{})
-	// The fake commands trust nothing, so tsp reports that the OS did not record it.
+	// The fake commands trust nothing, so dcp reports that the OS did not record it.
 	if code := cmdTrust(nil); code != 1 {
 		t.Errorf("code = %d, want 1", code)
 	}

@@ -24,8 +24,8 @@ func cmdConfigure(argv []string) int {
 	fs.BoolVar(&cfg.Docker, "docker", cfg.Docker, "also query Docker API for containers")
 	fs.StringVar(&cfg.AcceptDNS, "accept-dns", cfg.AcceptDNS, "set Tailscale MagicDNS (true|false) on start; empty = leave it alone")
 	fs.BoolVar(&cfg.AutoUpdate, "auto-update", cfg.AutoUpdate, "the local HTTPS proxy installs new releases itself (--auto-update=false to stop)")
-	fs.BoolVar(&cfg.Discover, "discover", cfg.Discover, "the local HTTPS proxy serves every dev server it finds at https://<name>.localhost (--discover=false: only tsp run apps)")
-	fs.BoolVar(&cfg.LocalDashboard, "dashboard", cfg.LocalDashboard, "the local HTTPS proxy serves its dashboard at https://tsp.localhost (--dashboard=false: no dashboard)")
+	fs.BoolVar(&cfg.Discover, "discover", cfg.Discover, "the local HTTPS proxy serves every dev server it finds at https://<name>.localhost (--discover=false: only dcp run apps)")
+	fs.BoolVar(&cfg.LocalDashboard, "dashboard", cfg.LocalDashboard, "the local HTTPS proxy serves its dashboard at https://dcp.localhost (--dashboard=false: no dashboard)")
 	fs.BoolVar(&cfg.LocalCatchAll, "catch-all", cfg.LocalCatchAll, "the local HTTPS proxy answers every .localhost name: one nothing serves gets a page listing what runs (default off: no answer)")
 	fs.StringVar(&cfg.LocalRequestLog, "local-request-log", cfg.LocalRequestLog, "the local HTTPS proxy's request log: errors (failed, 5xx, slow), all, off")
 	if err := fs.Parse(argv); err != nil {
@@ -52,7 +52,7 @@ func cmdConfigure(argv []string) int {
 		return 1
 	}
 	out, _ := json.MarshalIndent(cfg, "", "  ")
-	fmt.Printf("Saved %s:\n%s\n\nRun `tsp` to start with this config.\n", path, out)
+	fmt.Printf("Saved %s:\n%s\n\nRun `dcp` to start with this config.\n", path, out)
 	return 0
 }
 
@@ -96,7 +96,7 @@ func cmdDoctor(argv []string) int {
 	dcfg := discoverConfig{rng: rng, all: cfg.All, runtimes: parseRuntimes(cfg.Runtimes), docker: cfg.Docker}
 	fmt.Println("Sharing online (https://<machine>.<tailnet>.ts.net/<project>/, through Tailscale)")
 	exposeOK := printChecks(append(runDoctor(execRunner{}, newDiscoverer(execRunner{}), dcfg, mode), shareChecks()...))
-	fmt.Println("\nLocal HTTPS names (https://<name>.localhost: every dev server found, and tsp run apps)")
+	fmt.Println("\nLocal HTTPS names (https://<name>.localhost: every dev server found, and dcp run apps)")
 	s, supported := servicePlatform()
 	checks, err := localHTTPSChecks(s, supported)
 	if err != nil {
@@ -113,11 +113,11 @@ func cmdDoctor(argv []string) int {
 		}
 		return 0
 	case exposeOK:
-		fmt.Println("Sharing online is ready. Local HTTPS names need the fixes above (usually one `tsp service install`).")
+		fmt.Println("Sharing online is ready. Local HTTPS names need the fixes above (usually one `dcp service install`).")
 	case localOK:
 		fmt.Println("Local HTTPS names work" + boardNote(" (%s)") + ". Sharing online needs the Tailscale fixes above.")
 	default:
-		fmt.Println("Fix the items marked ✗ (each shows its command), then run `tsp doctor` again.")
+		fmt.Println("Fix the items marked ✗ (each shows its command), then run `dcp doctor` again.")
 	}
 	return 1
 }

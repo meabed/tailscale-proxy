@@ -12,19 +12,19 @@ import (
 )
 
 // TestMain gives every test a throwaway HOME, so none can read or move a real
-// ~/.tsp. Run with TSP_TEST_AS_TSP=1, the test binary is `tsp <args>` instead: the
+// ~/.dcp. Run with DCP_TEST_AS_DCP=1, the test binary is `dcp <args>` instead: the
 // supervisor tests start it as a real worker.
 func TestMain(m *testing.M) {
 	// No test, nor a worker a test starts, binds the real share port or changes Tailscale.
 	machineName = func() (string, error) { return "", fmt.Errorf("no Tailscale in tests") }
 	startSharing = false
-	if os.Getenv("TSP_TEST_AS_TSP") == "1" {
+	if os.Getenv("DCP_TEST_AS_DCP") == "1" {
 		os.Exit(Run(os.Args[1:]))
 	}
-	if mode := os.Getenv("TSP_TEST_LISTEN"); mode != "" {
+	if mode := os.Getenv("DCP_TEST_LISTEN"); mode != "" {
 		listenForever(mode == "stubborn")
 	}
-	home, err := os.MkdirTemp("", "tsp-test-home-")
+	home, err := os.MkdirTemp("", "dcp-test-home-")
 	if err != nil {
 		panic(err)
 	}
@@ -50,14 +50,14 @@ func listenForever(stubborn bool) {
 	os.Exit(0)
 }
 
-// shortHome is a HOME short enough for a unix socket under ~/.tsp/run.
+// shortHome is a HOME short enough for a unix socket under ~/.dcp/run.
 func shortHome(t *testing.T) string {
 	t.Helper()
 	base := "/tmp"
 	if runtime.GOOS == "windows" {
 		base = os.TempDir()
 	}
-	home, err := os.MkdirTemp(base, "tsp")
+	home, err := os.MkdirTemp(base, "dcp")
 	if err != nil {
 		t.Fatal(err)
 	}

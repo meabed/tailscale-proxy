@@ -1,6 +1,6 @@
-# tailscale-proxy docs site
+# dev-code-proxy docs site
 
-[TanStack Start](https://tanstack.com/start) documentation site for **tailscale-proxy**, prerendered to static
+[TanStack Start](https://tanstack.com/start) documentation site for **dev-code-proxy**, prerendered to static
 HTML and deployed on **Vercel**. Bun, Vite, MDX, Tailwind v4, oxlint + oxfmt.
 
 ## Local development
@@ -22,7 +22,7 @@ bun run typecheck      # bun check (TypeScript 7)
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/routes/index.tsx`   | The home page: the two addresses taken apart, the problems each solves, the request figure, the quick start, the agent prompt.                                  |
 | `content/*.mdx`          | Every other page's body. `<Address>`, `<RequestFlow>`, `<AgentPrompt>`, `<Callout>`, `<Tabs>` and ` ```mermaid ` blocks work without imports.                   |
-| `src/lib/pages.ts`       | Sidebar groups, page titles (the `<title>` is `<title> – tailscale-proxy`) and each page's llms.txt line.                                                       |
+| `src/lib/pages.ts`       | Sidebar groups, page titles (the `<title>` is `<title> – dev-code-proxy`) and each page's llms.txt line.                                                       |
 | `src/lib/agent-guide.ts` | The agent prompt and AGENTS.md section the copy buttons copy, and the llms.txt intro.                                                                           |
 | `scripts/gen-llms.ts`    | Writes `public/llms.txt` and `public/llms-full.txt` (every page as Markdown) before each build and dev start; both are git-ignored.                             |
 | `src/components/`        | Header, sidebar (and its phone menu), search (Pagefind), theme toggle, and the MDX components.                                                                  |

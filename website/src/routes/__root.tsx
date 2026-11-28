@@ -70,7 +70,7 @@ function RootDocument() {
             </aside>
             <main className='min-w-0 flex-1 pt-11 pb-6 max-[860px]:pt-7'>
               {group && <p className='text-accent mb-2 text-[0.86rem] font-semibold'>{group}</p>}
-              <article className='tsp-content' data-pagefind-body={isDocsPage || undefined}>
+              <article className='dcp-content' data-pagefind-body={isDocsPage || undefined}>
                 <MDXProvider components={mdxComponents}>
                   <Outlet />
                 </MDXProvider>

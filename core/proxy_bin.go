@@ -10,10 +10,10 @@ import (
 	"time"
 )
 
-// The local HTTPS proxy runs the user's own copies of tsp, kept in ~/.tsp/bin: one
-// file per release (tsp-1.14.0) and bin/state.json naming the current one, the one
+// The local HTTPS proxy runs the user's own copies of dcp, kept in ~/.dcp/bin: one
+// file per release (dcp-1.14.0) and bin/state.json naming the current one, the one
 // before it (the rollback), and the releases that failed to start (never tried
-// again). Any newer tsp the user runs copies itself in (syncProxyBin), the daily
+// again). Any newer dcp the user runs copies itself in (syncProxyBin), the daily
 // auto-update downloads one (updateProxyBin), and the supervisor swaps to it live
 // once it proves it serves (supervisor_unix.go). Nothing here needs sudo.
 
@@ -27,7 +27,7 @@ type binState struct {
 func binDir(dir string) string           { return filepath.Join(dir, "bin") }
 func binStatePath(dir string) string     { return filepath.Join(binDir(dir), "state.json") }
 func binLockPath(dir string) string      { return filepath.Join(binDir(dir), "state.lock") }
-func proxyBinName(version string) string { return "tsp-" + normalizeVer(version) + exeSuffix() }
+func proxyBinName(version string) string { return "dcp-" + normalizeVer(version) + exeSuffix() }
 
 func exeSuffix() string {
 	if runtime.GOOS == "windows" {
@@ -119,7 +119,7 @@ func pruneProxyBins(dir string, keep ...string) {
 	}
 	for _, e := range entries {
 		n := e.Name()
-		if strings.HasPrefix(n, "tsp-") && !wanted[n] {
+		if strings.HasPrefix(n, "dcp-") && !wanted[n] {
 			_ = os.Remove(filepath.Join(binDir(dir), n))
 		}
 	}

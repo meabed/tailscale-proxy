@@ -1,6 +1,6 @@
 package core
 
-// tsp status (everything at a glance), tsp tailscale and tsp cloudflare (one
+// dcp status (everything at a glance), dcp tailscale and dcp cloudflare (one
 // provider in detail, and switching it), as text for people and --json for
 // scripts and agents. See share_cmd.go for the conventions every command keeps.
 
@@ -15,15 +15,15 @@ import (
 
 func providerUsage() {
 	fmt.Fprint(os.Stderr, `Usage:
-  tsp status [--json] [--watch]          everything at a glance; exit 1 when something needs a fix
-  tsp tailscale [status] [--json]        Tailscale in detail: the machine, its entry, every link
-  tsp tailscale on [--tailnet|--public] [--https-port 443]
-  tsp tailscale off
-  tsp cloudflare [status] [--json]       Cloudflare in detail: credentials, tunnel, connector, DNS, API use
-  tsp cloudflare on [--zone example.com] [--env-file .env | --token-stdin] [--host '{app}-{machine}']
-  tsp cloudflare sync                    now, instead of within 5 minutes
-  tsp cloudflare off [--purge] [--forget]   --purge deletes the tunnel and its DNS records; --forget the credentials
-  tsp check [--json]                     open every link from the outside: DNS, certificate, answer
+  dcp status [--json] [--watch]          everything at a glance; exit 1 when something needs a fix
+  dcp tailscale [status] [--json]        Tailscale in detail: the machine, its entry, every link
+  dcp tailscale on [--tailnet|--public] [--https-port 443]
+  dcp tailscale off
+  dcp cloudflare [status] [--json]       Cloudflare in detail: credentials, tunnel, connector, DNS, API use
+  dcp cloudflare on [--zone example.com] [--env-file .env | --token-stdin] [--host '{app}-{machine}']
+  dcp cloudflare sync                    now, instead of within 5 minutes
+  dcp cloudflare off [--purge] [--forget]   --purge deletes the tunnel and its DNS records; --forget the credentials
+  dcp check [--json]                     open every link from the outside: DNS, certificate, answer
 
 Sharing is on by default through Tailscale. Cloudflare signs in with an API token (user or
 account token: `+tokenPermission+`, made at `+tokenPage+`)
@@ -84,9 +84,9 @@ func printJSON(v any) {
 	fmt.Println(string(b))
 }
 
-// ------------------------------------------------------------------ tsp tailscale
+// ------------------------------------------------------------------ dcp tailscale
 
-// tailscaleInfo is Tailscale on this machine, as tsp tailscale shows it.
+// tailscaleInfo is Tailscale on this machine, as dcp tailscale shows it.
 type tailscaleInfo struct {
 	Installed   bool   `json:"installed"`
 	Version     string `json:"version,omitempty"`
@@ -99,7 +99,7 @@ type tailscaleInfo struct {
 	Funnel      bool   `json:"funnel"`          // this machine may use Funnel
 	Entry       string `json:"entry,omitempty"` // the Serve/Funnel handler for "/" on the HTTPS port
 	EntryFunnel bool   `json:"entryFunnel"`     // and whether it is public
-	EntryIsTsp  bool   `json:"entryIsTsp"`      // it points at tsp
+	EntryIsDcp  bool   `json:"entryIsDcp"`      // it points at dcp
 }
 
 func readTailscaleInfo(cfg Config) tailscaleInfo {
@@ -142,7 +142,7 @@ func readTailscaleInfo(cfg Config) tailscaleInfo {
 	if sc, err := readServeConfig(r); err == nil && ti.Machine != "" {
 		host := fmt.Sprintf("%s:%d", ti.Machine, cfg.HTTPSPort)
 		ti.Entry = sc.Web[host].Handlers["/"].Proxy
-		ti.EntryFunnel, ti.EntryIsTsp = sc.AllowFunnel[host], pointsAtTsp(ti.Entry, cfg.Port)
+		ti.EntryFunnel, ti.EntryIsDcp = sc.AllowFunnel[host], pointsAtDcp(ti.Entry, cfg.Port)
 	}
 	return ti
 }
@@ -168,7 +168,7 @@ func cmdTailscale(argv []string) int {
 		"machines": "https://login.tailscale.com/admin/machines",
 		"dns":      "https://login.tailscale.com/admin/dns",
 		"access":   "https://login.tailscale.com/admin/acls/file",
-		"tsp":      docsShare + "#tailscale",
+		"dcp":      docsShare + "#tailscale",
 		"funnel":   "https://tailscale.com/kb/1223/funnel",
 		"serve":    "https://tailscale.com/kb/1312/serve",
 	}
@@ -200,9 +200,9 @@ func cmdTailscale(argv []string) int {
 				if ti.EntryFunnel {
 					who = "Funnel, public"
 				}
-				owner := "tsp's"
-				if !ti.EntryIsTsp {
-					owner = "not tsp's"
+				owner := "dcp's"
+				if !ti.EntryIsDcp {
+					owner = "not dcp's"
 				}
 				row("entry", fmt.Sprintf(":%d → %s (%s, %s)", cfg.HTTPSPort, strings.TrimPrefix(ti.Entry, "http://"), who, owner))
 			}
@@ -223,8 +223,8 @@ func cmdTailscale(argv []string) int {
 		}
 		fmt.Println()
 		row("admin", "machines "+links["machines"]+"\nDNS "+links["dns"]+"\naccess "+links["access"])
-		row("guides", "tsp "+links["tsp"]+"\nFunnel "+links["funnel"]+"\nServe "+links["serve"])
-		row("commands", "tsp tailscale on --tailnet | --public · tsp tailscale off · tsp check")
+		row("guides", "dcp "+links["dcp"]+"\nFunnel "+links["funnel"]+"\nServe "+links["serve"])
+		row("commands", "dcp tailscale on --tailnet | --public · dcp tailscale off · dcp check")
 	}
 	if p.On && !p.Online {
 		return 1
@@ -232,7 +232,7 @@ func cmdTailscale(argv []string) int {
 	return 0
 }
 
-// ------------------------------------------------------------------ tsp cloudflare
+// ------------------------------------------------------------------ dcp cloudflare
 
 func cmdCloudflare(argv []string) int {
 	asJSON, argv := asJSONArg(argv)
@@ -253,7 +253,7 @@ func cmdCloudflare(argv []string) int {
 	st, _ := loadCloudflareState(dir)
 	links := map[string]string{
 		"tokens":  tokenPage,
-		"tsp":     docsCloudflare,
+		"dcp":     docsCloudflare,
 		"token":   docsCloudflareToken,
 		"tunnels": "https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/",
 		"apiKeys": "https://developers.cloudflare.com/fundamentals/api/get-started/create-token/",
@@ -269,7 +269,7 @@ func cmdCloudflare(argv []string) int {
 		fmt.Println()
 		cred := p.Credentials
 		if strings.Contains(cred, "Global API Key") {
-			cred += "\nCloudflare advises an API token instead: tsp cloudflare on --env-file <file with CLOUDFLARE_API_TOKEN>"
+			cred += "\nCloudflare advises an API token instead: dcp cloudflare on --env-file <file with CLOUDFLARE_API_TOKEN>"
 		}
 		row("credentials", cred)
 		if st.Token.Status != "" {
@@ -298,7 +298,7 @@ func cmdCloudflare(argv []string) int {
 			case !c.Heartbeat.CheckedAt.IsZero():
 				hb = "not ready (" + cmpOr(c.Heartbeat.Error, "no connections") + "), " + ago(c.Heartbeat.CheckedAt)
 			}
-			row("connector", fmt.Sprintf("cloudflared %s · pid %d · up %s\nheartbeat: %s\nlog: ~/.tsp/logs/cloudflared.log", cmpOr(c.Version, "?"), c.PID, shortDuration(time.Since(c.StartedAt)), hb))
+			row("connector", fmt.Sprintf("cloudflared %s · pid %d · up %s\nheartbeat: %s\nlog: ~/.dcp/logs/cloudflared.log", cmpOr(c.Version, "?"), c.PID, shortDuration(time.Since(c.StartedAt)), hb))
 		}
 		if len(st.Records) > 0 {
 			row("DNS", fmt.Sprintf("%s:\n%s", plural(len(st.Records), "record"), strings.Join(st.Records, "\n")))
@@ -320,9 +320,9 @@ func cmdCloudflare(argv []string) int {
 		if links["dns"] != "" {
 			row("dashboard", "DNS "+links["dns"]+"\ntunnels "+links["dashboard"])
 		}
-		row("guides", "tsp "+links["tsp"]+"\ncredentials "+links["token"]+"\nAPI tokens "+links["apiKeys"]+"\nCloudflare Tunnel "+links["tunnels"])
+		row("guides", "dcp "+links["dcp"]+"\ncredentials "+links["token"]+"\nAPI tokens "+links["apiKeys"]+"\nCloudflare Tunnel "+links["tunnels"])
 		if p.On {
-			row("commands", "tsp cloudflare sync · tsp cloudflare off [--purge] [--forget] · tsp check")
+			row("commands", "dcp cloudflare sync · dcp cloudflare off [--purge] [--forget] · dcp check")
 		} else {
 			row("commands", p.Enable)
 		}
@@ -333,9 +333,9 @@ func cmdCloudflare(argv []string) int {
 	return 0
 }
 
-// ------------------------------------------------------------------ tsp status
+// ------------------------------------------------------------------ dcp status
 
-// overview is everything at a glance, for tsp status --json.
+// overview is everything at a glance, for dcp status --json.
 type overview struct {
 	Version   string           `json:"version"`
 	Machine   string           `json:"machine"`
@@ -371,7 +371,7 @@ func readOverview(dir string) overview {
 	if st, ok := runningProxy(dir); ok {
 		ov.Local = localOverview{Running: true, Version: st.Version, PID: st.Worker, Up: shortDuration(time.Since(st.Started)), Dashboard: boardNote("%s")}
 	} else {
-		ov.Problems = append(ov.Problems, problem{"the local HTTPS proxy is not running: no https://<name>.localhost, no sharing", "tsp service install", docsSite + "/installation"})
+		ov.Problems = append(ov.Problems, problem{"the local HTTPS proxy is not running: no https://<name>.localhost, no sharing", "dcp service install", docsSite + "/installation"})
 	}
 	ss := readShareStatus(dir)
 	ov.Providers = ss.List()
@@ -400,10 +400,10 @@ func readOverview(dir string) overview {
 }
 
 func (ov overview) print() {
-	fmt.Printf("tsp %s on %s\n\n", ov.Version, cmpOr(ov.Machine, "this machine"))
-	local := "✗ not running · tsp service install"
+	fmt.Printf("dcp %s on %s\n\n", ov.Version, cmpOr(ov.Machine, "this machine"))
+	local := "✗ not running · dcp service install"
 	if ov.Local.Running {
-		local = fmt.Sprintf("✓ running · tsp %s · pid %d · up %s", ov.Local.Version, ov.Local.PID, ov.Local.Up)
+		local = fmt.Sprintf("✓ running · dcp %s · pid %d · up %s", ov.Local.Version, ov.Local.PID, ov.Local.Up)
 		if ov.Local.Dashboard != "" {
 			local += " · " + ov.Local.Dashboard
 		}
@@ -456,7 +456,7 @@ func (ov overview) print() {
 			fmt.Printf("%-12s   help: %s\n", "", p.Docs)
 		}
 	}
-	fmt.Printf("%-12s %s\n", "More", "tsp ls · tsp tailscale · tsp cloudflare · tsp check · tsp doctor · tsp logs -f")
+	fmt.Printf("%-12s %s\n", "More", "dcp ls · dcp tailscale · dcp cloudflare · dcp check · dcp doctor · dcp logs -f")
 }
 
 func cmdStatus(argv []string) int {
@@ -468,7 +468,7 @@ func cmdStatus(argv []string) int {
 				providerUsage()
 				return 0
 			}
-			fmt.Fprintln(os.Stderr, "usage: tsp status [--json] [--watch]")
+			fmt.Fprintln(os.Stderr, "usage: dcp status [--json] [--watch]")
 			return 2
 		}
 	}

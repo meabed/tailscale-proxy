@@ -16,26 +16,26 @@ import (
 	"time"
 )
 
-// What the local HTTPS proxy answers itself: https://tsp.localhost (the
+// What the local HTTPS proxy answers itself: https://dcp.localhost (the
 // dashboard and /api/status), a name nothing runs at (404), a name whose app does
 // not answer (502), and every http://*.localhost request (308 to https). Browsers
 // get HTML, every other client the same as plain text.
 
-// dashboardName is the reserved name of the dashboard: https://tsp.localhost.
-const dashboardName = "tsp"
+// dashboardName is the reserved name of the dashboard: https://dcp.localhost.
+const dashboardName = "dcp"
 
 const (
 	dashboardURL = "https://" + dashboardName + "." + localTLD
-	docsURL      = "https://tailscaleproxy.vercel.app/local-https"
+	docsURL      = "https://dev-code-proxy.vercel.app/local-https"
 )
 
-// reservedNames are names `tsp run` refuses: the proxy answers them itself.
+// reservedNames are names `dcp run` refuses: the proxy answers them itself.
 var reservedNames = map[string]string{
 	dashboardName: dashboardURL + " is the dashboard of the running names",
 	healthName:    "the proxy's own health check",
 }
 
-// runExample is how to start one kind of server under tsp: the shell form, so
+// runExample is how to start one kind of server under dcp: the shell form, so
 // $PORT and $HOST expand when the command runs, not in the caller's shell.
 type runExample struct {
 	Stack   string `json:"stack"`
@@ -44,18 +44,18 @@ type runExample struct {
 }
 
 var runExamples = []runExample{
-	{"Vite", `tsp run %s -- 'vite --port $PORT --host $HOST'`, ""},
-	{"Next.js", `tsp run %s -- 'next dev -p $PORT -H $HOST'`, ""},
-	{"FastAPI", `tsp run %s -- 'uvicorn main:app --reload --port $PORT --host $HOST'`, ""},
-	{"Django", `tsp run %s -- 'python manage.py runserver $HOST:$PORT'`, ""},
-	{"Flask", `tsp run %s -- 'flask run --port $PORT --host $HOST'`, ""},
-	{"Rails", `tsp run %s -- 'bin/rails server -p $PORT -b $HOST'`, ""},
-	{"PHP", `tsp run %s -- 'php -S $HOST:$PORT -t public'`, ""},
-	{"Node", `tsp run %s -- node server.js`, "reads process.env.PORT"},
-	{"Bun", `tsp run %s -- bun --hot src/index.ts`, "reads PORT"},
-	{"Deno", `tsp run %s -- deno run -A --watch main.ts`, "reads PORT"},
-	{"Go", `tsp run %s -- go run .`, "reads os.Getenv(\"PORT\")"},
-	{"Any binary", `tsp run %s -- ./server`, "reads PORT and HOST"},
+	{"Vite", `dcp run %s -- 'vite --port $PORT --host $HOST'`, ""},
+	{"Next.js", `dcp run %s -- 'next dev -p $PORT -H $HOST'`, ""},
+	{"FastAPI", `dcp run %s -- 'uvicorn main:app --reload --port $PORT --host $HOST'`, ""},
+	{"Django", `dcp run %s -- 'python manage.py runserver $HOST:$PORT'`, ""},
+	{"Flask", `dcp run %s -- 'flask run --port $PORT --host $HOST'`, ""},
+	{"Rails", `dcp run %s -- 'bin/rails server -p $PORT -b $HOST'`, ""},
+	{"PHP", `dcp run %s -- 'php -S $HOST:$PORT -t public'`, ""},
+	{"Node", `dcp run %s -- node server.js`, "reads process.env.PORT"},
+	{"Bun", `dcp run %s -- bun --hot src/index.ts`, "reads PORT"},
+	{"Deno", `dcp run %s -- deno run -A --watch main.ts`, "reads PORT"},
+	{"Go", `dcp run %s -- go run .`, "reads os.Getenv(\"PORT\")"},
+	{"Any binary", `dcp run %s -- ./server`, "reads PORT and HOST"},
 }
 
 // examplesFor fills the examples in with name (or "<name>").
@@ -136,7 +136,7 @@ func redirectHandler(answers func(name string) bool, opts func() localOptions) h
 		if target == "" {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			w.WriteHeader(http.StatusNotFound)
-			fmt.Fprintf(w, "tsp: http://%s reached tsp's http port on this machine, but tsp serves only https://<name>.%s names\n", safeText(host), localTLD)
+			fmt.Fprintf(w, "dcp: http://%s reached dcp's http port on this machine, but dcp serves only https://<name>.%s names\n", safeText(host), localTLD)
 			return
 		}
 		w.Header().Set("Location", target)
@@ -148,7 +148,7 @@ func redirectHandler(answers func(name string) bool, opts func() localOptions) h
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusPermanentRedirect)
-		fmt.Fprintf(w, "tsp: http://%s is served over https: %s\n(curl -L follows the redirect)\n", safeText(host), target)
+		fmt.Fprintf(w, "dcp: http://%s is served over https: %s\n(curl -L follows the redirect)\n", safeText(host), target)
 	})
 }
 
@@ -204,17 +204,17 @@ func writeNotFoundText(w io.Writer, p notFoundPage) {
 		shown = "<name>"
 	}
 	if p.URL != "" {
-		fmt.Fprintf(w, "tsp: nothing runs at %s\n\n", p.URL)
+		fmt.Fprintf(w, "dcp: nothing runs at %s\n\n", p.URL)
 	}
 	writeRunningText(w, p.Running)
 	fmt.Fprintf(w, "\nServe an app at https://%s.%s:\n", shown, localTLD)
-	fmt.Fprintf(w, "  just start it  tsp finds dev servers by itself and names each after its folder;\n")
-	fmt.Fprintf(w, "                 to pick the name, put .tsp.json in the project: { \"name\": \"%s\" }\n", shown)
-	fmt.Fprintf(w, "                 (or \"tsp\" in package.json / deno.json, [tool.tsp] in pyproject.toml,\n")
-	fmt.Fprintf(w, "                 [package.metadata.tsp] in Cargo.toml, \"extra\".\"tsp\" in composer.json)\n")
-	fmt.Fprintf(w, "  or through tsp tsp run %s -- '<command>' sets PORT and HOST for it:\n\n", shown)
+	fmt.Fprintf(w, "  just start it  dcp finds dev servers by itself and names each after its folder;\n")
+	fmt.Fprintf(w, "                 to pick the name, put .dcp.json in the project: { \"name\": \"%s\" }\n", shown)
+	fmt.Fprintf(w, "                 (or \"dcp\" in package.json / deno.json, [tool.dcp] in pyproject.toml,\n")
+	fmt.Fprintf(w, "                 [package.metadata.dcp] in Cargo.toml, \"extra\".\"dcp\" in composer.json)\n")
+	fmt.Fprintf(w, "  or through dcp dcp run %s -- '<command>' sets PORT and HOST for it:\n\n", shown)
 	fmt.Fprint(w, examplesText(shown))
-	fmt.Fprintf(w, "\nThe server must listen on $PORT and $HOST: tsp sets both. Quote a command that uses them,\nso they expand when it runs.\n")
+	fmt.Fprintf(w, "\nThe server must listen on $PORT and $HOST: dcp sets both. Quote a command that uses them,\nso they expand when it runs.\n")
 	if p.Board != "" {
 		fmt.Fprintf(w, "Dashboard: %s   ", p.Board)
 	}
@@ -253,14 +253,14 @@ func writeBadGateway(w http.ResponseWriter, r *http.Request, rt localRoute, err 
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(http.StatusBadGateway)
-	fmt.Fprintf(w, "tsp: %s is registered but its app is not answering\n", rt.URL())
+	fmt.Fprintf(w, "dcp: %s is registered but its app is not answering\n", rt.URL())
 	fmt.Fprintf(w, "  expected on 127.0.0.1:%d (PORT=%d HOST=127.0.0.1), run by pid %d in %s\n", rt.Port, rt.Port, rt.PID, rt.Dir)
 	fmt.Fprintf(w, "  %s\n\n", p.Err)
 	fmt.Fprintln(w, "Likely:")
 	fmt.Fprintln(w, "  - it is still starting: reload in a moment")
 	fmt.Fprintf(w, "  - it does not listen on $PORT and $HOST: start it with them, e.g. %s\n", p.Example)
-	fmt.Fprintln(w, "  - it stopped: see the terminal running tsp run")
-	fmt.Fprint(w, "Events: tsp logs")
+	fmt.Fprintln(w, "  - it stopped: see the terminal running dcp run")
+	fmt.Fprint(w, "Events: dcp logs")
 	if board != "" {
 		fmt.Fprint(w, "   Dashboard: "+board)
 	}
@@ -279,7 +279,7 @@ type linkView struct {
 type appStatus struct {
 	Name     string        `json:"name"`
 	URL      string        `json:"url"`
-	Source   string        `json:"source"` // "run" (tsp run) or "found" (discovered)
+	Source   string        `json:"source"` // "run" (dcp run) or "found" (discovered)
 	Runtime  string        `json:"runtime,omitempty"`
 	Port     int           `json:"port"`
 	PID      int           `json:"pid"`
@@ -297,7 +297,7 @@ type appStatus struct {
 	Links    appLinkSet    `json:"links"`             // its links online: Tailscale, Cloudflare
 }
 
-// proxyStatus is the proxy's health, as `tsp stats` and `tsp doctor` report it.
+// proxyStatus is the proxy's health, as `dcp stats` and `dcp doctor` report it.
 type proxyStatus struct {
 	Version         string            `json:"version"`              // the release serving
 	Supervisor      string            `json:"supervisor,omitempty"` // the boot service's own release
@@ -321,7 +321,7 @@ type proxyStatus struct {
 	Latest          string            `json:"latest,omitempty"`
 }
 
-// dashboardStatus is https://tsp.localhost/api/status, and what the page shows.
+// dashboardStatus is https://dcp.localhost/api/status, and what the page shows.
 type dashboardStatus struct {
 	Proxy    proxyStatus  `json:"proxy"`
 	Apps     []appStatus  `json:"apps"`
@@ -398,9 +398,9 @@ func httpRedirectNote(st proxyState) string {
 	case st.HTTPError != "":
 		return "port 80 is taken (" + st.HTTPError + "); lsof -nP -iTCP:80 -sTCP:LISTEN shows which program"
 	case st.Mode == "standalone":
-		return "a tsp proxy started by hand serves https only"
+		return "a dcp proxy started by hand serves https only"
 	default:
-		return "the boot service predates it; tsp service install adds it (sudo once)"
+		return "the boot service predates it; dcp service install adds it (sudo once)"
 	}
 }
 
@@ -413,7 +413,7 @@ func readProxyState(dir string) (proxyState, bool) {
 	return st, true
 }
 
-// dashboardHandler answers https://tsp.localhost: the page at /, the JSON at
+// dashboardHandler answers https://dcp.localhost: the page at /, the JSON at
 // /api/status, and one app's stop (GET /api/apps/{name} says what a stop would
 // end and how, POST /api/apps/{name}/stop ends it). Only the dashboard's own page
 // can stop an app from a browser: Go's cross-origin protection refuses a POST
@@ -505,10 +505,10 @@ type stopPlan struct {
 func newStopPlan(t stopTarget) stopPlan {
 	how := fmt.Sprintf("Stop sends SIGTERM, as Ctrl-C in its terminal would, and waits up to %s for it to exit.", stopGrace)
 	if runtime.GOOS == "windows" {
-		how = "On Windows the dashboard does not stop apps: it cannot tell whose program asks. Run one of these in a terminal; tsp stop asks it and the processes it started to close (taskkill /T)."
+		how = "On Windows the dashboard does not stop apps: it cannot tell whose program asks. Run one of these in a terminal; dcp stop asks it and the processes it started to close (taskkill /T)."
 	}
 	if t.Source == sourceRun {
-		how += " It was started with tsp run, which passes the stop on to its app and ends with it."
+		how += " It was started with dcp run, which passes the stop on to its app and ends with it."
 	}
 	p := stopPlan{Target: t, StopHere: runtime.GOOS != "windows", How: how, Runs: signalCommand(t, false), Force: signalCommand(t, true), Commands: stopCommands(t)}
 	if t.Name != "" {
@@ -623,11 +623,11 @@ dialog:not([data-state=ready]) #sd-stop,dialog:not([data-state=ready]):not([data
 <p class="muted">The local HTTPS proxy is up; no app is registered under this name.</p>
 <h2>Running now</h2>{{template "running" .Running}}
 <h2>Serve an app here</h2>
-<p>Start it as usual: tsp finds dev servers by itself and names each after its folder. To pick the name, put <code>.tsp.json</code> in the project:</p>
+<p>Start it as usual: dcp finds dev servers by itself and names each after its folder. To pick the name, put <code>.dcp.json</code> in the project:</p>
 <pre>{ "name": "{{if .Name}}{{.Name}}{{else}}&lt;name&gt;{{end}}" }</pre>
-<p>or a <code>"tsp"</code> section in the file your stack already has: package.json, deno.json, pyproject.toml (<code>[tool.tsp]</code>), Cargo.toml (<code>[package.metadata.tsp]</code>), composer.json (<code>"extra"</code>). Or start it through tsp, which sets <code>$PORT</code> and <code>$HOST</code>:</p>
+<p>or a <code>"dcp"</code> section in the file your stack already has: package.json, deno.json, pyproject.toml (<code>[tool.dcp]</code>), Cargo.toml (<code>[package.metadata.dcp]</code>), composer.json (<code>"extra"</code>). Or start it through dcp, which sets <code>$PORT</code> and <code>$HOST</code>:</p>
 {{template "examples" .Examples}}
-<p>The server must listen on <code>$PORT</code> and <code>$HOST</code>: tsp sets both. Quote a command that uses them, so they expand when it runs.</p>
+<p>The server must listen on <code>$PORT</code> and <code>$HOST</code>: dcp sets both. Quote a command that uses them, so they expand when it runs.</p>
 <footer>{{if .Board}}<a href="{{.Board}}">All names: {{.Board}}</a> &nbsp; {{end}}<a href="{{.Docs}}">Docs</a></footer>
 </main></body></html>{{end}}
 
@@ -638,40 +638,40 @@ dialog:not([data-state=ready]) #sd-stop,dialog:not([data-state=ready]):not([data
 <dt>Run by</dt><dd class="mono">pid {{.Route.PID}} in {{home .Route.Dir}}</dd><dt>Error</dt><dd class="mono">{{.Err}}</dd></dl>
 <h2>Likely</h2><ul><li>It is still starting: reload in a moment.</li>
 <li>It does not listen on <code>$PORT</code> and <code>$HOST</code>: start it with them, e.g. <code>{{.Example}}</code>.</li>
-<li>It stopped: see the terminal running <code>tsp run</code>, and <code>tsp logs</code>.</li></ul>
+<li>It stopped: see the terminal running <code>dcp run</code>, and <code>dcp logs</code>.</li></ul>
 {{if .Board}}<footer><a href="{{.Board}}">All names: {{.Board}}</a></footer>{{end}}
 </main></body></html>{{end}}
 
-{{define "dashboard"}}<!doctype html><html lang="en"><head>{{template "style"}}<title>tsp: local HTTPS names</title></head><body><main>
+{{define "dashboard"}}<!doctype html><html lang="en"><head>{{template "style"}}<title>dcp: local HTTPS names</title></head><body><main>
 <h1>Local HTTPS names</h1>
-<p class="muted">Served by tsp {{.Proxy.Version}} on this machine. Updates by itself every few seconds.</p>
+<p class="muted">Served by dcp {{.Proxy.Version}} on this machine. Updates by itself every few seconds.</p>
 <div id="live">
 <h2>Running</h2>
-{{if .Apps}}<div class="share">{{range .Proxy.Sharing.List}}<div class="prov{{if and .On (not .Online) .Problem}} bad{{end}}"><span class="tag {{.Name}}">{{.Name}}</span>{{if not .On}}<span class="muted">off</span> · <code>{{.Enable}}</code><button type="button" class="cp" data-copy="{{.Enable}}" aria-label="Copy {{.Enable}}">Copy</button> · <a href="{{.Docs}}">how it works</a>{{else if .Online}}<span class="ok">online</span> · {{if eq .Access "tailnet"}}your tailnet only{{else}}anyone with a link{{end}} · <span class="mono">{{.Base}}</span> · {{.Apps}} apps{{if .Detail}} · {{.Detail}}{{end}}{{else if .Problem}}<span class="warn">not online</span>: {{.Problem}}. Fix: {{if hasPrefix .Fix "https://"}}<a href="{{.Fix}}">{{.Fix}}</a>{{else}}<code>{{.Fix}}</code><button type="button" class="cp" data-copy="{{.Fix}}" aria-label="Copy {{.Fix}}">Copy</button>{{end}} (tsp keeps trying) · <a href="{{.Docs}}">help</a>{{else}}<span class="muted">starting…</span>{{end}}</div>{{end}}</div><div class="wrap"><table class="apps"><thead><tr><th>App</th><th class="n">Port</th><th class="n">PID</th><th class="n">Up</th><th class="n">CPU</th><th class="n">Memory</th><th class="n">Requests</th><th class="n">Failed</th><th class="n">p50</th><th class="n">p95</th><th><span class="sr">Stop</span></th></tr></thead><tbody>
+{{if .Apps}}<div class="share">{{range .Proxy.Sharing.List}}<div class="prov{{if and .On (not .Online) .Problem}} bad{{end}}"><span class="tag {{.Name}}">{{.Name}}</span>{{if not .On}}<span class="muted">off</span> · <code>{{.Enable}}</code><button type="button" class="cp" data-copy="{{.Enable}}" aria-label="Copy {{.Enable}}">Copy</button> · <a href="{{.Docs}}">how it works</a>{{else if .Online}}<span class="ok">online</span> · {{if eq .Access "tailnet"}}your tailnet only{{else}}anyone with a link{{end}} · <span class="mono">{{.Base}}</span> · {{.Apps}} apps{{if .Detail}} · {{.Detail}}{{end}}{{else if .Problem}}<span class="warn">not online</span>: {{.Problem}}. Fix: {{if hasPrefix .Fix "https://"}}<a href="{{.Fix}}">{{.Fix}}</a>{{else}}<code>{{.Fix}}</code><button type="button" class="cp" data-copy="{{.Fix}}" aria-label="Copy {{.Fix}}">Copy</button>{{end}} (dcp keeps trying) · <a href="{{.Docs}}">help</a>{{else}}<span class="muted">starting…</span>{{end}}</div>{{end}}</div><div class="wrap"><table class="apps"><thead><tr><th>App</th><th class="n">Port</th><th class="n">PID</th><th class="n">Up</th><th class="n">CPU</th><th class="n">Memory</th><th class="n">Requests</th><th class="n">Failed</th><th class="n">p50</th><th class="n">p95</th><th><span class="sr">Stop</span></th></tr></thead><tbody>
 {{range .Apps}}<tr{{if .Exited}} class="gone"{{end}}><td class="app">
 <div class="link"><span class="tag">local</span><a href="{{.URL}}">{{.URL}}</a><button type="button" class="cp" data-copy="{{.URL}}" aria-label="Copy {{.URL}}">Copy</button></div>
 {{with .Links.Tailscale}}{{template "link" (link "tailscale" .)}}{{end}}{{with .Links.Cloudflare}}{{template "link" (link "cloudflare" .)}}{{end}}
-<div class="meta">{{if eq .Source "run"}}tsp run{{else}}found{{end}}{{if .Runtime}} · {{.Runtime}}{{end}}{{if .Dir}} · <span class="mono" title="{{.Dir}}">{{home .Dir}}</span>{{end}}</div></td>
+<div class="meta">{{if eq .Source "run"}}dcp run{{else}}found{{end}}{{if .Runtime}} · {{.Runtime}}{{end}}{{if .Dir}} · <span class="mono" title="{{.Dir}}">{{home .Dir}}</span>{{end}}</div></td>
 <td class="n mono">{{.Port}}</td><td class="n mono">{{.PID}}</td><td class="n">{{if .Exited}}<span class="warn" title="Its process is gone; the name stays a few scans in case it restarts">exited</span>{{else}}{{.Uptime}}{{end}}</td>{{with .Process}}<td class="n" title="{{.Procs}} processes">{{.CPUText}}</td><td class="n" title="{{.Procs}} processes">{{.MemoryText}}</td>{{else}}<td class="n muted">–</td><td class="n muted">–</td>{{end}}<td class="n">{{.Requests}}</td><td class="n{{if .Failed}} warn{{end}}">{{.Failed}}</td><td class="n">{{ms .P50ms}}</td><td class="n">{{ms .P95ms}}</td><td>{{if and .PID (ne .Runtime "docker") (not .Exited)}}<button type="button" class="stop" data-stop="{{.Name}}" aria-label="Stop {{.URL}}">Stop</button>{{end}}</td></tr>{{end}}
-</tbody></table></div><p class="muted"><b>local</b>: this machine. <b>tailscale</b> and <b>cloudflare</b>: its links online (marked <i>tailnet</i> when only your tailnet reaches it); greyed, with a dashed tag and not clickable, until that provider is online: before that the address opens nothing. <code>tsp ls</code> prints them all, <code>tsp url &lt;app&gt; --cloudflare</code> one. <b>tsp run</b>: started with tsp run; <b>found</b>: a dev server tsp found by itself. CPU and memory are the app's process and every process it started, now. Requests since this proxy started; p50 and p95 are times to the first byte. <b>Stop</b> shows what it ends and the command it runs before it does.</p>
+</tbody></table></div><p class="muted"><b>local</b>: this machine. <b>tailscale</b> and <b>cloudflare</b>: its links online (marked <i>tailnet</i> when only your tailnet reaches it); greyed, with a dashed tag and not clickable, until that provider is online: before that the address opens nothing. <code>dcp ls</code> prints them all, <code>dcp url &lt;app&gt; --cloudflare</code> one. <b>dcp run</b>: started with dcp run; <b>found</b>: a dev server dcp found by itself. CPU and memory are the app's process and every process it started, now. Requests since this proxy started; p50 and p95 are times to the first byte. <b>Stop</b> shows what it ends and the command it runs before it does.</p>
 {{else}}<p class="muted">No apps are running. Start one below.</p>{{end}}
 <h2>Proxy</h2><dl>
-<dt>Serving</dt><dd>tsp {{.Proxy.Version}} ({{.Proxy.Mode}}, pid {{.Proxy.PID}}), up {{.Proxy.Uptime}}{{if .Proxy.Supervisor}}; boot service tsp {{.Proxy.Supervisor}}{{end}}</dd>
+<dt>Serving</dt><dd>dcp {{.Proxy.Version}} ({{.Proxy.Mode}}, pid {{.Proxy.PID}}), up {{.Proxy.Uptime}}{{if .Proxy.Supervisor}}; boot service dcp {{.Proxy.Supervisor}}{{end}}</dd>
 <dt>Changes</dt><dd>{{.Proxy.Swaps}} live updates, {{.Proxy.Rollbacks}} set aside, {{.Proxy.Crashes}} crashes</dd>
 {{with .Proxy.SetAside}}<dt>Set aside</dt><dd>{{range $v := keys .}}<div class="mono">{{$v}}: {{index $.Proxy.SetAside $v}}</div>{{end}}</dd>{{end}}
-<dt>Discovery</dt><dd>{{if .Proxy.Discovery.Enabled}}finds dev servers on ports {{.Proxy.Discovery.Range}}: scans every {{.Proxy.Discovery.Every}}, and at once for a name it does not know{{else}}off: only tsp run apps (tsp configure --discover turns it on){{end}}</dd>
+<dt>Discovery</dt><dd>{{if .Proxy.Discovery.Enabled}}finds dev servers on ports {{.Proxy.Discovery.Range}}: scans every {{.Proxy.Discovery.Every}}, and at once for a name it does not know{{else}}off: only dcp run apps (dcp configure --discover turns it on){{end}}</dd>
 {{range .Proxy.Discovery.Problems}}<dt>Skipped</dt><dd class="warn">{{.}}</dd>{{end}}
-<dt>Online</dt><dd>{{range .Proxy.Sharing.List}}<div>{{.Name}}: {{if not .On}}off ({{.Enable}}){{else if .Online}}online, {{if eq .Access "tailnet"}}your tailnet only{{else}}anyone with a link{{end}}, {{.Base}}{{else if .Problem}}<span class="warn">not online</span>: {{.Problem}} (fix: {{.Fix}}){{else}}starting{{end}}{{if and (eq .Name "cloudflare") (or .On .Zone)}}<div class="muted">credentials: {{.Credentials}}{{if .Zone}} · zone {{.Zone}}{{end}}{{if .Records}} · {{len .Records}} DNS records{{end}}{{if not .SyncedAt.IsZero}} · synced {{ago .SyncedAt}}{{end}} · <code>tsp cloudflare sync</code></div>{{end}}</div>{{end}}</dd>
-<dt>Other names</dt><dd>{{if .Proxy.CatchAll}}a name nothing serves gets a page listing what runs (tsp configure --catch-all=false: no answer){{else}}a name nothing serves gets no answer, as if nothing listened (tsp configure --catch-all: a page listing what runs){{end}}</dd>
+<dt>Online</dt><dd>{{range .Proxy.Sharing.List}}<div>{{.Name}}: {{if not .On}}off ({{.Enable}}){{else if .Online}}online, {{if eq .Access "tailnet"}}your tailnet only{{else}}anyone with a link{{end}}, {{.Base}}{{else if .Problem}}<span class="warn">not online</span>: {{.Problem}} (fix: {{.Fix}}){{else}}starting{{end}}{{if and (eq .Name "cloudflare") (or .On .Zone)}}<div class="muted">credentials: {{.Credentials}}{{if .Zone}} · zone {{.Zone}}{{end}}{{if .Records}} · {{len .Records}} DNS records{{end}}{{if not .SyncedAt.IsZero}} · synced {{ago .SyncedAt}}{{end}} · <code>dcp cloudflare sync</code></div>{{end}}</div>{{end}}</dd>
+<dt>Other names</dt><dd>{{if .Proxy.CatchAll}}a name nothing serves gets a page listing what runs (dcp configure --catch-all=false: no answer){{else}}a name nothing serves gets no answer, as if nothing listened (dcp configure --catch-all: a page listing what runs){{end}}</dd>
 <dt>http://</dt><dd>{{if .Proxy.HTTPRedirect}}<span class="ok">redirects to https</span>: http://&lt;name&gt;.localhost opens the same page over https{{else}}<span class="warn">not redirected</span>: {{.Proxy.HTTPNote}}{{end}}</dd>
-<dt>Updates</dt><dd>{{if .Proxy.AutoUpdate}}automatic{{if .Proxy.UpdateChecked}}, checked {{.Proxy.UpdateChecked}}{{end}}{{if .Proxy.Latest}}, latest {{.Proxy.Latest}}{{end}}{{else}}off (tsp configure --auto-update turns them on){{end}}</dd>
+<dt>Updates</dt><dd>{{if .Proxy.AutoUpdate}}automatic{{if .Proxy.UpdateChecked}}, checked {{.Proxy.UpdateChecked}}{{end}}{{if .Proxy.Latest}}, latest {{.Proxy.Latest}}{{end}}{{else}}off (dcp configure --auto-update turns them on){{end}}</dd>
 </dl>
 </div>
 <h2>Run an app</h2>
-<p>Start it as usual: tsp finds it and serves it at <code>https://&lt;folder&gt;.localhost</code>. Name it in <code>.tsp.json</code> (<code>{ "name": "api.acme" }</code>), or in the file your stack has: package.json, deno.json, pyproject.toml <code>[tool.tsp]</code>, Cargo.toml, composer.json. Or start it through tsp:</p>
+<p>Start it as usual: dcp finds it and serves it at <code>https://&lt;folder&gt;.localhost</code>. Name it in <code>.dcp.json</code> (<code>{ "name": "api.acme" }</code>), or in the file your stack has: package.json, deno.json, pyproject.toml <code>[tool.dcp]</code>, Cargo.toml, composer.json. Or start it through dcp:</p>
 {{template "examples" .Examples}}
-<p>The server must listen on <code>$PORT</code> and <code>$HOST</code>: tsp sets both.</p>
-<footer>JSON for scripts: <a href="/api/status">/api/status</a> &nbsp; <a href="{{.Docs}}">Docs</a> &nbsp; <a href="https://tailscaleproxy.vercel.app/logs-and-stats">Logs and stats</a></footer>
+<p>The server must listen on <code>$PORT</code> and <code>$HOST</code>: dcp sets both.</p>
+<footer>JSON for scripts: <a href="/api/status">/api/status</a> &nbsp; <a href="{{.Docs}}">Docs</a> &nbsp; <a href="https://dev-code-proxy.vercel.app/logs-and-stats">Logs and stats</a></footer>
 </main>
 <dialog id="stop-dialog" aria-labelledby="sd-title" data-state="checking"><form method="dialog">
 <h2 id="sd-title">Stop</h2>
@@ -713,13 +713,13 @@ dialog:not([data-state=ready]) #sd-stop,dialog:not([data-state=ready]):not([data
     state("checking", "Checking what runs there…");
     dlg.showModal();
     const res = await fetch("/api/apps/" + encodeURIComponent(name), { cache: "no-store" }).catch(() => null);
-    const body = res ? await res.json().catch(() => ({})) : { error: "the proxy did not answer: tsp doctor" };
+    const body = res ? await res.json().catch(() => ({})) : { error: "the proxy did not answer: dcp doctor" };
     if (!res || !res.ok) return state("error", body.error || "it cannot be stopped from here", "bad");
     plan = body;
     const t = body.target;
     facts([
       ["Process", (t.command || "") + " (pid " + t.pid + ")"],
-      ["Started", t.source === "run" ? "with tsp run" : t.source === "found" ? "by you; tsp found it" : ""],
+      ["Started", t.source === "run" ? "with dcp run" : t.source === "found" ? "by you; dcp found it" : ""],
       ["Using", t.process ? t.process.cpu.toFixed(1) + "% CPU, " + mem(t.process.memoryMB) + ", " + t.process.procs + (t.process.procs === 1 ? " process" : " processes") : ""],
       ["Running", t.process ? since(t.process.upSeconds) : ""],
       ["Port", t.port ? String(t.port) : ""],
@@ -738,7 +738,7 @@ dialog:not([data-state=ready]) #sd-stop,dialog:not([data-state=ready]):not([data
     const res = await fetch("/api/apps/" + encodeURIComponent(plan.target.name) + "/stop", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ force }),
     }).catch(() => null);
-    const body = res ? await res.json().catch(() => ({})) : { error: "the proxy did not answer: tsp doctor" };
+    const body = res ? await res.json().catch(() => ({})) : { error: "the proxy did not answer: dcp doctor" };
     if (body.stopped) {
       state("done", "Stopped in " + body.took + " (" + body.ran + ").", "good");
       setTimeout(() => { if (dlg.dataset.state === "done") dlg.close(); refresh(); }, 1200);

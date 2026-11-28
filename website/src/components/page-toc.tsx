@@ -9,7 +9,7 @@ export function PageToc() {
   const [current, setCurrent] = useState('');
 
   useEffect(() => {
-    const found = [...document.querySelectorAll<HTMLElement>('.tsp-content h2[id], .tsp-content h3[id]')];
+    const found = [...document.querySelectorAll<HTMLElement>('.dcp-content h2[id], .dcp-content h3[id]')];
     setHeadings(found.map((heading) => ({ id: heading.id, text: heading.textContent ?? '', level: heading.tagName === 'H2' ? 2 : 3 })));
     setCurrent(found[0]?.id ?? '');
     const observer = new IntersectionObserver(

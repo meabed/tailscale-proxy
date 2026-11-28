@@ -18,7 +18,7 @@ file per source file (`doctor_test.go`, `proxy_test.go`, `discover_unix_test.go`
 
 ## Faking external commands
 
-`tsp` shells out to `tailscale` and `lsof` only through the `Runner` interface
+`dcp` shells out to `tailscale` and `lsof` only through the `Runner` interface
 (`expose.go`). Tests inject a fake instead of touching the real system — never call
 the real binaries from a test. Two fakes exist:
 
@@ -34,7 +34,7 @@ the real binaries from a test. Two fakes exist:
   pin `geteuid`, `interactive` (sudo / trust dialogs) and `serviceRunner`; **`testService`**
   points every service path into a temp dir.
 - **`testRegistry`** / **`running`** (`local_routes_test.go`) — a route registry in a temp dir,
-  and a route registered the way `tsp run` does (claim the lock, write the file); **`isolate`** (`local_run_test.go`) sets `HOME` and the cwd to temp dirs.
+  and a route registered the way `dcp run` does (claim the lock, write the file); **`isolate`** (`local_run_test.go`) sets `HOME` and the cwd to temp dirs.
 
 ## What to cover when adding a feature
 
@@ -50,7 +50,7 @@ the real binaries from a test. Two fakes exist:
 - **Local names:** registry files (atomic writes, stale pids, foreign files), the CA's
   name constraint and the issuer's refusals, Host routing, 404/502 pages, WebSocket
   upgrades, and `serveLocal` end to end over TLS + HTTP/2.
-- **Proxy:** path-segment routing, the `tsp_route` cookie affinity, and Host
+- **Proxy:** path-segment routing, the `dcp_route` cookie affinity, and Host
   rewriting belong in `proxy_test.go`.
 
 Keep tests deterministic and offline — no real network, no real `tailscale`/`lsof`.

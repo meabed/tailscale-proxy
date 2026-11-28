@@ -1,5 +1,5 @@
-// The figure that explains tsp: two kinds of caller reach the same app on your Mac. A browser on the Mac goes through
-// the local HTTPS proxy (green); Stripe, a phone or a teammate go through Tailscale and tsp (blue). Packets travel
+// The figure that explains dcp: two kinds of caller reach the same app on your Mac. A browser on the Mac goes through
+// the local HTTPS proxy (green); Stripe, a phone or a teammate go through Tailscale and dcp (blue). Packets travel
 // each lane to the app and a reply travels back. Two drawings of the same graph: wide (a row) and narrow (a column);
 // the container picks one. Motion is SVG-native (animateMotion) and stops under reduced motion.
 
@@ -35,9 +35,9 @@ const wide: Layout = {
     { x: 16, y: 368, w: 276, h: 46 },
   ],
   nodes: [
-    { lane: 'local', x: 470, y: 73, w: 210, h: 76, title: 'tsp proxy', lines: ['port 443, from boot', 'a certificate per name'], icon: 'lock' },
+    { lane: 'local', x: 470, y: 73, w: 210, h: 76, title: 'dcp proxy', lines: ['port 443, from boot', 'a certificate per name'], icon: 'lock' },
     { lane: 'online', x: 410, y: 295, w: 236, h: 76, title: 'Tailscale Funnel', lines: ['bigfoot.tail1234.ts.net', 'TLS ends here'], icon: 'globe' },
-    { lane: 'online', x: 682, y: 295, w: 168, h: 76, title: 'tsp', lines: ['/api/ → project api', 'found by its port'], icon: 'server' },
+    { lane: 'online', x: 682, y: 295, w: 168, h: 76, title: 'dcp', lines: ['/api/ → project api', 'found by its port'], icon: 'server' },
     { lane: 'app', x: 900, y: 172, w: 188, h: 96, title: 'api', lines: ['bun dev', '127.0.0.1:4417'], icon: 'server' },
   ],
   routes: [
@@ -60,9 +60,9 @@ const narrow: Layout = {
     { x: 216, y: 152, w: 200, h: 62 },
   ],
   nodes: [
-    { lane: 'local', x: 15, y: 300, w: 178, h: 74, title: 'tsp proxy', lines: ['port 443, from boot', 'a cert per name'], icon: 'lock' },
+    { lane: 'local', x: 15, y: 300, w: 178, h: 74, title: 'dcp proxy', lines: ['port 443, from boot', 'a cert per name'], icon: 'lock' },
     { lane: 'online', x: 227, y: 300, w: 178, h: 74, title: 'Tailscale Funnel', lines: ['bigfoot.tail1234', 'TLS ends here'], icon: 'globe' },
-    { lane: 'online', x: 227, y: 450, w: 178, h: 74, title: 'tsp', lines: ['/api/ → api', 'found by its port'], icon: 'server' },
+    { lane: 'online', x: 227, y: 450, w: 178, h: 74, title: 'dcp', lines: ['/api/ → api', 'found by its port'], icon: 'server' },
     { lane: 'app', x: 110, y: 660, w: 200, h: 96, title: 'api', lines: ['bun dev', '127.0.0.1:4417'], icon: 'server' },
   ],
   routes: [
@@ -95,7 +95,7 @@ function Drawing({ layout, className }: { layout: Layout; className: string }) {
   const big = layout === wide;
   return (
     <svg viewBox={`0 0 ${layout.width} ${layout.height}`} className={className} role='img' aria-hidden='true'>
-      {/* Your Mac: everything tsp runs is inside this outline. */}
+      {/* Your Mac: everything dcp runs is inside this outline. */}
       <rect {...rectOf(mac)} rx={22} fill='var(--paper-2)' stroke='var(--border-strong)' strokeDasharray='6 6' />
       <Icon name='laptop' x={layout.macLabel.x} y={layout.macLabel.y - 16} size={20} color='var(--muted)' />
       <text x={layout.macLabel.x + 28} y={layout.macLabel.y} fill='var(--muted)' fontSize={14} fontWeight={600}>
@@ -160,7 +160,7 @@ function Drawing({ layout, className }: { layout: Layout; className: string }) {
         );
       })}
 
-      {/* tsp, Tailscale and the app. */}
+      {/* dcp, Tailscale and the app. */}
       {layout.nodes.map((node) => (
         <g key={node.title}>
           <rect x={node.x} y={node.y} width={node.w} height={node.h} rx={12} fill='var(--paper)' stroke={node.lane === 'app' ? 'var(--fg-strong)' : tone[node.lane]} strokeWidth={node.lane === 'app' ? 1.6 : 1.3} />
@@ -198,19 +198,19 @@ export function RequestFlow() {
         <span className='inline-flex items-center gap-2'>
           <span className='size-2.5 rounded-full bg-local' aria-hidden='true' />
           <span>
-            <span className='text-fg-strong font-medium'>Local:</span> only this Mac, through the tsp proxy on port 443
+            <span className='text-fg-strong font-medium'>Local:</span> only this Mac, through the dcp proxy on port 443
           </span>
         </span>
         <span className='inline-flex items-center gap-2'>
           <span className='bg-accent size-2.5 rounded-full' aria-hidden='true' />
           <span>
-            <span className='text-fg-strong font-medium'>Online:</span> anyone with the link, through Tailscale, then tsp
+            <span className='text-fg-strong font-medium'>Online:</span> anyone with the link, through Tailscale, then dcp
           </span>
         </span>
       </figcaption>
       <p className='sr-only'>
-        A browser on your Mac opens https://api.acme.localhost; the tsp proxy on port 443 passes the request to the app on 127.0.0.1:4417. A Stripe webhook, your phone or a teammate opens https://bigfoot.tail1234.ts.net/api/; Tailscale
-        Funnel ends TLS on your Mac and tsp sends /api/ to the same app.
+        A browser on your Mac opens https://api.acme.localhost; the dcp proxy on port 443 passes the request to the app on 127.0.0.1:4417. A Stripe webhook, your phone or a teammate opens https://bigfoot.tail1234.ts.net/api/; Tailscale
+        Funnel ends TLS on your Mac and dcp sends /api/ to the same app.
       </p>
     </figure>
   );

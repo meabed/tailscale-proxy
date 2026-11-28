@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// Sharing online as every surface shows it (the dashboard, tsp status, tsp
+// Sharing online as every surface shows it (the dashboard, dcp status, dcp
 // doctor, the desktop app): per provider, whether the config turns it on,
 // whether it is online, and otherwise why not with the one step that fixes it.
 
@@ -24,10 +24,10 @@ type providerStatus struct {
 	Docs    string `json:"docs,omitempty"`    // the docs section that explains it
 	Enable  string `json:"enable,omitempty"`  // the command that turns it on (when off)
 
-	// Cloudflare: what tsp made there and how it was last seen (cloudflare.json).
+	// Cloudflare: what dcp made there and how it was last seen (cloudflare.json).
 	Credentials string    `json:"credentials,omitempty"` // saved, from the environment, or missing
 	Zone        string    `json:"zone,omitempty"`
-	Tunnel      string    `json:"tunnel,omitempty"` // tsp-<machine>: healthy, 4 connections
+	Tunnel      string    `json:"tunnel,omitempty"` // dcp-<machine>: healthy, 4 connections
 	Records     []string  `json:"records,omitempty"`
 	SyncedAt    time.Time `json:"syncedAt,omitzero"`
 }
@@ -67,16 +67,16 @@ func readShareStatus(dir string) shareStatus {
 				p.Docs = ps.Docs
 			}
 		case !proxyRunning && name == providerCloudflare:
-			p.Problem, p.Fix, p.Docs = "the local HTTPS proxy runs the tunnel, and it is not running", "tsp service install", docsSite+"/installation"
+			p.Problem, p.Fix, p.Docs = "the local HTTPS proxy runs the tunnel, and it is not running", "dcp service install", docsSite+"/installation"
 		case !proxyRunning:
-			p.Problem, p.Fix, p.Docs = "nothing shares: the local HTTPS proxy is not running", "tsp service install (or tsp start in a terminal)", docsSite+"/installation"
+			p.Problem, p.Fix, p.Docs = "nothing shares: the local HTTPS proxy is not running", "dcp service install (or dcp start in a terminal)", docsSite+"/installation"
 		default:
 			p.Detail = "starting"
 		}
 		return p
 	}
 	out := shareStatus{
-		Tailscale:  of(providerTailscale, cfg.Tailscale, st.Tailscale, "tsp tailscale on"),
+		Tailscale:  of(providerTailscale, cfg.Tailscale, st.Tailscale, "dcp tailscale on"),
 		Cloudflare: of(providerCloudflare, cfg.Cloudflare, st.Cloudflare, cloudflareEnable(cfg)),
 	}
 	out.Tailscale.Access = "public"
@@ -109,7 +109,7 @@ func readShareStatus(dir string) shareStatus {
 		}
 	}
 	if cf.On && cf.Credentials == "missing" { // the first thing to fix
-		cf.Problem, cf.Fix, cf.Docs = "no Cloudflare credentials", "tsp cloudflare on --env-file <file with CLOUDFLARE_API_TOKEN>", docsCloudflareToken
+		cf.Problem, cf.Fix, cf.Docs = "no Cloudflare credentials", "dcp cloudflare on --env-file <file with CLOUDFLARE_API_TOKEN>", docsCloudflareToken
 	}
 	return out
 }
@@ -118,7 +118,7 @@ func readShareStatus(dir string) shareStatus {
 // saved zone, or the first-time setup.
 func cloudflareEnable(cfg Config) string {
 	if cfg.CloudflareZone != "" {
-		return "tsp cloudflare on"
+		return "dcp cloudflare on"
 	}
-	return "tsp cloudflare on --zone example.com --env-file .env"
+	return "dcp cloudflare on --zone example.com --env-file .env"
 }

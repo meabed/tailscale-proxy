@@ -1,6 +1,6 @@
 # How it works
 
-tsp is two independent pieces that end at the same app: a local HTTPS proxy for `*.localhost` names, and the online
+dcp is two independent pieces that end at the same app: a local HTTPS proxy for `*.localhost` names, and the online
 links: a path-routing proxy behind one Tailscale entry, and, when you turn it on, a host router behind a Cloudflare
 Tunnel.
 
@@ -18,7 +18,7 @@ flowchart LR
     subgraph machine["your machine"]
         direction TB
         TS["tailscale funnel | serve<br/>TLS · :443 / 8443 / 10000"]
-        P["tsp proxy<br/>net/http · :18443"]
+        P["dcp proxy<br/>net/http · :18443"]
         SCAN["discovery loop<br/>lsof·ps / netstat·tasklist"]
         D1["127.0.0.1:4983<br/>web · bun"]
         D2["127.0.0.1:3000<br/>api · node"]
@@ -31,7 +31,7 @@ flowchart LR
     end
 ```
 
-One Tailscale entry terminates TLS and forwards plain HTTP to the local `tsp`
+One Tailscale entry terminates TLS and forwards plain HTTP to the local `dcp`
 proxy, which routes by the **first path segment** to the matching dev server.
 
 ## Discovery pipeline
@@ -67,8 +67,8 @@ Every `--interval` seconds:
 ```mermaid
 flowchart TD
     R["Request /seg/rest?query"] --> M{"first segment<br/>matches a slug?<br/>(- / _ interchangeable)"}
-    M -->|yes| H["strip segment · Host → localhost:port<br/>set tsp_route cookie"]
-    M -->|"no (prefix-less asset/HMR)"| CK{"tsp_route<br/>cookie set?"}
+    M -->|yes| H["strip segment · Host → localhost:port<br/>set dcp_route cookie"]
+    M -->|"no (prefix-less asset/HMR)"| CK{"dcp_route<br/>cookie set?"}
     CK -->|yes| FF["forward full path to the cookie's backend"]
     CK -->|no| NF["404 + list of services"]
     H --> UP{"backend up?"}
@@ -93,8 +93,8 @@ the exact dash form.
 ### Cookie route-affinity
 
 Apps assume they live at the root, so their HTML references absolute paths
-(`/_next/...`, `/api/...`, HMR). When you open `…/<slug>/`, `tsp` sets a
-`tsp_route` cookie pinning that browser tab to the project, so prefix-less requests
+(`/_next/...`, `/api/...`, HMR). When you open `…/<slug>/`, `dcp` sets a
+`dcp_route` cookie pinning that browser tab to the project, so prefix-less requests
 follow it to the right backend — and the page renders exactly like `localhost`.
 
 ## Lifecycle
@@ -108,21 +108,21 @@ sequenceDiagram
     W->>Px: listen (a new worker waits for the old one to let go)
     loop every 5 seconds
         W->>Ts: serve status --json
-        alt tsp's entry missing or in the other mode
+        alt dcp's entry missing or in the other mode
             W->>Ts: funnel | serve --bg 18443
         end
         W->>W: discover every --interval → RouteStore.refresh (debounced)
         W->>W: online.json: links per provider, or the problem and its fix
     end
-    Note over W,Ts: tsp share tailscale off
-    W->>Ts: remove tsp's entry (only if it points at tsp)
+    Note over W,Ts: dcp share tailscale off
+    W->>Ts: remove dcp's entry (only if it points at dcp)
 ```
 
 - Sharing is on by default and lives in the local HTTPS proxy, so it starts at boot, survives worker swaps (the entry
   stays; the next worker carries on) and comes back after a Tailscale restart within seconds.
 - A `RouteStore` is refreshed on a ticker. A service missing from discovery is
   kept for `deregisterCycles` scans before removal (no flapping on restarts).
-- Without the boot service, `tsp start` runs the same pieces in a terminal; on `Ctrl-C` the server drains and
+- Without the boot service, `dcp start` runs the same pieces in a terminal; on `Ctrl-C` the server drains and
   `tailscale serve|funnel reset` runs before exit — never leaving a Funnel pointing at a dead port.
 - A single bounded `http.Transport` keeps connections to dev servers from
   accumulating.
@@ -133,11 +133,11 @@ sequenceDiagram
 flowchart LR
     C["Caller<br/>internet"]
     C -->|"https://web-bigfoot.example.com/foo"| CF["Cloudflare edge<br/>TLS · proxied CNAME"]
-    CF -->|"tunnel tsp-bigfoot"| CD
+    CF -->|"tunnel dcp-bigfoot"| CD
     subgraph machine["your machine"]
         direction TB
         CD["cloudflared<br/>connector"]
-        R["tsp host router<br/>127.0.0.1:18444"]
+        R["dcp host router<br/>127.0.0.1:18444"]
         D1["127.0.0.1:4983<br/>web · bun"]
         CD -->|plain HTTP| R
         R -->|"hostname → app<br/>Host → localhost:4983"| D1
@@ -146,14 +146,14 @@ flowchart LR
 
 With `cloudflare` on, the local HTTPS proxy keeps three things in place, next to the Tailscale entry:
 
-- **A tunnel** named `tsp-<machine>`, managed from Cloudflare's side. Its one ingress rule sends everything to tsp's
+- **A tunnel** named `dcp-<machine>`, managed from Cloudflare's side. Its one ingress rule sends everything to dcp's
   host router on `127.0.0.1:<port+1>`, which picks the app by hostname and presents the request as a local one, path
   unchanged.
 - **One proxied CNAME per app**, `<app>-<machine>.<zone>` → `<tunnel-id>.cfargotunnel.com`, with the comment
-  `tsp <machine>`. tsp deletes only records that point at its own tunnel and refuses a hostname that already has a
+  `dcp <machine>`. dcp deletes only records that point at its own tunnel and refuses a hostname that already has a
   record it did not make.
 - **The connector**, `cloudflared`, started with the tunnel's token in its environment and restarted when it exits.
 
 The tunnel, its ingress and DNS are checked every 5 minutes and whenever the set of apps changes; the tunnel's health
 every 30 seconds. Turning Cloudflare off stops the connector and keeps the tunnel and DNS, so it comes back fast;
-`tsp share cloudflare off --purge` deletes them. Setup and the token: [Cloudflare](/share#cloudflare).
+`dcp share cloudflare off --purge` deletes them. Setup and the token: [Cloudflare](/share#cloudflare).

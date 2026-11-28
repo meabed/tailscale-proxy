@@ -29,18 +29,18 @@ func TestRunChild_shellCommand(t *testing.T) {
 	}
 }
 
-// A simple command replaces the shell, so a SIGTERM to tsp stops the app itself.
+// A simple command replaces the shell, so a SIGTERM to dcp stops the app itself.
 func TestRunChild_shellCommandGetsSignals(t *testing.T) {
-	if os.Getenv("TSP_SIGNAL_CHILD") == "1" {
+	if os.Getenv("DCP_SIGNAL_CHILD") == "1" {
 		os.Exit(runChild(commandArgv([]string{"sleep 30"}), os.Environ()))
 	}
 	exe, _ := os.Executable()
 	cmd := exec.Command(exe, "-test.run=TestRunChild_shellCommandGetsSignals$")
-	cmd.Env = append(os.Environ(), "TSP_SIGNAL_CHILD=1")
+	cmd.Env = append(os.Environ(), "DCP_SIGNAL_CHILD=1")
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	var app []int // the app tsp run started: only this test's own child, never another sleep on the machine
+	var app []int // the app dcp run started: only this test's own child, never another sleep on the machine
 	for deadline := time.Now().Add(5 * time.Second); len(app) == 0 && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		out, _ := exec.Command("pgrep", "-P", strconv.Itoa(cmd.Process.Pid)).Output()
 		for _, f := range strings.Fields(string(out)) {
@@ -51,7 +51,7 @@ func TestRunChild_shellCommandGetsSignals(t *testing.T) {
 	}
 	if len(app) == 0 {
 		_ = cmd.Process.Kill()
-		t.Fatal("tsp run started no app")
+		t.Fatal("dcp run started no app")
 	}
 	_ = cmd.Process.Signal(syscall.SIGTERM)
 	done := make(chan error, 1)
@@ -60,7 +60,7 @@ func TestRunChild_shellCommandGetsSignals(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		_ = cmd.Process.Kill()
-		t.Fatal("tsp run did not stop the shell command on SIGTERM")
+		t.Fatal("dcp run did not stop the shell command on SIGTERM")
 	}
 	for deadline := time.Now().Add(2 * time.Second); slices.ContainsFunc(app, pidRunning) && time.Now().Before(deadline); {
 		time.Sleep(20 * time.Millisecond)
@@ -68,7 +68,7 @@ func TestRunChild_shellCommandGetsSignals(t *testing.T) {
 	for _, pid := range app {
 		if pidRunning(pid) {
 			_ = syscall.Kill(pid, syscall.SIGKILL)
-			t.Errorf("the app (pid %d) outlived tsp run", pid)
+			t.Errorf("the app (pid %d) outlived dcp run", pid)
 		}
 	}
 }

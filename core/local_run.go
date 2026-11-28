@@ -15,48 +15,48 @@ import (
 	"time"
 )
 
-// `tsp run` starts an app on a free port and serves it at https://<name>.localhost
+// `dcp run` starts an app on a free port and serves it at https://<name>.localhost
 // while it runs:
 //
-//	tsp run                                       # package.json "tsp": {"name": "api.acme", "script": "dev:app"}
-//	tsp run api.acme -- node server.js            # an app that reads PORT itself
-//	tsp run web -- 'vite --port $PORT --host $HOST'   # one quoted command: run by the shell, so $PORT expands
-//	TSP=0 tsp run                                 # run the script as is: no port, no name
+//	dcp run                                       # package.json "dcp": {"name": "api.acme", "script": "dev:app"}
+//	dcp run api.acme -- node server.js            # an app that reads PORT itself
+//	dcp run web -- 'vite --port $PORT --host $HOST'   # one quoted command: run by the shell, so $PORT expands
+//	DCP=0 dcp run                                 # run the script as is: no port, no name
 //
 // The app gets PORT, HOST=127.0.0.1 and (unless set) NODE_EXTRA_CA_CERTS.
 
 func runUsage() {
-	fmt.Print(`tsp run — run an app at https://<name>.localhost, on any stack, with PORT and HOST set
+	fmt.Print(`dcp run — run an app at https://<name>.localhost, on any stack, with PORT and HOST set
 
-A dev server needs no tsp run: the local proxy finds it and serves it by itself (tsp ls).
-tsp run is for an app that should get its port from tsp.
+A dev server needs no dcp run: the local proxy finds it and serves it by itself (dcp ls).
+dcp run is for an app that should get its port from dcp.
 
 Usage:
-  tsp run [--force]                       name and script from the project's config:
-                                          package.json "tsp" {name, script: a package.json script},
-                                          or .tsp.json (and the others) {name, script: a shell command}
-  tsp run [--force] <name> -- <cmd...>    a command that reads $PORT itself
-  tsp run [--force] <name> -- '<command>' one quoted command, run by the shell:
+  dcp run [--force]                       name and script from the project's config:
+                                          package.json "dcp" {name, script: a package.json script},
+                                          or .dcp.json (and the others) {name, script: a shell command}
+  dcp run [--force] <name> -- <cmd...>    a command that reads $PORT itself
+  dcp run [--force] <name> -- '<command>' one quoted command, run by the shell:
                                           $PORT and $HOST expand when it runs
 
 The app gets PORT (stable per name, 4000-4999), HOST=127.0.0.1 and
 NODE_EXTRA_CA_CERTS (the local CA). Its server must listen on $PORT and $HOST.
 
 package.json (npm, pnpm, yarn, bun):
-  "scripts": { "dev": "tsp run", "dev:app": "vite --port $PORT --host $HOST" },
-  "tsp": { "name": "web.acme", "script": "dev:app" }
-  then: npm run dev        TSP=0 npm run dev runs dev:app unchanged (its own port)
+  "scripts": { "dev": "dcp run", "dev:app": "vite --port $PORT --host $HOST" },
+  "dcp": { "name": "web.acme", "script": "dev:app" }
+  then: npm run dev        DCP=0 npm run dev runs dev:app unchanged (its own port)
 
-.tsp.json (any language):
+.dcp.json (any language):
   { "name": "api.acme", "script": "uvicorn main:app --reload --port $PORT --host $HOST" }
-  then: tsp run
+  then: dcp run
 
 Examples:
 ` + examplesText("api") + `
-  Running names: tsp ls, or https://tsp.localhost (the dashboard).
+  Running names: dcp ls, or https://dcp.localhost (the dashboard).
 
 Flags:
-  --force   take the name over from another running "tsp run"
+  --force   take the name over from another running "dcp run"
 `)
 }
 
@@ -66,14 +66,14 @@ type runSpec struct {
 	argv []string
 }
 
-// packageJSON is the part of package.json `tsp run` reads besides "tsp".
+// packageJSON is the part of package.json `dcp run` reads besides "dcp".
 type packageJSON struct {
 	Scripts map[string]string `json:"scripts"`
 }
 
-// resolveRun turns the arguments, or the project's tsp config (loadProjectConfig:
-// .tsp.json, package.json, …), into a name and command. A package.json script runs
-// with the package manager that invoked `tsp run` (npm_execpath); a script in any
+// resolveRun turns the arguments, or the project's dcp config (loadProjectConfig:
+// .dcp.json, package.json, …), into a name and command. A package.json script runs
+// with the package manager that invoked `dcp run` (npm_execpath); a script in any
 // other file is a shell command.
 func resolveRun(args []string, dir string, getenv func(string) string) (runSpec, error) {
 	if len(args) > 0 {
@@ -81,7 +81,7 @@ func resolveRun(args []string, dir string, getenv func(string) string) (runSpec,
 			args = append(args[:1], args[2:]...)
 		}
 		if len(args) < 2 {
-			return runSpec{}, errors.New("give a command after the name: tsp run <name> -- <cmd...> (or one quoted command: tsp run <name> -- 'vite --port $PORT')")
+			return runSpec{}, errors.New("give a command after the name: dcp run <name> -- <cmd...> (or one quoted command: dcp run <name> -- 'vite --port $PORT')")
 		}
 		return runSpec{name: args[0], argv: commandArgv(args[1:])}, validateName(args[0])
 	}
@@ -91,7 +91,7 @@ func resolveRun(args []string, dir string, getenv func(string) string) (runSpec,
 		return runSpec{}, err
 	}
 	if cfg.File == "" || cfg.Name == "" || cfg.Script == "" {
-		return runSpec{}, errors.New(`name the app and its dev command in .tsp.json ({"name": "api", "script": "<command using $PORT>"}) or package.json ("tsp": {"name", "script"}), or run: tsp run <name> -- '<command>'`)
+		return runSpec{}, errors.New(`name the app and its dev command in .dcp.json ({"name": "api", "script": "<command using $PORT>"}) or package.json ("dcp": {"name", "script"}), or run: dcp run <name> -- '<command>'`)
 	}
 	if filepath.Base(cfg.File) != "package.json" {
 		return runSpec{name: cfg.Name, argv: shellArgv(cfg.Script)}, nil // a shell command, run where the project is
@@ -105,7 +105,7 @@ func resolveRun(args []string, dir string, getenv func(string) string) (runSpec,
 		return runSpec{}, fmt.Errorf("reading package.json: %v", err)
 	}
 	if _, ok := pkg.Scripts[cfg.Script]; !ok {
-		return runSpec{}, fmt.Errorf("package.json has no script %q (named in \"tsp\".script)", cfg.Script)
+		return runSpec{}, fmt.Errorf("package.json has no script %q (named in \"dcp\".script)", cfg.Script)
 	}
 	pm := getenv("npm_execpath")
 	if pm == "" {
@@ -115,9 +115,9 @@ func resolveRun(args []string, dir string, getenv func(string) string) (runSpec,
 }
 
 // commandArgv is the process to start for the words after the name. One word
-// with spaces in it is a shell command (`tsp run web -- 'vite --port $PORT'`):
+// with spaces in it is a shell command (`dcp run web -- 'vite --port $PORT'`):
 // the platform shell runs it, so $PORT and $HOST expand when it runs, in the
-// app's environment, not in the caller's shell before tsp sets them. Several
+// app's environment, not in the caller's shell before dcp sets them. Several
 // words run as they are (an app that reads PORT itself).
 func commandArgv(words []string) []string {
 	if len(words) != 1 || !strings.ContainsAny(words[0], " \t\n") {
@@ -134,7 +134,7 @@ var shellBuiltins = map[string]bool{
 }
 
 // execScript prefixes a simple command with exec, so the shell becomes the app:
-// signals reach it directly and its exit code is tsp's. A script with control
+// signals reach it directly and its exit code is dcp's. A script with control
 // operators, redirections, an assignment or a builtin first runs as written.
 func execScript(script string) string {
 	trimmed := strings.TrimSpace(script)
@@ -180,42 +180,42 @@ func cmdRun(argv []string) int {
 	}
 	args := fs.Args()
 	if len(args) > 1 || (len(args) == 1 && cmd == nil) {
-		// `tsp run api bun x` / `tsp run api --force -- x`: anything after the name needs the "--".
-		fmt.Fprintf(os.Stderr, "tsp run: put flags before the name and the command after --: tsp run [--force] <name> -- <cmd...> (got %q)\n", strings.Join(argv, " "))
+		// `dcp run api bun x` / `dcp run api --force -- x`: anything after the name needs the "--".
+		fmt.Fprintf(os.Stderr, "dcp run: put flags before the name and the command after --: dcp run [--force] <name> -- <cmd...> (got %q)\n", strings.Join(argv, " "))
 		return 2
 	}
 	if len(cmd) > 0 && len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "tsp run: name the app before --: tsp run <name> -- <cmd...>")
+		fmt.Fprintln(os.Stderr, "dcp run: name the app before --: dcp run <name> -- <cmd...>")
 		return 2
 	}
 	cwd, _ := os.Getwd()
 	spec, err := resolveRun(append(args, cmd...), cwd, os.Getenv)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "tsp run:", err)
+		fmt.Fprintln(os.Stderr, "dcp run:", err)
 		return 2
 	}
-	if os.Getenv("TSP") == "0" {
+	if os.Getenv("DCP") == "0" {
 		return runChild(spec.argv, os.Environ())
 	}
 	dir, err := stateDir()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "tsp run:", err)
+		fmt.Fprintln(os.Stderr, "dcp run:", err)
 		return 1
 	}
 	reg := newLocalRegistry(filepath.Join(dir, "routes"))
 	release, ok, err := reg.claim(spec.name)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "tsp run:", err)
+		fmt.Fprintln(os.Stderr, "dcp run:", err)
 		return 1
 	}
 	if !ok {
 		prev, _ := reg.read(spec.name)
 		if !*force {
-			fmt.Fprintf(os.Stderr, "tsp run: %s already runs (pid %d, %s, port %d). Stop it, or take it over with: tsp run --force\n", localRoute{Name: spec.name}.URL(), prev.PID, prev.Dir, prev.Port)
+			fmt.Fprintf(os.Stderr, "dcp run: %s already runs (pid %d, %s, port %d). Stop it, or take it over with: dcp run --force\n", localRoute{Name: spec.name}.URL(), prev.PID, prev.Dir, prev.Port)
 			return 1
 		}
 		if release, ok = takeOver(reg, spec.name, prev); !ok {
-			fmt.Fprintf(os.Stderr, "tsp run: pid %d did not give %s up within 5s\n", prev.PID, spec.name)
+			fmt.Fprintf(os.Stderr, "dcp run: pid %d did not give %s up within 5s\n", prev.PID, spec.name)
 			return 1
 		}
 	}
@@ -228,25 +228,25 @@ func cmdRun(argv []string) int {
 	}
 	port, err := pickPort(spec.name, taken, portFree)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "tsp run:", err)
+		fmt.Fprintln(os.Stderr, "dcp run:", err)
 		return 1
 	}
 	rt := localRoute{Name: spec.name, Port: port, PID: os.Getpid(), Dir: cwd}
 	if err := reg.add(rt); err != nil {
-		fmt.Fprintln(os.Stderr, "tsp run:", err)
+		fmt.Fprintln(os.Stderr, "dcp run:", err)
 		return 1
 	}
 	caPath := ""
 	if ca, err := ensureCA(dir); err == nil {
 		caPath = ca.certPEM
 	}
-	fmt.Fprintf(os.Stderr, "tsp: %s → 127.0.0.1:%d (PORT=%d HOST=127.0.0.1)%s\n", rt.URL(), port, port, boardNote("; all names: %s"))
+	fmt.Fprintf(os.Stderr, "dcp: %s → 127.0.0.1:%d (PORT=%d HOST=127.0.0.1)%s\n", rt.URL(), port, port, boardNote("; all names: %s"))
 	healProxy(dir, rt)
 	return runChild(spec.argv, runEnv(os.Environ(), port, caPath, os.Getenv))
 }
 
-// healProxy makes sure the local HTTPS proxy runs this tsp version. In a
-// terminal it sets it up (tsp service install: sudo only when the boot service
+// healProxy makes sure the local HTTPS proxy runs this dcp version. In a
+// terminal it sets it up (dcp service install: sudo only when the boot service
 // must change); elsewhere (CI, a pipe) it only says what to run.
 func healProxy(dir string, rt localRoute) {
 	st, ok := runningProxy(dir)
@@ -255,7 +255,7 @@ func healProxy(dir string, rt localRoute) {
 	}
 	s, supported := servicePlatform()
 	// A development build never installs the machine's boot service by itself (run
-	// `tsp service install` with it on purpose instead).
+	// `dcp service install` with it on purpose instead).
 	if supported && stdinIsTerminal() && Version != "dev" {
 		self, err := os.Executable()
 		if err == nil {
@@ -266,10 +266,10 @@ func healProxy(dir string, rt localRoute) {
 		}
 	}
 	if !ok {
-		fmt.Fprintf(os.Stderr, "tsp: ⚠ the local HTTPS proxy is not running, so %s will not answer: tsp service install\n", rt.URL())
+		fmt.Fprintf(os.Stderr, "dcp: ⚠ the local HTTPS proxy is not running, so %s will not answer: dcp service install\n", rt.URL())
 		return
 	}
-	fmt.Fprintf(os.Stderr, "tsp: the local proxy runs tsp %s (this is %s): tsp service install updates it\n", st.Version, Version)
+	fmt.Fprintf(os.Stderr, "dcp: the local proxy runs dcp %s (this is %s): dcp service install updates it\n", st.Version, Version)
 }
 
 // stdinIsTerminal is replaced in tests.
@@ -282,7 +282,7 @@ var stdinIsTerminal = func() bool {
 // soon as its lock is free (up to 5s). The pid comes from the holder's own route
 // file and the holder still has the lock, so the signal reaches that run.
 func takeOver(reg *localRegistry, name string, prev localRoute) (release func(), ok bool) {
-	fmt.Fprintf(os.Stderr, "tsp: taking %s over from pid %d\n", localRoute{Name: name}.URL(), prev.PID)
+	fmt.Fprintf(os.Stderr, "dcp: taking %s over from pid %d\n", localRoute{Name: name}.URL(), prev.PID)
 	if prev.PID > 0 {
 		_ = stopProcess(prev.PID)
 	}
@@ -290,13 +290,13 @@ func takeOver(reg *localRegistry, name string, prev localRoute) (release func(),
 	return release, err == nil && ok
 }
 
-// interruptGrace is how long tsp waits after a SIGINT before passing it on.
+// interruptGrace is how long dcp waits after a SIGINT before passing it on.
 const interruptGrace = 2 * time.Second
 
 // runChild runs argv with env and stdio attached and returns its exit code.
 // SIGTERM and SIGHUP are passed on. Ctrl-C in the terminal already reaches the
 // app (same process group), so a SIGINT is passed on only if the app is still
-// running after interruptGrace (it was sent to tsp alone, e.g. kill -INT).
+// running after interruptGrace (it was sent to dcp alone, e.g. kill -INT).
 func runChild(argv []string, env []string) int {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Env, cmd.Stdin, cmd.Stdout, cmd.Stderr = env, os.Stdin, os.Stdout, os.Stderr
@@ -304,7 +304,7 @@ func runChild(argv []string, env []string) int {
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(sigs)
 	if err := cmd.Start(); err != nil {
-		fmt.Fprintf(os.Stderr, "tsp run: starting %s: %v\n", argv[0], err)
+		fmt.Fprintf(os.Stderr, "dcp run: starting %s: %v\n", argv[0], err)
 		return 127
 	}
 	done := make(chan error, 1)

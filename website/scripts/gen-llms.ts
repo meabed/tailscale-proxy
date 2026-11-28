@@ -1,4 +1,4 @@
-// Writes /llms.txt (what tsp is, and a line per page) and /llms-full.txt (every page as Markdown) into public/, from
+// Writes /llms.txt (what dcp is, and a line per page) and /llms-full.txt (every page as Markdown) into public/, from
 // the same page list and agent texts the site renders. `bun run build` runs it first; `bun scripts/gen-llms.ts` alone.
 import { agentPrompt, agentsMdSection, llmsIntro } from '../src/lib/agent-guide';
 import { pageGroups, pages, siteName, siteUrl } from '../src/lib/pages';
@@ -30,7 +30,7 @@ const index = [
   '',
   `> ${llmsIntro}`,
   '',
-  `Install: \`brew install meabed/tap/tsp\` or \`npm i -g tailscale-proxy\`. Every page in one file: ${siteUrl}/llms-full.txt`,
+  `Install: \`brew install meabed/tap/dcp\` or \`npm i -g dev-code-proxy\`. Every page in one file: ${siteUrl}/llms-full.txt`,
   '',
   ...pageGroups.flatMap((group) => [`## ${group.title}`, '', ...group.pages.map((page) => `- [${page.title}](${siteUrl}${page.path === '/' ? '' : page.path}): ${page.summary}`), '']),
   '## Agent prompt',

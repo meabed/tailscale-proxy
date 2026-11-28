@@ -1,8 +1,8 @@
 {
-  "name": "tailscale-proxy-website",
+  "name": "dev-code-proxy-website",
   "version": "0.0.0",
   "private": true,
-  "description": "Documentation site for tailscale-proxy (TanStack Start, prerendered, deployed on Vercel).",
+  "description": "Documentation site for dev-code-proxy (TanStack Start, prerendered, deployed on Vercel).",
   "type": "module",
   "scripts": {
     "build": "bun scripts/gen-llms.ts && bun --bun vite build && pagefind --site dist/client",

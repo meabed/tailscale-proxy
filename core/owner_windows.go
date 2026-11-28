@@ -2,7 +2,7 @@ package core
 
 import "os"
 
-// ownedByMe: the per-user profile folder already keeps ~/.tsp private on Windows.
+// ownedByMe: the per-user profile folder already keeps ~/.dcp private on Windows.
 func ownedByMe(os.FileInfo) bool { return true }
 
 // othersCanWrite: Windows guards a user's files with ACLs, not mode bits.

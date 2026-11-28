@@ -1,62 +1,62 @@
 # Commands
 
-Every command prints what to do next when something is off. `tsp <command> --help` lists its flags; `-v` prints the
+Every command prints what to do next when something is off. `dcp <command> --help` lists its flags; `-v` prints the
 version.
 
 ## Both halves
 
 | Command | What it does |
 | --- | --- |
-| `tsp doctor` | Check Tailscale, each sharing provider and local HTTPS; each ✗ with the command that fixes it, and the dashboard link; exit 1 when one fails |
-| `tsp ls [pattern] [--json]` | One line per app and link: `NAME PORT PROVIDER STATE URL`, the provider `local`, `tailscale` or `cloudflare`, the state `up`, `online`, `not shared` or `exited`; the pattern keeps apps whose name, folder or URL has it |
-| `tsp url <app> [--local\|--tailscale\|--cloudflare]` | Just the URL (`curl $(tsp url api --cloudflare)`); without a flag the best one online (Cloudflare, Tailscale, local); exit 1 when it is not online yet |
-| `tsp open <app> [--local\|--tailscale\|--cloudflare]` | Open that URL in the browser |
-| `tsp update` | Update to the latest release, the way tsp was installed (brew, npm or the binary itself, checksum-verified) |
-| `tsp stats [--since 24h] [--json]` | How the local proxy runs: health, updates, and requests, failures and p50/p95/p99 per name ([Logs and stats](/logs-and-stats)) |
-| `tsp logs [-n 40] [-f] [--json]` | The local proxy's events: starts, live updates, rollbacks, failed or slow requests |
-| `tsp uninstall [--yes] [--all]` | Remove everything tsp set up: the Tailscale entry it created, the boot service, the CA and `~/.tsp`; `--all` also the config and a standalone binary |
+| `dcp doctor` | Check Tailscale, each sharing provider and local HTTPS; each ✗ with the command that fixes it, and the dashboard link; exit 1 when one fails |
+| `dcp ls [pattern] [--json]` | One line per app and link: `NAME PORT PROVIDER STATE URL`, the provider `local`, `tailscale` or `cloudflare`, the state `up`, `online`, `not shared` or `exited`; the pattern keeps apps whose name, folder or URL has it |
+| `dcp url <app> [--local\|--tailscale\|--cloudflare]` | Just the URL (`curl $(dcp url api --cloudflare)`); without a flag the best one online (Cloudflare, Tailscale, local); exit 1 when it is not online yet |
+| `dcp open <app> [--local\|--tailscale\|--cloudflare]` | Open that URL in the browser |
+| `dcp update` | Update to the latest release, the way dcp was installed (brew, npm or the binary itself, checksum-verified) |
+| `dcp stats [--since 24h] [--json]` | How the local proxy runs: health, updates, and requests, failures and p50/p95/p99 per name ([Logs and stats](/logs-and-stats)) |
+| `dcp logs [-n 40] [-f] [--json]` | The local proxy's events: starts, live updates, rollbacks, failed or slow requests |
+| `dcp uninstall [--yes] [--all]` | Remove everything dcp set up: the Tailscale entry it created, the boot service, the CA and `~/.dcp`; `--all` also the config and a standalone binary |
 
 ## Local HTTPS names
 
 | Command | What it does |
 | --- | --- |
 | (nothing) | Every dev server found gets `https://<name>.localhost`: its folder's name, or `name` from its project config ([Local HTTPS names](/local-https#start-your-app-as-usual)) |
-| `tsp run` | Run the app in this folder from package.json or `.tsp.json` `"tsp": { "name", "script" }` |
-| `tsp run <name> -- '<command>'` | Run any command at `https://<name>.localhost`; one quoted string runs through the shell, after `PORT` and `HOST` are set |
-| `tsp run --force` | Take a name over from a run in another terminal |
-| `tsp restart` | Restart the local HTTPS proxy: a fresh copy takes over live, no sudo, no dropped request ([Restart or reload](/local-https#restart-or-reload)) |
-| `tsp reload` | Read the settings again and look for dev servers now |
-| `tsp stop <name\|port>` | Stop the app behind a name, or what listens on a port: SIGTERM (Windows: `taskkill /T`), like Ctrl-C; asks first. `--force` ends it and every process it started at once (a hung app), `--pid <n>` stops one process, `--yes` skips the question ([Stop an app](/local-https#stop-an-app)) |
-| `tsp configure --discover=false` | Stop finding dev servers; only `tsp run` names remain |
-| `tsp configure --catch-all` | Answer every `.localhost` name: one nothing serves shows what runs (default off: no answer) |
-| `tsp configure --dashboard=false` | Turn `https://tsp.localhost` off (default on) |
-| `https://tsp.localhost` | The dashboard: what runs, requests and latency per name, CPU and memory and a Stop button per app, the proxy's state (JSON at `/api/status`) |
-| `tsp service install` | Once per machine (your password once): the proxy from boot, its CA trusted; it updates itself afterwards. Safe to repeat |
-| `tsp service status` | Three ✓/✗ lines; exit 1 when one is off |
-| `tsp service uninstall` | Stop and remove the boot service |
-| `tsp trust` | Trust the local CA only |
-| `tsp proxy [--port n]` | The proxy in the foreground (what the boot service runs) |
+| `dcp run` | Run the app in this folder from package.json or `.dcp.json` `"dcp": { "name", "script" }` |
+| `dcp run <name> -- '<command>'` | Run any command at `https://<name>.localhost`; one quoted string runs through the shell, after `PORT` and `HOST` are set |
+| `dcp run --force` | Take a name over from a run in another terminal |
+| `dcp restart` | Restart the local HTTPS proxy: a fresh copy takes over live, no sudo, no dropped request ([Restart or reload](/local-https#restart-or-reload)) |
+| `dcp reload` | Read the settings again and look for dev servers now |
+| `dcp stop <name\|port>` | Stop the app behind a name, or what listens on a port: SIGTERM (Windows: `taskkill /T`), like Ctrl-C; asks first. `--force` ends it and every process it started at once (a hung app), `--pid <n>` stops one process, `--yes` skips the question ([Stop an app](/local-https#stop-an-app)) |
+| `dcp configure --discover=false` | Stop finding dev servers; only `dcp run` names remain |
+| `dcp configure --catch-all` | Answer every `.localhost` name: one nothing serves shows what runs (default off: no answer) |
+| `dcp configure --dashboard=false` | Turn `https://dcp.localhost` off (default on) |
+| `https://dcp.localhost` | The dashboard: what runs, requests and latency per name, CPU and memory and a Stop button per app, the proxy's state (JSON at `/api/status`) |
+| `dcp service install` | Once per machine (your password once): the proxy from boot, its CA trusted; it updates itself afterwards. Safe to repeat |
+| `dcp service status` | Three ✓/✗ lines; exit 1 when one is off |
+| `dcp service uninstall` | Stop and remove the boot service |
+| `dcp trust` | Trust the local CA only |
+| `dcp proxy [--port n]` | The proxy in the foreground (what the boot service runs) |
 
 ## Online links
 
 | Command | What it does |
 | --- | --- |
-| `tsp share [--json]` | Each provider: online, not online with the problem, its fix and a help link, or off with the command that turns it on; exit 1 when a provider that is on is not online ([Share online](/share)) |
-| `tsp share --check [--json]` | Open every online link from the outside: DNS via 1.1.1.1, the TLS certificate (issuer, expiry), the HTTP status |
-| `tsp share tailscale on [--tailnet\|--public] [--https-port 443]` | Share through Tailscale: Funnel (`--public`, the default) or Serve (`--tailnet`) |
-| `tsp share tailscale off` | Stop sharing through Tailscale (tsp's Funnel or Serve entry is removed) |
-| `tsp share cloudflare on --zone example.com [--env-file .env \| --token-stdin] [--host '{app}-{machine}']` | Share through a Cloudflare Tunnel: checks the credentials, saves them, waits for the tunnel, a DNS record per app and the connector, then checks each link ([Cloudflare](/share#cloudflare)) |
-| `tsp share cloudflare sync` | Sync now: the tunnel, a DNS record per app, the connector (otherwise every 5 minutes and when the apps change) |
-| `tsp share cloudflare off [--purge] [--forget]` | Stop the connector; `--purge` also deletes the tunnel and the DNS records tsp made, `--forget` the saved credentials |
-| `tsp share on` | Tailscale on, and Cloudflare when it is set up |
-| `tsp share off` | Every provider off |
-| `tsp` | With the local HTTPS proxy running: what `tsp share` prints (sharing is on by default) |
-| `tsp start [flags]` | The same; without the boot service, share Tailscale from this terminal (Ctrl-C ends it, `--bg` detaches) |
-| `tsp configure [flags]` | Save flags as defaults in `~/.tsp/config.json` |
+| `dcp share [--json]` | Each provider: online, not online with the problem, its fix and a help link, or off with the command that turns it on; exit 1 when a provider that is on is not online ([Share online](/share)) |
+| `dcp share --check [--json]` | Open every online link from the outside: DNS via 1.1.1.1, the TLS certificate (issuer, expiry), the HTTP status |
+| `dcp share tailscale on [--tailnet\|--public] [--https-port 443]` | Share through Tailscale: Funnel (`--public`, the default) or Serve (`--tailnet`) |
+| `dcp share tailscale off` | Stop sharing through Tailscale (dcp's Funnel or Serve entry is removed) |
+| `dcp share cloudflare on --zone example.com [--env-file .env \| --token-stdin] [--host '{app}-{machine}']` | Share through a Cloudflare Tunnel: checks the credentials, saves them, waits for the tunnel, a DNS record per app and the connector, then checks each link ([Cloudflare](/share#cloudflare)) |
+| `dcp share cloudflare sync` | Sync now: the tunnel, a DNS record per app, the connector (otherwise every 5 minutes and when the apps change) |
+| `dcp share cloudflare off [--purge] [--forget]` | Stop the connector; `--purge` also deletes the tunnel and the DNS records dcp made, `--forget` the saved credentials |
+| `dcp share on` | Tailscale on, and Cloudflare when it is set up |
+| `dcp share off` | Every provider off |
+| `dcp` | With the local HTTPS proxy running: what `dcp share` prints (sharing is on by default) |
+| `dcp start [flags]` | The same; without the boot service, share Tailscale from this terminal (Ctrl-C ends it, `--bg` detaches) |
+| `dcp configure [flags]` | Save flags as defaults in `~/.dcp/config.json` |
 
 ## `start` flags
 
-`tsp start` shares from the terminal only without the boot service. Defaults come from your config file (see
+`dcp start` shares from the terminal only without the boot service. Defaults come from your config file (see
 [Configuration](/configuration)).
 
 | Flag | Default | Meaning |
@@ -74,17 +74,17 @@ version.
 | `--forward-host` | off | Forward the public host to apps via `X-Forwarded-Host/Proto` (default: local) |
 | `--match-separators` | on | Route `/a-b/` and `/a_b/` alike; `--match-separators=false` for exact-dash |
 | `--accept-dns <bool>` | unset | Optionally `tailscale set --accept-dns` on start; `false` lets a tailnet host resolve the public funnel name (persists) |
-| `--bg` | off | Run detached (logs → `./tsp.log`) |
+| `--bg` | off | Run detached (logs → `./dcp.log`) |
 | `--proxy-only` | off | Run the proxy only; print the `tailscale` command |
 | `--log-requests` | on | Log each proxied request |
 | `--quiet` | off | Disable per-request logging |
 
 ## Startup output
 
-On start, `tsp` prints the effective parameters and logs discoveries:
+On start, `dcp` prints the effective parameters and logs discoveries:
 
 ```
-Using config: /Users/me/.tsp/config.json
+Using config: /Users/me/.dcp/config.json
   ports=3000-6000  mode=public (Funnel)  proxy=127.0.0.1:18443  https=443
   interval=20s  runtimes=default (…)  deregister-after=5 scans  log-requests=true
   host=local (apps see localhost)
@@ -98,13 +98,13 @@ Request logs are colorized by status on a terminal (set `NO_COLOR` to disable).
 ## One-liners
 
 ```bash
-tsp ls                         # every app with each link
-tsp ls api | grep cloudflare   # one app's Cloudflare link
-tsp share off                  # take every link down
-tsp --ports 4000               # scan a single port
-tsp --interval 5               # faster pickup of new servers
-tsp --proxy-only               # local proxy only; print the tailscale command
-tsp --bg                       # run detached; logs → ./tsp.log
-tsp --forward-host             # send the public host to apps
-tsp --match-separators=false   # exact-dash routing (default treats - and _ alike)
+dcp ls                         # every app with each link
+dcp ls api | grep cloudflare   # one app's Cloudflare link
+dcp share off                  # take every link down
+dcp --ports 4000               # scan a single port
+dcp --interval 5               # faster pickup of new servers
+dcp --proxy-only               # local proxy only; print the tailscale command
+dcp --bg                       # run detached; logs → ./dcp.log
+dcp --forward-host             # send the public host to apps
+dcp --match-separators=false   # exact-dash routing (default treats - and _ alike)
 ```

@@ -26,7 +26,7 @@ func startListener(t *testing.T, stubborn bool) (*exec.Cmd, int) {
 		mode = "stubborn"
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^$")
-	cmd.Env = append(os.Environ(), "TSP_TEST_LISTEN="+mode)
+	cmd.Env = append(os.Environ(), "DCP_TEST_LISTEN="+mode)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +78,7 @@ func TestDashboardStop_showsThePlanThenStops(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &plan); rec.Code != 200 || err != nil {
 		t.Fatalf("plan: %d %v\n%s", rec.Code, err, rec.Body.String())
 	}
-	if plan.Target.PID != cmd.Process.Pid || plan.Runs != "kill -TERM "+strconv.Itoa(cmd.Process.Pid) || len(plan.Commands) < 3 || plan.Commands[0].Command != "tsp stop web" {
+	if plan.Target.PID != cmd.Process.Pid || plan.Runs != "kill -TERM "+strconv.Itoa(cmd.Process.Pid) || len(plan.Commands) < 3 || plan.Commands[0].Command != "dcp stop web" {
 		t.Errorf("plan: %+v", plan)
 	}
 
@@ -137,7 +137,7 @@ func TestStopProcesses_forceEndsWhatIgnoresSIGTERM(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res := stopProcesses(target, false); res.Stopped || !strings.Contains(res.Next, "tsp stop stubborn --force") {
+	if res := stopProcesses(target, false); res.Stopped || !strings.Contains(res.Next, "dcp stop stubborn --force") {
 		t.Fatalf("graceful: %+v", res)
 	}
 	if res := stopProcesses(target, true); !res.Stopped || !strings.HasPrefix(res.Ran, "kill -KILL ") {
@@ -178,7 +178,7 @@ func TestStopProcesses_forceEndsTheProcessesItStarted(t *testing.T) {
 	// A shell that starts a dev server and waits: SIGTERM ends the shell, and the
 	// server it started keeps running until a forced stop ends the whole tree.
 	sh := exec.Command("sh", "-c", `"$0" -test.run='^$' & wait`, os.Args[0])
-	sh.Env = append(os.Environ(), "TSP_TEST_LISTEN=plain")
+	sh.Env = append(os.Environ(), "DCP_TEST_LISTEN=plain")
 	out, err := sh.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -205,7 +205,7 @@ func TestStopProcesses_forceEndsTheProcessesItStarted(t *testing.T) {
 	}
 }
 
-func TestGuardTarget_neverStopsTspItself(t *testing.T) {
+func TestGuardTarget_neverStopsDcpItself(t *testing.T) {
 	for _, pid := range []int{0, 1, os.Getpid(), os.Getppid()} {
 		if err := guardTarget(t.TempDir(), stopTarget{PID: pid}); err == nil {
 			t.Errorf("pid %d was not refused", pid)
