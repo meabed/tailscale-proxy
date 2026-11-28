@@ -1,77 +1,69 @@
 # Tailscale Proxy — desktop app
 
-A tray-first desktop wrapper around the `tsp` engine. It drives
-[`core.Controller`](../core/controller.go) **in-process** (no sidecar), so the menu
-bar can start/stop the proxy, switch Funnel/Serve, open service URLs, toggle
-start-at-login, and edit the shared `~/.tsp/config.json`.
+The menu-bar app for `tsp`: one native menu (an `NSMenu` on macOS, the system tray menu on Windows and Linux), no
+web view. It drives [`core.Controller`](../core/controller.go) **in-process** to share dev servers online, reads the
+local HTTPS names with [`core.LocalStatus`](../core/local_apps.go), and edits the shared `~/.tsp/config.json`, so
+the app and the `tsp` CLI always agree.
 
-> **Download a build:** [Releases](https://github.com/meabed/tailscale-proxy/releases)
-> (newest `desktop-v…`) · [docs page](https://tailscaleproxy.vercel.app/desktop).
+> **Download a build:** [the desktop release](https://github.com/meabed/tailscale-proxy/releases/tag/desktop-latest) ·
+> [docs page](https://tailscaleproxy.vercel.app/desktop).
 
-Built with [Wails v3](https://v3alpha.wails.io) (Go + native webview). Separate Go
-module so the CLI module stays dependency-free; it imports `core` via a local
-`replace` directive.
+Built with [Wails v3](https://v3alpha.wails.io) for its native tray menus and alerts. It is a separate Go module, so
+the CLI module stays dependency-free; it imports `core` through a local `replace` directive.
 
-## What it does
+## The menu
 
-Clicking the menu-bar item drops down a **webview panel** (a small dark UI served
-on loopback, not a native menu):
+- **Sharing online:** a status row with a coloured dot, the machine's address (click copies it), **Start / Stop
+  Sharing**, and **Share With** (Funnel, a public link, or Serve, your tailnet only).
+- **Online:** each shared app as a submenu: open or copy its Tailscale link, its `.localhost` name and
+  `127.0.0.1:<port>`; runtime, port, pid; CPU, memory, processes and uptime; its folder; Copy Details; **Stop…**.
+- **This Mac:** each `https://<name>.localhost` app, the same way, with its Tailscale link while shared. An app whose
+  process exited shows as such until the proxy drops it. Notes say why the list may be short (local HTTPS not set up,
+  discovery off), and **Open Dashboard** opens `https://tsp.localhost`.
+- **Settings:** every config key, grouped (finding dev servers, sharing online, `https://*.localhost`, the app), as
+  checkboxes and choices; **Edit Config File…** for values outside the presets.
+- **Check for Updates…** (the app's own `desktop-latest` release), Documentation, About, Quit.
 
-- **Status** — a dot + your node name; **Start / Stop** button.
-- **Public (Funnel) ↔ Private (Serve)** segmented toggle — persists to the config
-  and re-exposes live.
-- **Services list** — every discovered service with its runtime badge, port, and an
-  open-in-browser button.
-- **Start at login** switch — per-OS autostart (LaunchAgent / `.desktop` / HKCU Run).
-- **Open config file**, **Documentation**, **Quit**.
-- Auto-starts the proxy on launch; macOS shows no Dock icon (tray-first).
+Stop asks first in a native alert: the process, what it costs and the exact command, with **Stop** (SIGTERM),
+**Force Stop** (SIGKILL to every process of it) and **Copy Command**, through `core.PlanStop` (the same checks as
+`tsp stop`). A stop that times out offers Force Stop.
 
-The app and the `tsp` CLI share the same config file, so changes in one show up in
-the other.
-
-### How the panel works
-
-`main.go` starts a tiny HTTP server on `127.0.0.1:<random>` that serves
-`assets/panel.html` and a token-gated JSON API (`/api/status`, `/api/toggle`,
-`/api/mode`, `/api/autostart`, `/api/open`, `/api/quit`). A frameless Wails webview
-window loads it and is attached to the tray. The per-session token (injected into
-the HTML) blocks other local processes/browsers from driving it.
+The menu is rebuilt only when its rows change (an app starts or stops, a setting shows more). Otherwise a refresh
+every 3 seconds updates labels, ticks and enabled states in place, so an open menu never closes or jumps while CPU
+and memory tick.
 
 ## Run it (dev)
 
-Requires Go 1.26+ and a C toolchain (Xcode CLT on macOS; WebKitGTK + libgtk dev
-packages on Linux). From this directory:
+Requires Go 1.27+ and a C toolchain (Xcode CLT on macOS; GTK4 + WebKitGTK 6.0 dev packages on Linux, which Wails
+links). From this directory:
 
 ```bash
-go build -o tsp-app .   # builds a native binary (CGO links the system webview)
-./tsp-app               # launches the menu-bar app
+go build -o tsp-app . && ./tsp-app
 ```
 
-`go run .` works too. The proxy needs Tailscale set up exactly like the CLI — run
-`tsp doctor` (or the CLI) first if the menu shows it stopped with an error.
+The app starts sharing online when it opens, as `tsp` does; **Settings → Start Sharing When the App Opens** turns that
+off (`~/.tsp/desktop.json`). Sharing needs Tailscale set up exactly like the CLI: run `tsp doctor` if it fails.
 
 ## Release builds
 
-Installers are produced by the **`desktop-release`** GitHub workflow
-([`.github/workflows/desktop-release.yml`](../.github/workflows/desktop-release.yml)).
-Run it from the Actions tab with a version (e.g. `0.1.0`); it builds on macOS
-(arm64 + Intel), Windows, and Linux runners, packages each
-(`make-macos-dmg.sh` → `.dmg`, windowsgui `.exe` → `.zip`, Linux `.tar.gz`), and
-publishes a `desktop-v<version>` GitHub release.
+Installers come from the **`desktop-release`** GitHub workflow
+([`.github/workflows/desktop-release.yml`](../.github/workflows/desktop-release.yml)): run it from the Actions tab
+with a version (e.g. `0.2.0`). It builds on macOS (arm64 + Intel), Windows and Linux, packages each
+(`make-macos-dmg.sh` → `.dmg`, windowsgui `.exe` → `.zip`, Linux `.tar.gz`) and updates the `desktop-latest` release,
+whose name carries the version the app's update check compares.
 
-Locally on one platform you can also `go build` (above) or use the Wails toolchain
-(`go install github.com/wailsapp/wails/v3/cmd/wails3@latest && wails3 build`).
-
-Builds are currently **unsigned** — code-signing + notarization (macOS) and an
-Authenticode cert (Windows) are the next step.
+Builds are **unsigned**: code-signing and notarization (macOS) and an Authenticode certificate (Windows) are next.
 
 ## Layout
 
 | File | Responsibility |
 | --- | --- |
-| `main.go` | App setup, tray + webview window, wiring to `core.Controller` |
-| `dashboard.go` | Loopback HTTP server: serves the panel + token-gated control API |
-| `assets/panel.html` | The dropdown panel UI (HTML/CSS/JS, no build step) |
-| `autostart_darwin.go` | Start-at-login via `~/Library/LaunchAgents` plist |
-| `autostart_linux.go` | Start-at-login via `~/.config/autostart/*.desktop` |
-| `autostart_windows.go` | Start-at-login via the `HKCU…\Run` registry key |
+| `main.go` | App setup, the refresh loop, sharing on/off, saving settings |
+| `menu.go` | Rows as data → the native menu, updated in place when only text and state change |
+| `view.go` | What the menu shows: sharing, online apps, this machine's apps |
+| `settings.go` | The Settings submenu: every config key, presets, runtimes |
+| `stop.go` | Stop confirmation and result alerts, update and About alerts |
+| `update.go` | The app's update check against the `desktop-latest` release |
+| `prefs.go` | `~/.tsp/desktop.json`: start sharing when the app opens |
+| `icon.go` | The tray icon and the menu's status dots (drawn at 2x) |
+| `autostart_*.go` | Open at login: LaunchAgent (macOS), `.desktop` autostart (Linux), `HKCU…\Run` (Windows) |

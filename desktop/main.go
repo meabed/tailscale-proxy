@@ -1,44 +1,44 @@
-// Command tailscale-proxy-app is a tray-first desktop wrapper around the tsp
-// engine. It drives core.Controller in-process — no sidecar — and presents a
-// webview panel (served on loopback) from the menu bar, plus a settings window.
+// Command tailscale-proxy-app is the menu-bar app for tsp: a native menu that
+// shares dev servers online (it runs core.Controller in-process, no sidecar),
+// lists the https://<name>.localhost apps of this machine with what they cost,
+// stops one the way `tsp stop` does, and holds every setting of the shared
+// ~/.tsp/config.json.
+//
+//	go build -o tsp-app . && ./tsp-app
 package main
 
 import (
 	"log"
-	"os/exec"
 	"runtime"
 	"sync"
 	"time"
 
 	"github.com/meabed/tailscale-proxy/core"
 	"github.com/wailsapp/wails/v3/pkg/application"
-	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
-const appName = "Tailscale Proxy"
-
-var (
-	bgColour    = application.RGBA{Red: 18, Green: 20, Blue: 24, Alpha: 255}
-	transparent = application.RGBA{Red: 0, Green: 0, Blue: 0, Alpha: 0}
+const (
+	appName = "Tailscale Proxy"
+	docsURL = "https://tailscaleproxy.vercel.app/desktop"
+	every   = 3 * time.Second // the menu refreshes this often
 )
 
 type ui struct {
-	app      *application.App
-	tray     *application.SystemTray
-	panel    *application.WebviewWindow
-	settings *application.WebviewWindow
-	ctl      *core.Controller
+	app  *application.App
+	tray *application.SystemTray
+	menu *liveMenu
+	ctl  *core.Controller
 
-	mu          sync.Mutex
-	cfg         core.Config
-	settingsURL string
+	mu     sync.Mutex
+	cfg    core.Config
+	health core.TailscaleHealth
+	update appUpdate
+	local  core.LocalState
+	online map[int]core.ProcessStats
+	busy   string // "Starting…" or "Stopping…" while sharing switches
 
-	dmu      sync.Mutex // guards the status caches below
-	seen     map[string]time.Time
-	health   core.TailscaleHealth
-	healthAt time.Time
-	stats    map[int]procStat
-	statsAt  time.Time
+	localMeter, onlineMeter core.ProcessMeter
+	wake                    chan struct{}
 }
 
 func main() {
@@ -46,54 +46,92 @@ func main() {
 	if err != nil {
 		log.Printf("config: %v (using defaults)", err)
 	}
-
-	policy := application.ActivationPolicyAccessory // tray-first: no Dock icon
-	if !loadPrefs().HideDock {
-		policy = application.ActivationPolicyRegular
-	}
 	app := application.New(application.Options{
 		Name:        appName,
-		Description: "Discover local dev servers and expose them through one Tailscale entry.",
+		Description: "Share local dev servers online through Tailscale, and see the https://*.localhost apps of this machine.",
 		Icon:        iconRunning,
-		Mac:         application.MacOptions{ActivationPolicy: policy},
+		Mac:         application.MacOptions{ActivationPolicy: application.ActivationPolicyAccessory}, // menu bar only, no Dock icon
 	})
-
-	u := &ui{app: app, ctl: core.NewController(), cfg: cfg}
+	u := &ui{app: app, ctl: core.NewController(), cfg: cfg, wake: make(chan struct{}, 1)}
 	u.tray = app.SystemTray.New()
 	u.tray.SetTemplateIcon(iconIdle)
+	u.menu = &liveMenu{tray: u.tray}
+	u.ctl.OnChange(u.refreshSoon)
 
-	base, err := u.startDashboard()
-	if err != nil {
-		log.Fatalf("dashboard: %v", err)
+	go u.loop()
+	if loadPrefs().ShareAtLaunch {
+		go u.toggleSharing() // share online at launch, as `tsp` does; the menu shows a failure
 	}
-	u.panel = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name: "panel", URL: base, Width: 384, Height: 600,
-		Frameless: true, DisableResize: true, AlwaysOnTop: true, Hidden: true,
-		BackgroundColour: transparent,
-		Mac:              application.MacWindow{Backdrop: application.MacBackdropTranslucent},
-	})
-	u.tray.AttachWindow(u.panel).WindowDebounce(200 * time.Millisecond)
-	// Dismiss the panel when the user clicks away from it.
-	u.panel.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { u.hidePanel() })
-
-	// The settings window is created on demand (see showSettings) so it always
-	// reopens cleanly after the user closes it.
-	u.settingsURL = base + "/settings"
-
-	u.ctl.OnChange(func() { application.InvokeAsync(u.updateIcon) })
-	u.updateIcon()
-
-	// Auto-start the proxy on launch (best effort; the panel reflects failures).
-	go func() {
-		if err := u.ctl.Start(u.opts()); err != nil {
-			log.Printf("auto-start: %v", err)
+	go func() { // updates: at launch, then twice a day
+		for {
+			info := fetchUpdate()
+			u.mu.Lock()
+			u.update = info
+			u.mu.Unlock()
+			u.refreshSoon()
+			time.Sleep(12 * time.Hour)
 		}
-		application.InvokeAsync(u.updateIcon)
 	}()
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// loop reads everything the menu shows, then puts it on screen; every few
+// seconds, and at once after an action.
+func (u *ui) loop() {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	var healthAt time.Time
+	for {
+		if time.Since(healthAt) > 10*time.Second {
+			h := core.CheckTailscale()
+			u.mu.Lock()
+			u.health = h
+			u.mu.Unlock()
+			healthAt = time.Now()
+		}
+		u.readConfig()
+		local := core.LocalStatus(&u.localMeter)
+		st := u.ctl.Status()
+		pids := make([]int, 0, len(st.Services))
+		for _, s := range st.Services {
+			pids = append(pids, s.PID)
+		}
+		online := u.onlineMeter.Measure(pids)
+		u.mu.Lock()
+		u.local, u.online = local, online
+		u.mu.Unlock()
+
+		rows := u.rows(st)
+		application.InvokeSync(func() {
+			u.menu.show(rows)
+			u.showIcon(st)
+		})
+		select {
+		case <-t.C:
+		case <-u.wake:
+		}
+	}
+}
+
+func (u *ui) refreshSoon() {
+	select {
+	case u.wake <- struct{}{}:
+	default:
+	}
+}
+
+// readConfig follows config.json, so `tsp configure` shows up in the menu.
+func (u *ui) readConfig() {
+	cfg, _, _, err := core.LoadConfig()
+	if err != nil {
+		return
+	}
+	u.mu.Lock()
+	u.cfg = cfg
+	u.mu.Unlock()
 }
 
 func (u *ui) opts() core.Options {
@@ -102,100 +140,106 @@ func (u *ui) opts() core.Options {
 	return core.OptionsFromConfig(u.cfg)
 }
 
-func (u *ui) updateIcon() {
-	if u.ctl.Running() {
+func (u *ui) setBusy(what string) {
+	u.mu.Lock()
+	u.busy = what
+	u.mu.Unlock()
+	u.refreshSoon()
+}
+
+func (u *ui) showIcon(st core.Status) {
+	if st.Running {
 		u.tray.SetIcon(iconRunning)
 	} else {
 		u.tray.SetTemplateIcon(iconIdle)
 	}
-}
-
-// showSettings opens the settings window, (re)creating it if it was closed.
-// Closing the window destroys it in Wails, so we clear the reference on close and
-// build a fresh one next time — this is what makes "open → close → open" reliable.
-func (u *ui) showSettings() {
-	application.InvokeAsync(func() {
-		if u.settings == nil {
-			u.settings = u.app.Window.NewWithOptions(application.WebviewWindowOptions{
-				Name: "settings", Title: appName + " Settings", URL: u.settingsURL,
-				Width: 560, Height: 660, Hidden: true, BackgroundColour: bgColour,
-			})
-			u.settings.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
-				u.settings = nil
-			})
-		}
-		u.settings.Show()
-		u.settings.Focus()
-	})
-}
-
-func (u *ui) hidePanel() { application.InvokeAsync(func() { u.panel.Hide() }) }
-
-func (u *ui) toggle() {
-	if err := u.ctl.Toggle(u.opts()); err != nil {
-		log.Printf("toggle: %v", err)
+	tip := appName + ": not sharing online"
+	if st.Running {
+		tip = appName + ": sharing " + plural(len(st.Services), "app") + " online"
 	}
-	application.InvokeAsync(u.updateIcon)
+	u.tray.SetTooltip(tip)
 }
 
-func (u *ui) setPrivate(private bool) {
-	u.mu.Lock()
-	cfg := u.cfg
-	u.mu.Unlock()
-	cfg.Private = private
-	u.applyConfig(cfg)
+// toggleSharing starts or stops sharing online.
+func (u *ui) toggleSharing() {
+	if u.ctl.Running() {
+		u.setBusy("Stopping…")
+		if err := u.ctl.Stop(); err != nil {
+			log.Printf("stop: %v", err)
+		}
+	} else {
+		u.setBusy("Starting…")
+		if err := u.ctl.Start(u.opts()); err != nil {
+			log.Printf("start: %v", err)
+		}
+	}
+	u.setBusy("")
 }
 
-// applyConfig persists a new config from the settings window and re-exposes if running.
-func (u *ui) applyConfig(cfg core.Config) {
+// save writes a changed config. Sharing online restarts when a setting it uses
+// changed; the local HTTPS proxy reads its own settings as they change.
+func (u *ui) save(change func(*core.Config)) {
 	u.mu.Lock()
+	old := u.cfg
+	cfg := old
+	change(&cfg)
 	u.cfg = cfg
 	u.mu.Unlock()
 	if _, err := core.SaveConfig(cfg); err != nil {
-		log.Printf("save config: %v", err)
+		u.fail("Could not save the settings", err.Error())
+		return
 	}
-	u.restartIfRunning()
-}
-
-func (u *ui) restartIfRunning() {
-	if u.ctl.Running() {
+	if onlineSettings(old) != onlineSettings(cfg) && u.ctl.Running() {
+		u.setBusy("Restarting…")
 		_ = u.ctl.Stop()
 		if err := u.ctl.Start(u.opts()); err != nil {
 			log.Printf("restart: %v", err)
 		}
+		u.setBusy("")
 	}
-	application.InvokeAsync(u.updateIcon)
+	u.refreshSoon()
 }
 
-func (u *ui) setAutostart(on bool) {
-	var err error
-	if on {
-		err = enableAutostart()
-	} else {
-		err = disableAutostart()
-	}
-	if err != nil {
-		log.Printf("autostart: %v", err)
-	}
+// onlineSettings is cfg without the local HTTPS proxy's own settings.
+func onlineSettings(cfg core.Config) core.Config {
+	cfg.Discover, cfg.LocalDashboard, cfg.LocalCatchAll, cfg.LocalRequestLog, cfg.AutoUpdate = false, false, false, "", false
+	return cfg
 }
 
 func (u *ui) quit() {
 	_ = u.ctl.Stop()
-	application.InvokeAsync(u.app.Quit)
+	u.app.Quit()
 }
 
-// openExternal opens a URL or file path with the OS default handler.
-func openExternal(target string) {
-	var cmd *exec.Cmd
+func (u *ui) open(target string) {
+	if err := u.app.Browser.OpenURL(target); err != nil {
+		u.fail("Could not open "+target, err.Error())
+	}
+}
+
+func (u *ui) reveal(dir string) {
+	if err := u.app.Browser.OpenFile(dir); err != nil {
+		u.fail("Could not open "+dir, err.Error())
+	}
+}
+
+func (u *ui) copy(text string) { u.app.Clipboard.SetText(text) }
+
+// fail shows what went wrong in a native alert.
+func (u *ui) fail(title, msg string) {
+	application.InvokeAsync(func() {
+		u.app.Dialog.Warning().SetTitle(title).SetMessage(msg).Show()
+	})
+}
+
+// folderLabel is how this OS names its file browser.
+func folderLabel() string {
 	switch runtime.GOOS {
 	case "darwin":
-		cmd = exec.Command("open", target)
+		return "Show in Finder"
 	case "windows":
-		cmd = exec.Command("cmd", "/c", "start", "", target)
+		return "Show in Explorer"
 	default:
-		cmd = exec.Command("xdg-open", target)
-	}
-	if err := cmd.Start(); err != nil {
-		log.Printf("open %q: %v", target, err)
+		return "Open Folder"
 	}
 }

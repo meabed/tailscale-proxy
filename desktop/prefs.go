@@ -8,9 +8,10 @@ import (
 	"github.com/meabed/tailscale-proxy/core"
 )
 
-// prefs holds desktop-only settings (kept separate from the shared CLI config).
+// prefs are the app's own settings, apart from the shared config.json:
+// ~/.tsp/desktop.json.
 type prefs struct {
-	HideDock bool `json:"hideDock"`
+	ShareAtLaunch bool `json:"shareAtLaunch"` // start sharing online when the app opens, as `tsp` does
 }
 
 func prefsPath() (string, error) {
@@ -22,13 +23,11 @@ func prefsPath() (string, error) {
 }
 
 func loadPrefs() prefs {
-	p := prefs{HideDock: true} // tray-first by default
-	path, err := prefsPath()
-	if err != nil {
-		return p
-	}
-	if b, err := os.ReadFile(path); err == nil {
-		_ = json.Unmarshal(b, &p)
+	p := prefs{ShareAtLaunch: true}
+	if path, err := prefsPath(); err == nil {
+		if b, err := os.ReadFile(path); err == nil {
+			_ = json.Unmarshal(b, &p)
+		}
 	}
 	return p
 }

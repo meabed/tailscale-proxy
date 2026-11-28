@@ -196,16 +196,6 @@
     font-size: 0.8rem;
   }
 
-  .dl-shot {
-    width: 100%;
-    max-width: 360px;
-    display: block;
-    margin: var(--space-lg) auto;
-    border-radius: 14px;
-    border: 1px solid var(--border);
-    box-shadow: var(--shadow);
-  }
-
   @media (max-width: 560px) {
     .dl-grid {
       grid-template-columns: 1fr;

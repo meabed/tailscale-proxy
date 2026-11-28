@@ -48,7 +48,9 @@ module** under `desktop/` that imports `core` and drives it in-process.
 | `core/dispatch.go` | Subcommand dispatch (bare `tsp` / leading flag → `start`); `Version` |
 | `core/cli.go` | `start`: flags, server lifecycle, signal handling, header |
 | `core/commands.go` | `list` / `status` / `reset` / `configure` + `queryConfig` |
-| `core/controller.go` | **`Controller`** (Start/Stop/Status/OnChange), `Options`/`OptionsFromConfig`, `CheckUpdate`, `CheckTailscale` — the embedder API; export only what `desktop/` uses |
+| `core/controller.go` | **`Controller`** (Start/Stop/Status/OnChange), `Options`/`OptionsFromConfig`, `CheckTailscale` — the embedder API; export only what `desktop/` uses |
+| `core/local_apps.go` | The local half for the desktop app: `LocalStatus` (apps with stats and Tailscale links), `ProcessMeter`, `PlanStop`/`StopPlan.Run` |
+| `core/online.go` | `~/.tsp/online.json`: what a running share (`tsp`, the desktop app) puts online, written after each scan; `onlineLinks` by port for the dashboard, `tsp routes` and the app |
 | `core/config.go` | `Config`, `defaultConfig()` overlay, `LoadConfig`/`SaveConfig`/`ConfigPath` (`~/.tsp/config.json`), `writeFileAtomic` (every state file) |
 | `core/statedir.go` | `stateDir`: `~/.tsp`, everything tsp keeps for a user |
 | `core/discover.go` | `Service`/`Duplicate` model, runtime classification, slug from project root, `buildServices` |
@@ -72,7 +74,7 @@ module** under `desktop/` that imports `core` and drives it in-process.
 | `core/project_config.go` | The project config resolver (`.tsp.json`, package.json, deno.json(c), pyproject.toml, Cargo.toml, composer.json), cached per file; minimal TOML table reader |
 | `core/local_watch.go` | The local proxy's watcher: discovery into an in-memory store keyed by name, adaptive interval, on-demand rescan for unknown names |
 | `core/local_pages.go` | What the local proxy answers itself: the `tsp.localhost` dashboard, `/api/status` and the stop API, 404/502 pages (HTML or text), port 80 (same pages over https) |
-| `core/local_options.go` | What the local proxy answers besides served names, live from config.json: `localDashboard` (on), `localCatchAll` (off: unknown names get no certificate, port 80 closes) |
+| `core/local_options.go` | The local proxy's settings, live from config.json: `localDashboard` (on), `localCatchAll` (off: unknown names get no certificate, port 80 closes), `discover`, `localRequestLog` |
 | `core/stop.go` | `tsp stop <name\|port\|--pid>` and the dashboard's Stop: verify, signal, wait, per-OS commands (`process_*.go` signals) |
 | `core/local_service.go` | `tsp service install/uninstall/status` (launchd/systemd), sudo re-run, test seams |
 | `core/proxy_bin.go` | The proxy's copies in `bin/` (`tsp-<release>`, `state.json`: current, previous, bad), `syncProxyBin` (newer CLIs copy themselves in), `markBad`, `versionLess` |
@@ -81,7 +83,7 @@ module** under `desktop/` that imports `core` and drives it in-process.
 | `core/local_trust.go` | `tsp trust`: per-OS trust-store commands |
 | `core/service_*.go` / `core/process_*.go` | Build-tagged init-system paths; pid liveness, stop, privilege drop |
 | `core/detach.go` (+ `detach_unix.go` / `detach_windows.go`) | `--bg` background spawn; the build-tagged files hold only `detachSysProcAttr` |
-| `desktop/` | **Separate module** — Wails v3 tray app over `core.Controller`. See [desktop/README.md](desktop/README.md) |
+| `desktop/` | **Separate module** — Wails v3 tray app with a native menu (no web view) over `core.Controller` and `core.LocalStatus`. See [desktop/README.md](desktop/README.md) |
 
 Tests are `*_test.go` beside each file in `core/`. The test binary doubles as tsp
 (`TSP_TEST_AS_TSP=1`, `supervisor_unix_test.go`), so the supervisor tests run real workers.
@@ -157,7 +159,7 @@ See [docs/TESTING.md](docs/TESTING.md).
 - Test: `go test -count=1 ./...` (CI uses `-race`). Always cross-check Windows:
   `GOOS=windows GOARCH=amd64 go build -o /dev/null .`.
 - Build: `go build -o tsp .` · all release targets (snapshot): `bun run build:binaries`.
-- Desktop app (separate module, needs CGO + system webview):
+- Desktop app (separate module, needs CGO; Wails links the system webview even though the app shows none):
   `cd desktop && go build -o tsp-app .` (package with `wails3 build`). See
   [desktop/README.md](desktop/README.md).
 - Website (`website/`, TanStack Start + MDX, prerendered to static HTML for Vercel): `cd website && bun run build`

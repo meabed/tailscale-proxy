@@ -1,7 +1,7 @@
 <div className="dl-hero">
   <img src="/app-icon.svg" alt="Tailscale Proxy app icon" />
   # Tailscale Proxy for desktop
-  <p className="dl-tag">A native menu-bar app for `tsp`. Start, stop, and watch your dev servers — and share them through one Tailscale URL — without touching a terminal.</p>
+  <p className="dl-tag">A native menu-bar app for `tsp`: share your dev servers online, see every app with its links, CPU and memory, stop one, and change any setting, without a terminal.</p>
 </div>
 
 <div className="dl-grid">
@@ -21,17 +21,45 @@
 
 Direct downloads from the latest release. Also see [all releases](https://github.com/meabed/tailscale-proxy/releases).
 
-<img className="dl-shot" src="/desktop-panel.png" alt="Tailscale Proxy menu-bar panel" />
-
 ## What it does
 
-- **Menu-bar first.** Click the icon for a panel: live status, one-tap **Start / Stop**, and a **Public · Funnel / Private · Serve** switch.
-- **Sees every dev server.** Each discovered service shows its runtime, `127.0.0.1:port`, **CPU / memory / uptime**, and project folder — auto-refreshed.
-- **Per-service actions.** A `⋯` menu on each row: open the local or public URL, open the project folder, copy info, or kill the process (with confirmation).
-- **Guided setup.** If Tailscale isn't installed or signed in, the panel shows exactly what to do.
-- **Settings window** for the full config (ports, runtimes, bind, mode, MagicDNS, …) plus **Start at login**.
+One native menu in the menu bar (the system tray on Windows and Linux): no window to manage, and it looks and behaves
+like the rest of your system's menus, dark mode and keyboard included.
 
-It runs the exact same engine as the CLI and shares the same `~/.tsp/config.json`, so the app and `tsp` stay in sync.
+```
+● Sharing online: public link
+  laptop.tail1234.ts.net                      copies the address
+  Stop Sharing
+  Share With                ▸ Anyone with the link (Funnel) · My tailnet only (Serve)
+  ─────────────
+  Online · 2 apps
+  web    3.2% · 182 MB      ▸ Open / Copy Link · Open https://web.localhost · Open 127.0.0.1:5173
+                              node · port 5173 · pid 4821
+                              3.2% CPU · 182 MB · 4 processes · up 2h13m
+                              Show in Finder · Copy Details · Stop…
+  ─────────────
+  This Mac · 3 apps
+  api.acme.localhost  …     ▸ the same, with its Tailscale link while shared
+  Open Dashboard
+  ─────────────
+  Settings                  ▸ every setting of ~/.tsp/config.json
+  Check for Updates…  Documentation  About  Quit
+```
+
+- **Share online.** Start and stop sharing, and pick a public link (Funnel) or your tailnet only (Serve). It runs the
+  same engine as `tsp`, so the links are the ones `tsp list` prints.
+- **Every app with its links.** Each shared app and each `https://<name>.localhost` app of this machine has its own
+  submenu: open or copy its Tailscale link, its `.localhost` name and `127.0.0.1:<port>`, its runtime, port, pid,
+  CPU, memory, processes and uptime, which update while the menu is open, and its folder.
+- **Stop an app** the way [`tsp stop`](/local-https#stop-an-app) does. The confirmation shows the process, what it
+  costs and the exact command, with **Stop** (SIGTERM, like Ctrl-C), **Force Stop** (ends every process of it at once)
+  and **Copy Command**. One that is still running after 5 seconds offers Force Stop.
+- **Every setting in the menu**, grouped: finding dev servers (ports, runtimes, Docker, scan interval), sharing online
+  (HTTPS port, forwarded host, MagicDNS), the local HTTPS names (finding dev servers, the dashboard, names nothing
+  serves, the request log, automatic updates), and the app (open at login, start sharing when it opens). A change
+  applies at once, and `tsp configure` in a terminal shows up in the menu.
+- **Says what's missing.** Tailscale not installed or not signed in, or local HTTPS not set up: the first rows say so,
+  with the link or the command to copy.
 
 ## Install
 
@@ -43,7 +71,7 @@ It runs the exact same engine as the CLI and shares the same `~/.tsp/config.json
    ```bash
    xattr -dr com.apple.quarantine "/Applications/Tailscale Proxy.app"
    ```
-3. It launches into the **menu bar** (no Dock icon). Click the icon to open the panel.
+3. It launches into the **menu bar** (no Dock icon). Click the icon for its menu.
 
 ### Windows
 
