@@ -51,7 +51,7 @@ func main() {
 	}
 	app := application.New(application.Options{
 		Name:        appName,
-		Description: "Share local dev servers online through Tailscale, and see the https://*.localhost apps of this machine.",
+		Description: "Share local dev servers online through Tailscale and Cloudflare, and see the https://*.localhost apps of this machine.",
 		Icon:        iconRunning,
 		Mac:         application.MacOptions{ActivationPolicy: application.ActivationPolicyAccessory}, // menu bar only, no Dock icon
 	})
@@ -151,17 +151,24 @@ func (u *ui) setBusy(what string) {
 }
 
 func (u *ui) showIcon(pv []core.Provider) {
-	var online []string
+	var online, problems []string
 	apps := 0
 	for _, p := range pv {
 		if p.On && p.Online {
 			online = append(online, p.Name)
 			apps = max(apps, len(p.Apps))
 		}
+		if p.On && !p.Online && p.Problem != "" {
+			problems = append(problems, p.Name+": "+p.Problem)
+		}
 	}
 	if len(online) > 0 {
 		u.tray.SetIcon(iconRunning)
-		u.tray.SetTooltip(appName + ": " + plural(apps, "app") + " online through " + strings.Join(online, " and "))
+		tip := appName + ": " + plural(apps, "app") + " online through " + strings.Join(online, " and ")
+		if len(problems) > 0 {
+			tip += "\n" + strings.Join(problems, "\n")
+		}
+		u.tray.SetTooltip(tip)
 		return
 	}
 	u.tray.SetTemplateIcon(iconIdle)

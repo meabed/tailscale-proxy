@@ -97,6 +97,13 @@ type Provider struct {
 	Tunnel      string // dcp-<machine>: healthy, 4 connections
 	Records     int
 	SyncedAt    time.Time
+	Colos       []string  // the Cloudflare data centres the tunnel's connections end at
+	Ready       bool      // cloudflared's heartbeat: it serves
+	Connections int       // the connections cloudflared holds to Cloudflare
+	CheckedAt   time.Time // when the heartbeat was last read
+	APICalls    int       // Cloudflare API calls in the last 5 minutes
+	APILimit    int       // dcp's budget for them
+	PausedUntil time.Time // Cloudflare asked dcp to slow down until then
 }
 
 // SharedApp is one dev server shared online.
@@ -125,7 +132,9 @@ func LocalStatus(m *ProcessMeter) LocalState {
 	online, _ := readOnline(dir)
 	for _, p := range readShareStatus(dir).List() {
 		pv := Provider{Name: p.Name, On: p.On, Online: p.Online, Public: p.Access != "tailnet", Base: p.Base, Detail: p.Detail, Problem: p.Problem, Fix: p.Fix, Docs: p.Docs, Enable: p.Enable,
-			Credentials: p.Credentials, Zone: p.Zone, Tunnel: p.Tunnel, Records: len(p.Records), SyncedAt: p.SyncedAt}
+			Credentials: p.Credentials, Zone: p.Zone, Tunnel: p.Tunnel, Records: len(p.Records), SyncedAt: p.SyncedAt,
+			Colos: p.Colos, Ready: p.Heartbeat.Ready, Connections: p.Heartbeat.Connections, CheckedAt: p.Heartbeat.CheckedAt,
+			APICalls: p.APICalls, APILimit: p.APILimit, PausedUntil: p.PausedUntil}
 		ps := online.Tailscale
 		if p.Name == providerCloudflare {
 			ps = online.Cloudflare

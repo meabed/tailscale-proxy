@@ -30,6 +30,11 @@ type providerStatus struct {
 	Tunnel      string    `json:"tunnel,omitempty"` // dcp-<machine>: healthy, 4 connections
 	Records     []string  `json:"records,omitempty"`
 	SyncedAt    time.Time `json:"syncedAt,omitzero"`
+	Colos       []string  `json:"colos,omitempty"`      // the Cloudflare data centres the tunnel's connections end at
+	Heartbeat   heartbeat `json:"heartbeat,omitzero"`   // cloudflared's own readiness, checked on this machine
+	APICalls    int       `json:"apiCalls,omitempty"`   // Cloudflare API calls in the last 5 minutes
+	APILimit    int       `json:"apiLimit,omitempty"`   // dcp's own budget for them
+	PausedUntil time.Time `json:"pausedUntil,omitzero"` // Cloudflare asked dcp to slow down until then
 }
 
 // shareStatus is sharing online, per provider.
@@ -100,7 +105,11 @@ func readShareStatus(dir string) shareStatus {
 		cf.Credentials = auth.kind() + ", saved in " + secretsPath(dir)
 	}
 	if st, ok := loadCloudflareState(dir); ok && st.Zone == cfg.CloudflareZone {
-		cf.Records, cf.SyncedAt = st.Records, st.SyncedAt
+		cf.Records, cf.SyncedAt, cf.Colos, cf.Heartbeat = st.Records, st.SyncedAt, st.Colos, st.Connector.Heartbeat
+		cf.APICalls, cf.APILimit = st.APICalls, st.APILimit
+		if st.PausedUntil.After(time.Now()) {
+			cf.PausedUntil = st.PausedUntil
+		}
 		if st.Tunnel != "" {
 			cf.Tunnel = fmt.Sprintf("%s: %s", st.Tunnel, cmpOr(st.Status, "connecting"))
 			if hb := st.Connector.Heartbeat; hb.Ready {

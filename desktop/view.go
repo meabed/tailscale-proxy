@@ -17,7 +17,8 @@ func (u *ui) rows(pv []core.Provider) []row {
 	cfg, health, update, local, online, busy := u.cfg, u.health, u.update, u.local, u.online, u.busy
 	u.mu.Unlock()
 
-	rows := u.sharingRows(pv, cfg, health, busy)
+	rows := u.problemRows(pv, local)
+	rows = append(rows, u.sharingRows(pv, cfg, health, busy)...)
 	if !local.Proxy.Running { // the app shares by itself: its apps are not in the local list
 		rows = append(rows, line())
 		rows = append(rows, u.ownShareRows(pv[0], online)...)
@@ -31,7 +32,7 @@ func (u *ui) rows(pv []core.Provider) []row {
 		rows = append(rows, action("Check for Updates…", u.checkUpdate))
 	}
 	rows = append(rows,
-		action("Documentation", func() { u.open(docsURL) }),
+		u.helpRows(),
 		action("About "+appName, u.about),
 		line(),
 		action("Quit "+appName, u.quit).withAccel("CmdOrCtrl+Q"),
@@ -69,12 +70,33 @@ func (u *ui) sharingRows(pv []core.Provider, cfg core.Config, health core.Tailsc
 		if p.Detail != "" {
 			sub = append(sub, info(p.Detail))
 		}
+		if p.Name == "cloudflare" && p.Tunnel != "" {
+			tunnel := "Tunnel " + p.Tunnel
+			if len(p.Colos) > 0 {
+				tunnel += " (" + strings.Join(p.Colos, ", ") + ")"
+			}
+			sub = append(sub, info(clip(tunnel, 70)).withTip(tunnel))
+		}
+		if p.Name == "cloudflare" && !p.CheckedAt.IsZero() {
+			beat := "Heartbeat: not ready"
+			if p.Ready {
+				beat = "Heartbeat: ready, " + plural(p.Connections, "connection")
+			}
+			sub = append(sub, info(beat+" · "+ago(p.CheckedAt)).withIcon(map[bool][]byte{true: dotGreen, false: dotAmber}[p.Ready]).withTip("cloudflared's own readiness, checked on this Mac"))
+		}
+		if p.Name == "cloudflare" && p.APILimit > 0 {
+			api := "Cloudflare API: " + strconv.Itoa(p.APICalls) + " of " + strconv.Itoa(p.APILimit) + " calls in 5 min"
+			if !p.PausedUntil.IsZero() && time.Until(p.PausedUntil) > 0 {
+				api += " · paused " + time.Until(p.PausedUntil).Round(time.Second).String()
+			}
+			sub = append(sub, info(api).withTip("dcp spends few calls: it caches what it made and changes only what changed"))
+		}
 		if p.Name == "cloudflare" && (p.On || p.Zone != "") {
 			sub = append(sub, info("Credentials: "+clip(p.Credentials, 60)).withTip(p.Credentials))
 			if p.Zone != "" {
 				synced := ""
 				if !p.SyncedAt.IsZero() {
-					synced = " · synced " + time.Since(p.SyncedAt).Round(time.Second).String() + " ago"
+					synced = " · synced " + ago(p.SyncedAt)
 				}
 				sub = append(sub, info("Zone "+p.Zone+" · "+plural(p.Records, "DNS record")+synced))
 			}
@@ -129,6 +151,59 @@ func (u *ui) sharingRows(pv []core.Provider, cfg core.Config, health core.Tailsc
 		rows = append(rows, group(title+": "+label, sub...).withIcon(dot).withKey("provider:"+p.Name))
 	}
 	return rows
+}
+
+// problemRows put what needs a fix first: a provider that is on but not
+// online, or local HTTPS not set up, each with the step that fixes it.
+func (u *ui) problemRows(pv []core.Provider, local core.LocalState) []row {
+	var rows []row
+	for _, p := range pv {
+		if !p.On || p.Online || p.Problem == "" {
+			continue
+		}
+		title := map[string]string{"tailscale": "Tailscale", "cloudflare": "Cloudflare"}[p.Name]
+		problem := title + ": " + p.Problem
+		rows = append(rows, info(clip(problem, 70)).withIcon(dotRed).withTip(problem).withKey("problem:"+p.Name))
+		if fix := p.Fix; strings.HasPrefix(fix, "https://") {
+			rows = append(rows, action("Fix: Open "+clip(strings.TrimPrefix(fix, "https://"), 50), func() { u.open(fix) }).withTip(fix))
+		} else if fix != "" {
+			rows = append(rows, action("Fix: Copy “"+clip(fix, 50)+"”", func() { u.copy(fix) }).withTip("Run it in a terminal; dcp tries again by itself and picks it up"))
+		}
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	return append(append([]row{heading("Needs attention")}, rows...), line())
+}
+
+// helpRows are the guides, each a click from the menu.
+func (u *ui) helpRows() row {
+	page := func(label, path string) row {
+		url := "https://dev-code-proxy.com" + path
+		return action(label, func() { u.open(url) }).withTip(url)
+	}
+	return group("Help",
+		page("Desktop App Guide", "/desktop"),
+		page("Local HTTPS Names", "/local-https"),
+		page("Share Online: Tailscale and Cloudflare", "/share"),
+		page("Webhooks and OAuth Callbacks", "/webhooks"),
+		page("Commands", "/commands"),
+		page("Troubleshooting", "/troubleshooting"),
+		line(),
+		action("Copy “dcp doctor”", func() { u.copy("dcp doctor") }).withTip("Checks everything in a terminal and prints the fix for each problem"),
+	).withKey("help")
+}
+
+// ago is "12s ago", "4m ago".
+func ago(t time.Time) string {
+	d := time.Since(t)
+	if d < time.Minute {
+		return strconv.Itoa(int(d.Seconds())) + "s ago"
+	}
+	if d < time.Hour {
+		return strconv.Itoa(int(d.Minutes())) + "m ago"
+	}
+	return d.Round(time.Minute).String() + " ago"
 }
 
 func modeName(private bool) string {
@@ -200,10 +275,10 @@ func (u *ui) localRows(local core.LocalState, cfg core.Config) []row {
 		rows = append(rows, info(clip(n, 70)).withTip(n))
 	}
 	if cfg.LocalDashboard {
-		rows = append(rows, action("Open Dashboard", func() { u.open("https://dcp.localhost") }).withTip("https://dcp.localhost: every app, its links, requests, latency"))
+		rows = append(rows, action("Open Dashboard", func() { u.open("https://dcp.localhost") }).withTip("https://dcp.localhost: every app with its links, status per provider, requests and latency").withAccel("CmdOrCtrl+D"))
 	}
 	return append(rows,
-		action("Rescan Now", u.reload).withTip("dcp reload: read the settings again and look for dev servers now"),
+		action("Rescan Now", u.reload).withTip("dcp reload: read the settings again and look for dev servers now").withAccel("CmdOrCtrl+R"),
 		action("Restart Local Proxy", u.restart).withTip("dcp restart: a fresh copy takes over live, no sudo, no dropped requests"),
 	)
 }

@@ -184,3 +184,34 @@ func TestCommandArgv_oneQuotedCommandRunsInTheShell(t *testing.T) {
 		}
 	}
 }
+
+func TestDashboard_rescanRestartAndFont(t *testing.T) {
+	isolate(t) // no local proxy runs here
+	orig := requestFromOwner
+	requestFromOwner = func(*http.Request) error { return nil }
+	t.Cleanup(func() { requestFromOwner = orig })
+	h := newLocalHandler(t.TempDir(), testRegistry(t), nil, newProxyMetrics(), everyOption)
+	post := func(path, contentType string) (int, actionResult) {
+		req := httptest.NewRequest("POST", path, strings.NewReader("{}"))
+		req.Host = "dcp.localhost"
+		req.Header.Set("Content-Type", contentType)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		var res actionResult
+		_ = json.Unmarshal(rec.Body.Bytes(), &res)
+		return rec.Code, res
+	}
+	if code, _ := post("/api/reload", "text/plain"); code != http.StatusUnsupportedMediaType {
+		t.Errorf("a form-like POST: %d, want 415", code)
+	}
+	for path, command := range map[string]string{"/api/reload": "dcp reload", "/api/restart": "dcp restart"} {
+		code, res := post(path, "application/json")
+		if code != http.StatusConflict || !strings.Contains(res.Error, "not running") || res.Command != command {
+			t.Errorf("%s with no proxy: %d %+v, want 409 with %q", path, code, res, command)
+		}
+	}
+	font := get(h, "dcp.localhost", "/assets/martian-mono.woff2", "")
+	if font.Code != 200 || font.Header().Get("Content-Type") != "font/woff2" || font.Body.Len() != len(martianMono) || len(martianMono) == 0 {
+		t.Errorf("font: %d %q %d bytes", font.Code, font.Header().Get("Content-Type"), font.Body.Len())
+	}
+}

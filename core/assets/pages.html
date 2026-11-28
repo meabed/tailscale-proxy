@@ -1,0 +1,417 @@
+{{/*
+  The pages the local HTTPS proxy answers itself (local_pages.go): the dashboard at https://dcp.localhost,
+  a name nothing runs at (404), an app that does not answer (502), and http:// moved to https (308).
+  Server-rendered, no dependencies: the dashboard's own script refreshes #live every 5 seconds.
+  Colours follow dev-code-proxy.com: green is this machine (local), blue is online (Tailscale, Cloudflare).
+*/}}
+{{define "style"}}<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233E63DD'/%3E%3Ccircle cx='16' cy='16' r='6' fill='white'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light;--paper:oklch(99.2% 0 0);--paper-2:oklch(97.4% .002 255);--paper-3:oklch(95% .003 255);--fg:oklch(24% .012 256);--fg-strong:oklch(17% .014 256);--muted:oklch(50% .012 256);--border:oklch(91.5% .004 256);--border-strong:oklch(86% .006 256);--accent:oklch(54% .17 256);--accent-soft:oklch(54% .17 256/.12);--local:oklch(55% .12 160);--local-soft:oklch(55% .12 160/.12);--warning:oklch(62% .15 70);--warning-soft:oklch(68% .15 75/.14);--bad:oklch(56% .19 27);--bad-soft:oklch(56% .19 27/.1);--code-bg:oklch(96.6% .003 256);--shadow:0 1px 2px oklch(20% .02 256/.06),0 8px 24px oklch(20% .02 256/.05);--mono:'Martian Mono',ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace;--code:ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--paper:oklch(15.5% .012 256);--paper-2:oklch(18.5% .013 256);--paper-3:oklch(22% .014 256);--fg:oklch(90% .01 256);--fg-strong:oklch(97% .008 256);--muted:oklch(66% .012 256);--border:oklch(30% .012 256);--border-strong:oklch(38% .015 256);--accent:oklch(74% .15 256);--accent-soft:oklch(74% .15 256/.18);--local:oklch(76% .13 160);--local-soft:oklch(76% .13 160/.16);--warning:oklch(80% .14 80);--warning-soft:oklch(80% .14 80/.14);--bad:oklch(70% .17 25);--bad-soft:oklch(70% .17 25/.14);--code-bg:oklch(21% .014 256);--shadow:0 1px 2px oklch(0% 0 0/.3),0 10px 30px oklch(0% 0 0/.35)}}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:1180px;margin:0 auto;padding:36px 22px 64px}
+h1{font-size:30px;line-height:1.15;margin:0 0 6px;letter-spacing:-.025em;color:var(--fg-strong);font-weight:700}
+h2{font-size:17px;margin:36px 0 12px;color:var(--fg-strong);letter-spacing:-.01em}h3{font-size:15px;margin:0}
+p{margin:8px 0}a{color:var(--accent);text-underline-offset:2px}a:hover{text-decoration-thickness:2px}
+code,pre,.mono{font-family:var(--code);font-size:13px}.addr{font-family:var(--mono);font-size:13px;letter-spacing:-.02em}
+code{background:var(--code-bg);border-radius:5px;padding:1px 5px}
+pre{background:var(--code-bg);border:1px solid var(--border);border-radius:9px;padding:12px 14px;overflow-x:auto;margin:10px 0}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:13px}.muted{color:var(--muted)}.small{font-size:13px}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0}dt{color:var(--muted)}dd{margin:0;min-width:0}
+.wrap{overflow-x:auto}footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--border);color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;gap:6px 18px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+button{font:inherit;font-size:13px;line-height:1.2;border:1px solid var(--border-strong);background:var(--paper);color:var(--fg);border-radius:7px;padding:6px 11px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+button:hover{background:var(--paper-2)}button:disabled{opacity:.55;cursor:progress}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:5px}
+button.danger{background:var(--bad);border-color:var(--bad);color:#fff}button.danger:hover{filter:brightness(1.08)}
+svg.i{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>{{end}}
+
+{{define "font"}}<style>@font-face{font-family:'Martian Mono';font-style:normal;font-display:swap;font-weight:100 800;src:url(/assets/martian-mono.woff2) format('woff2')}</style>{{end}}
+
+{{define "icons"}}<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+<symbol id="i-open" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 2.5 15.3 0 18M12 3c-2.5 2.7-2.5 15.3 0 18"/></symbol>
+<symbol id="i-scan" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></symbol>
+<symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8M6.4 6.6a8 8 0 1 0 11.2 0"/></symbol>
+<symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+</svg>{{end}}
+
+{{define "copy"}}<button type="button" class="ib" data-copy="{{.}}" aria-label="Copy {{.}}" title="Copy"><svg class="i"><use href="#i-copy"/></svg></button>{{end}}
+
+{{define "cmd"}}<span class="cmd"><code>{{.}}</code>{{template "copy" .}}</span>{{end}}
+
+{{define "fix"}}{{if hasPrefix . "https://"}}<a href="{{.}}" target="_blank" rel="noopener">{{.}}</a>{{else}}{{template "cmd" .}}{{end}}{{end}}
+
+{{define "link"}}<li class="lk online{{if not .L.Shared}} later{{end}}">
+<span class="tag" title="{{if .L.Public}}Anyone with the link reaches the app{{else}}Only devices on your tailnet reach the app{{end}}"><svg class="i"><use href="#i-globe"/></svg>{{.Provider}}</span>
+{{if .L.Shared}}<a class="addr" href="{{.L.URL}}" target="_blank" rel="noopener">{{.L.URL}}</a>{{else}}<span class="addr" title="It opens nothing until {{.Provider}} sharing is online">{{.L.URL}}</span>{{end}}
+<span class="lk-note">{{if not .L.Shared}}not online yet{{else if not .L.Public}}tailnet only{{end}}</span>
+<span class="lk-act">{{template "copy" .L.URL}}{{if .L.Shared}}<a class="ib" href="{{.L.URL}}" target="_blank" rel="noopener" aria-label="Open {{.L.URL}}" title="Open"><svg class="i"><use href="#i-open"/></svg></a>{{end}}</span>
+</li>{{end}}
+
+{{define "examples"}}<div class="wrap"><table class="examples"><tbody>{{range .}}<tr><td>{{.Stack}}</td><td class="mono">{{.Command}}</td><td class="muted">{{.Note}}</td></tr>{{end}}</tbody></table></div>{{end}}
+
+{{define "running"}}{{if .}}<div class="wrap"><table><thead><tr><th>Name</th><th>From</th><th>Port</th><th>Folder</th></tr></thead><tbody>
+{{range .}}<tr><td><a href="{{.URL}}">{{.URL}}</a></td><td>{{.Source}}</td><td class="mono">{{.Port}}</td><td class="mono">{{home .Dir}}</td></tr>{{end}}
+</tbody></table></div>{{else}}<p class="muted">No apps are running.</p>{{end}}{{end}}
+
+{{define "moved"}}<!doctype html><html lang="en"><head>{{template "style"}}<title>Moved to {{.}}</title></head><body><main>
+<h1>Served over https</h1><p>This address is at <a href="{{.}}">{{.}}</a>.</p></main></body></html>{{end}}
+
+{{define "notfound"}}<!doctype html><html lang="en"><head>{{template "style"}}<title>Nothing runs at {{if .URL}}{{.URL}}{{else}}this name{{end}}</title></head><body><main>
+<h1>Nothing runs at {{if .URL}}<span class="mono">{{.URL}}</span>{{else}}this name{{end}}</h1>
+<p class="muted">The local HTTPS proxy is up; no app is registered under this name.</p>
+<h2>Running now</h2>{{template "running" .Running}}
+<h2>Serve an app here</h2>
+<p>Start it as usual: dcp finds dev servers by itself and names each after its folder. To pick the name, put <code>.dcp.json</code> in the project:</p>
+<pre>{ "name": "{{if .Name}}{{.Name}}{{else}}&lt;name&gt;{{end}}" }</pre>
+<p>or a <code>"dcp"</code> section in the file your stack already has: package.json, deno.json, pyproject.toml (<code>[tool.dcp]</code>), Cargo.toml (<code>[package.metadata.dcp]</code>), composer.json (<code>"extra"</code>). Or start it through dcp, which sets <code>$PORT</code> and <code>$HOST</code>:</p>
+{{template "examples" .Examples}}
+<p>The server must listen on <code>$PORT</code> and <code>$HOST</code>: dcp sets both. Quote a command that uses them, so they expand when it runs.</p>
+<footer>{{if .Board}}<a href="{{.Board}}">All names: {{.Board}}</a>{{end}}<a href="{{.Docs}}">Docs</a></footer>
+</main></body></html>{{end}}
+
+{{define "badgateway"}}<!doctype html><html lang="en"><head>{{template "style"}}<title>{{.Route.URL}} is not answering</title></head><body><main>
+<h1><span class="mono">{{.Route.URL}}</span> is not answering</h1>
+<p class="muted">It is registered, but nothing answered on its port.</p>
+<dl><dt>Expected on</dt><dd class="mono">127.0.0.1:{{.Route.Port}} (PORT={{.Route.Port}} HOST=127.0.0.1)</dd>
+<dt>Run by</dt><dd class="mono">pid {{.Route.PID}} in {{home .Route.Dir}}</dd><dt>Error</dt><dd class="mono">{{.Err}}</dd></dl>
+<h2>Likely</h2><ul><li>It is still starting: reload in a moment.</li>
+<li>It does not listen on <code>$PORT</code> and <code>$HOST</code>: start it with them, e.g. <code>{{.Example}}</code>.</li>
+<li>It stopped: see the terminal running <code>dcp run</code>, and <code>dcp logs</code>.</li></ul>
+{{if .Board}}<footer><a href="{{.Board}}">All names: {{.Board}}</a></footer>{{end}}
+</main></body></html>{{end}}
+
+{{define "provider"}}{{$s := state .}}<section class="card prov {{$s}}" aria-labelledby="p-{{.Name}}">
+<header class="card-h"><span class="dot {{$s}}" aria-hidden="true"></span><h3 id="p-{{.Name}}">{{title .Name}}</h3>
+<span class="pill {{$s}}">{{if eq $s "off"}}Off{{else if eq $s "ok"}}Online{{else if eq $s "bad"}}Not online{{else}}Starting{{end}}</span></header>
+{{if eq $s "off"}}
+<p class="muted">{{if eq .Name "tailscale"}}A link per app on your Tailscale network: public with Funnel, or your tailnet only with Serve.{{else}}A public link per app under your own domain, through a Cloudflare Tunnel.{{end}}</p>
+<p class="small">Turn it on: {{template "cmd" .Enable}}</p>
+{{else if eq $s "ok"}}
+<div class="base"><a class="addr" href="{{.Base}}" title="{{.Base}}" target="_blank" rel="noopener">{{.Base}}</a>{{template "copy" .Base}}</div>
+<p class="small">{{if eq .Access "tailnet"}}Your tailnet only{{else}}Anyone with a link{{end}} · {{plural .Apps "app"}} online{{if and .Detail (ne .Name "cloudflare")}} · {{.Detail}}{{end}}</p>
+{{else if eq $s "bad"}}
+<p class="problem">{{.Problem}}</p>
+{{if .Fix}}<p class="small">Fix: {{template "fix" .Fix}}</p>{{end}}
+<p class="small muted">dcp keeps trying by itself and picks up the fix.</p>
+{{else}}<p class="muted small">{{if .Detail}}{{.Detail}}{{else}}Coming online…{{end}}</p>{{end}}
+{{if and (eq .Name "cloudflare") (or .On .Zone)}}<dl class="facts small">
+{{if .Tunnel}}<dt>Tunnel</dt><dd>{{.Tunnel}}{{with .Colos}} <span class="muted">({{join . ", "}})</span>{{end}}</dd>{{end}}
+{{if not .Heartbeat.CheckedAt.IsZero}}<dt>Heartbeat</dt><dd>{{if .Heartbeat.Ready}}<span class="good">ready</span>, {{plural .Heartbeat.Connections "connection"}}{{else}}<span class="warn"{{with .Heartbeat.Error}} title="{{.}}"{{end}}>not ready</span>{{with .Heartbeat.Error}}: {{clip . 48}}{{end}}{{end}} <span class="muted">· {{ago .Heartbeat.CheckedAt}}</span></dd>{{end}}
+{{if .Zone}}<dt>DNS</dt><dd>{{.Zone}} · {{plural (len .Records) "record"}}{{if not .SyncedAt.IsZero}} <span class="muted">· synced {{ago .SyncedAt}}</span>{{end}}</dd>{{end}}
+{{if .APILimit}}<dt>API</dt><dd>{{.APICalls}} of {{.APILimit}} calls in 5 min{{if not .PausedUntil.IsZero}} <span class="warn">· paused {{until .PausedUntil}}: Cloudflare asked to slow down</span>{{end}}</dd>{{end}}
+<dt>Credentials</dt><dd>{{.Credentials}}</dd>
+</dl>{{if .On}}<p class="small">Sync now: {{template "cmd" "dcp cloudflare sync"}}</p>{{end}}{{end}}
+<p class="card-f small"><a href="{{.Docs}}" target="_blank" rel="noopener">How it works</a>{{if .On}}<span title="Every detail in a terminal"><code>dcp {{.Name}}</code></span>{{end}}</p>
+</section>{{end}}
+
+{{define "dashboard"}}<!doctype html><html lang="en"><head>{{template "style"}}{{template "font"}}<title>dcp: local HTTPS names</title>
+<style>
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:22px}
+.brand{display:flex;align-items:center;gap:9px;font-weight:650;color:var(--fg-strong);text-decoration:none}.brand .mark{width:22px;height:22px;border-radius:6px;background:var(--accent);display:grid;place-items:center}.brand .mark::after{content:"";width:8px;height:8px;border-radius:50%;background:#fff}
+.brand .v{font-weight:450;color:var(--muted);font-size:13px}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+.lede{color:var(--muted);margin:0 0 26px;max-width:72ch}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;align-items:start}
+.card{border:1px solid var(--border);border-radius:12px;background:var(--paper);box-shadow:var(--shadow);padding:16px 18px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.card.bad{border-color:color-mix(in oklch,var(--bad) 55%,var(--border))}.card.attn{border-color:color-mix(in oklch,var(--warning) 55%,var(--border))}.card.off{box-shadow:none;background:var(--paper-2)}
+.card-h{display:flex;align-items:center;gap:9px}.card-h h3{flex:1}.card-f{margin:6px 0 0;padding-top:10px;border-top:1px solid var(--border);color:var(--muted);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.dot{width:9px;height:9px;border-radius:50%;flex:none;background:var(--muted)}.dot.ok{background:var(--local);box-shadow:0 0 0 3px var(--local-soft)}.dot.bad{background:var(--bad);box-shadow:0 0 0 3px var(--bad-soft)}.dot.wait,.dot.warn{background:var(--warning);box-shadow:0 0 0 3px var(--warning-soft)}.dot.off{background:transparent;border:1.5px solid var(--border-strong)}
+.pill{font-size:12px;font-weight:600;border-radius:99px;padding:2px 9px;background:var(--paper-3);color:var(--muted)}.pill.ok{background:var(--local-soft);color:var(--local)}.pill.bad{background:var(--bad-soft);color:var(--bad)}.pill.wait,.pill.warn{background:var(--warning-soft);color:var(--warning)}
+.problem{color:var(--fg-strong);font-weight:500}.problem::first-letter{text-transform:uppercase}.good{color:var(--local)}.warn{color:var(--warning)}
+.base{display:flex;align-items:center;gap:4px;min-width:0}.base .addr{font-size:13.5px;color:var(--fg-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:none}.base a.addr:hover{color:var(--accent);text-decoration:underline}
+.facts{grid-template-columns:max-content 1fr;gap:3px 14px;margin:4px 0}.facts dd{overflow-wrap:anywhere}
+.cmd{display:inline-flex;align-items:flex-start;gap:2px;max-width:100%}.cmd code{white-space:pre-wrap;overflow-wrap:anywhere;padding:3px 6px}.cmd .ib{margin-top:-1px}
+.ib{border:0;background:transparent;color:var(--muted);padding:5px;border-radius:6px;display:inline-grid;place-items:center;text-decoration:none;cursor:pointer}.ib:hover{background:var(--paper-3);color:var(--fg-strong)}.ib.done{color:var(--local)}
+.apps-h{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:38px 0 12px}.apps-h h2{margin:0}.count{font-size:12px;font-weight:600;color:var(--muted);background:var(--paper-3);border-radius:99px;padding:1px 8px;margin-left:6px;vertical-align:2px}
+.filter{margin-left:auto;position:relative}.filter input{font:inherit;font-size:13.5px;width:min(300px,70vw);padding:7px 34px 7px 11px;border:1px solid var(--border-strong);border-radius:8px;background:var(--paper);color:var(--fg)}.filter kbd{position:absolute;right:8px;top:50%;transform:translateY(-50%);font:12px var(--code);color:var(--muted);border:1px solid var(--border-strong);border-radius:4px;padding:0 5px}
+.apps{list-style:none;margin:0;padding:0;border:1px solid var(--border);border-radius:12px;background:var(--paper);box-shadow:var(--shadow);overflow:hidden}
+.app{padding:14px 18px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 20px;border-top:1px solid var(--border)}.app:first-child{border-top:0}.app.gone{opacity:.6}
+.app-id{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;min-width:0}.app-id .name{font-family:var(--mono);font-weight:600;font-size:14px;color:var(--fg-strong);letter-spacing:-.02em}.app-id .meta{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.side{grid-column:2;grid-row:1/2;display:flex;align-items:center;gap:16px}.figs{display:flex;gap:4px 18px;flex-wrap:wrap;justify-content:flex-end;align-items:baseline;margin:0}.figs div{display:flex;flex-direction:column;align-items:flex-end;line-height:1.25}.figs dt{font-size:11px;color:var(--muted)}.figs dd{font-size:13.5px;font-variant-numeric:tabular-nums;font-weight:500}
+.side .stop{padding:5px 9px;color:var(--muted)}.side .stop:hover{color:var(--bad);border-color:var(--bad)}
+.links{list-style:none;margin:2px 0 0;padding:0;grid-column:1/-1;display:grid;gap:2px;max-width:900px}
+.lk{display:grid;grid-template-columns:100px minmax(0,auto) 1fr auto;align-items:center;gap:10px;border-radius:7px;padding:2px 4px 2px 0}.lk:hover{background:var(--paper-2)}
+.lk .tag{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;border-radius:6px;padding:3px 8px;justify-self:start}
+.lk.local .tag{color:var(--local);background:var(--local-soft)}.lk.online .tag{color:var(--accent);background:var(--accent-soft)}
+.lk .addr{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg-strong);text-decoration:none}.lk a.addr:hover{color:var(--accent);text-decoration:underline}
+.lk.later .addr{color:var(--muted)}.lk.later .tag{background:transparent;outline:1px dashed currentColor;outline-offset:-1px;opacity:.75}
+.lk-note{font-size:12px;color:var(--muted);white-space:nowrap}.lk-act{display:flex;gap:2px}
+.empty{border:1px dashed var(--border-strong);border-radius:12px;padding:26px 22px;text-align:center;color:var(--muted)}.empty h3{color:var(--fg-strong);margin-bottom:6px;font-size:16px}
+.none{padding:18px;text-align:center;color:var(--muted)}
+details.more{margin-top:28px;border:1px solid var(--border);border-radius:12px;padding:0 18px}details.more>summary{cursor:pointer;padding:14px 0;font-weight:600;color:var(--fg-strong);list-style-position:inside}details.more[open]>summary{border-bottom:1px solid var(--border);margin-bottom:14px}details.more>*:last-child{margin-bottom:16px}
+.examples td:first-child{width:110px;white-space:nowrap}
+.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);opacity:0;background:var(--fg-strong);color:var(--paper);padding:9px 16px;border-radius:9px;font-size:13.5px;box-shadow:var(--shadow);transition:opacity .18s,transform .18s;pointer-events:none;max-width:calc(100vw - 32px)}.toast.on{opacity:1;transform:translate(-50%,0)}.toast.bad{background:var(--bad);color:#fff}
+dialog{border:1px solid var(--border);border-radius:14px;background:var(--paper);color:var(--fg);padding:0;width:min(640px,calc(100vw - 32px));box-shadow:0 24px 60px rgba(0,0,0,.28)}
+dialog::backdrop{background:rgba(10,14,20,.45)}dialog form{padding:22px 24px 20px}dialog h2{margin:0 0 6px;font-size:18px;word-break:break-all}
+dialog dl{margin:14px 0}dialog dd{word-break:break-all}.cmds{display:grid;grid-template-columns:max-content 1fr max-content;gap:6px 10px;align-items:center;margin:8px 0 0}
+.cmds code{border:1px solid var(--border);border-radius:6px;padding:4px 8px;overflow-x:auto;white-space:nowrap}.cmds span{color:var(--muted);font-size:13px}
+.runs{margin:10px 0 0}.actions{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
+#sd-msg.bad{color:var(--bad)}#sd-msg.good{color:var(--local)}
+dialog[data-state=ready] #sd-force{background:var(--paper);color:var(--bad);border-color:var(--bad)}
+dialog:not([data-state=ready]) #sd-stop,dialog:not([data-state=ready]):not([data-state=failed]) #sd-force,dialog[data-state=manual] .force-runs,dialog:not([data-state=ready]):not([data-state=failed]):not([data-state=manual]) .plan,dialog[data-state=manual] .runs{display:none}
+@media (max-width:760px){main{padding:22px 14px 48px}h1{font-size:25px}.app{grid-template-columns:1fr;padding:14px}.side{grid-column:1;grid-row:auto;justify-content:space-between;align-items:flex-end}.figs{justify-content:flex-start}.figs div{align-items:flex-start}
+.lk{grid-template-columns:auto minmax(0,1fr) auto;gap:4px 8px}.lk .tag{grid-row:1;grid-column:1}.lk .lk-note{grid-row:1;grid-column:2}.lk .lk-act{grid-row:1/3;grid-column:3}.lk .addr{grid-row:2;grid-column:1/3;font-size:12.5px;white-space:normal;word-break:break-all}.filter{margin-left:0;width:100%}.filter input{width:100%}}
+</style></head><body>{{template "icons"}}<main>
+<div class="top"><a class="brand" href="/"><span class="mark" aria-hidden="true"></span>dev-code-proxy <span class="v">dcp {{.Proxy.Version}}</span></a>
+<div class="tools"><button type="button" data-action="reload" title="dcp reload: read the settings again and look for dev servers and links now"><svg class="i"><use href="#i-scan"/></svg>Rescan</button>
+<button type="button" data-action="restart" title="dcp restart: a fresh copy of the proxy takes over, no request dropped"><svg class="i"><use href="#i-power"/></svg>Restart proxy</button></div></div>
+<div id="live" data-pid="{{.Proxy.PID}}">
+<h1>Local HTTPS names</h1>
+<p class="lede">{{if .Apps}}{{plural (len .Apps) "app"}} on this machine at <span class="addr">https://&lt;name&gt;.localhost</span>{{range .Proxy.Sharing.List}}{{if .Online}}, {{shared $.Apps .Name}} online through {{title .Name}}{{end}}{{end}}.{{else}}No dev servers yet. Start one the way you always do and it shows up here in a few seconds.{{end}} This page updates by itself.</p>
+
+<div class="cards">
+<section class="card {{if localOK .Proxy}}ok{{else}}attn{{end}}" aria-labelledby="p-local">
+<header class="card-h"><span class="dot {{if localOK .Proxy}}ok{{else}}warn{{end}}" aria-hidden="true"></span><h3 id="p-local">Local HTTPS</h3><span class="pill {{if localOK .Proxy}}ok{{else}}warn{{end}}">{{if localOK .Proxy}}Serving{{else}}Needs a look{{end}}</span></header>
+<div class="base"><span class="addr">https://*.localhost</span></div>
+<p class="small">dcp {{.Proxy.Version}} · up {{.Proxy.Uptime}} · {{.Proxy.Mode}}, pid {{.Proxy.PID}}</p>
+<dl class="facts small">
+<dt>Finds</dt><dd>{{if .Proxy.Discovery.Enabled}}dev servers on ports {{.Proxy.Discovery.Range}}{{else}}only <code>dcp run</code> apps{{end}}</dd>
+<dt>http://</dt><dd>{{if .Proxy.HTTPRedirect}}redirects to https{{else}}<span class="warn">not redirected</span>: {{.Proxy.HTTPNote}}{{end}}</dd>
+{{range .Proxy.Discovery.Problems}}<dt>Skipped</dt><dd class="warn">{{.}}</dd>{{end}}
+{{with .Proxy.SetAside}}<dt>Set aside</dt><dd class="warn">{{len .}} release{{if gt (len .) 1}}s{{end}}: <code>dcp stats</code></dd>{{end}}
+<dt>Updates</dt><dd>{{if .Proxy.AutoUpdate}}automatic{{if .Proxy.UpdateChecked}}, checked {{.Proxy.UpdateChecked}}{{end}}{{else}}off{{end}}</dd>
+</dl>
+<p class="card-f small"><a href="{{.Docs}}" target="_blank" rel="noopener">How it works</a><span title="Checks everything and prints the fix for each problem"><code>dcp doctor</code></span></p>
+</section>
+{{range .Proxy.Sharing.List}}{{template "provider" .}}{{end}}
+</div>
+
+<div class="apps-h"><h2>Apps<span class="count">{{len .Apps}}</span></h2>
+{{if .Apps}}<label class="filter"><span class="sr">Filter apps</span><input type="search" id="filter" placeholder="Filter by name, link or folder" autocomplete="off" spellcheck="false"><kbd aria-hidden="true">/</kbd></label>{{end}}</div>
+{{if .Apps}}<ul class="apps" id="apps">
+{{range .Apps}}<li class="app{{if .Exited}} gone{{end}}" data-find="{{.Name}} {{.URL}} {{.Dir}}{{with .Links.Tailscale}} {{.URL}}{{end}}{{with .Links.Cloudflare}} {{.URL}}{{end}}">
+<div class="app-id"><span class="name">{{.Name}}</span><span class="meta">{{if .Runtime}}{{.Runtime}} · {{end}}{{if eq .Source "run"}}dcp run{{else}}found{{end}} · port {{.Port}}{{if .Dir}} · <span title="{{.Dir}}">{{home .Dir}}</span>{{end}}</span></div>
+<div class="side"><dl class="figs">
+<div><dt>Up</dt><dd>{{if .Exited}}<span class="warn" title="Its process is gone; the name stays a few scans in case it restarts">exited</span>{{else}}{{.Uptime}}{{end}}</dd></div>
+{{with .Process}}<div title="{{plural .Procs "process"}}"><dt>CPU</dt><dd>{{.CPUText}}</dd></div><div title="{{plural .Procs "process"}}"><dt>Memory</dt><dd>{{.MemoryText}}</dd></div>{{end}}
+<div><dt>Requests</dt><dd>{{.Requests}}</dd></div>
+<div><dt>Failed</dt><dd{{if .Failed}} class="warn"{{end}}>{{.Failed}}</dd></div>
+<div><dt>p50 / p95</dt><dd>{{ms .P50ms}} / {{ms .P95ms}}</dd></div>
+</dl>{{if and .PID (ne .Runtime "docker") (not .Exited)}}<button type="button" class="stop" data-stop="{{.Name}}" aria-label="Stop {{.URL}}"><svg class="i"><use href="#i-stop"/></svg>Stop</button>{{end}}</div>
+<ul class="links">
+<li class="lk local"><span class="tag" title="Only this machine reaches it"><svg class="i"><use href="#i-lock"/></svg>local</span><a class="addr" href="{{.URL}}" target="_blank" rel="noopener">{{.URL}}</a><span class="lk-note"></span><span class="lk-act">{{template "copy" .URL}}<a class="ib" href="{{.URL}}" target="_blank" rel="noopener" aria-label="Open {{.URL}}" title="Open"><svg class="i"><use href="#i-open"/></svg></a></span></li>
+{{with .Links.Tailscale}}{{template "link" (link "tailscale" .)}}{{end}}{{with .Links.Cloudflare}}{{template "link" (link "cloudflare" .)}}{{end}}
+</ul>
+</li>{{end}}
+</ul><p class="none" id="none" hidden>No app matches. <button type="button" data-clear>Clear the filter</button></p>
+{{else}}<div class="empty"><h3>No dev servers yet</h3><p>Start one the way you always do (<code>npm run dev</code>, <code>bun dev</code>, <code>rails s</code>): dcp finds it and names it after its folder, at <span class="addr">https://&lt;folder&gt;.localhost</span>.</p><p class="small">Nothing shows up? <code>dcp doctor</code> says why.</p></div>{{end}}
+
+<details class="more" id="d-details"><summary>Proxy details</summary><dl>
+<dt>Serving</dt><dd>dcp {{.Proxy.Version}} ({{.Proxy.Mode}}, pid {{.Proxy.PID}}), up {{.Proxy.Uptime}}{{if .Proxy.Supervisor}}; boot service dcp {{.Proxy.Supervisor}}{{end}}</dd>
+<dt>Changes</dt><dd>{{.Proxy.Swaps}} live updates, {{.Proxy.Rollbacks}} set aside, {{.Proxy.Crashes}} crashes</dd>
+{{with .Proxy.SetAside}}<dt>Set aside</dt><dd>{{range $v := keys .}}<div class="mono">{{$v}}: {{index $.Proxy.SetAside $v}}</div>{{end}}</dd>{{end}}
+<dt>Discovery</dt><dd>{{if .Proxy.Discovery.Enabled}}finds dev servers on ports {{.Proxy.Discovery.Range}}: scans every {{.Proxy.Discovery.Every}}, and at once for a name it does not know{{else}}off: only dcp run apps (<code>dcp configure --discover</code> turns it on){{end}}</dd>
+<dt>Other names</dt><dd>{{if .Proxy.CatchAll}}a name nothing serves gets a page listing what runs (<code>dcp configure --catch-all=false</code>: no answer){{else}}a name nothing serves gets no answer, as if nothing listened (<code>dcp configure --catch-all</code>: a page listing what runs){{end}}</dd>
+<dt>Updates</dt><dd>{{if .Proxy.AutoUpdate}}automatic{{if .Proxy.UpdateChecked}}, checked {{.Proxy.UpdateChecked}}{{end}}{{if .Proxy.Latest}}, latest {{.Proxy.Latest}}{{end}}{{else}}off (<code>dcp configure --auto-update</code> turns them on){{end}}</dd>
+<dt>Figures</dt><dd>CPU and memory are the app's process and every process it started, now. Requests count since this proxy started; p50 and p95 are times to the first byte. <code>dcp stats</code> keeps the history.</dd>
+</dl></details>
+</div>
+
+<details class="more" id="d-run"{{if not .Apps}} open{{end}}><summary>Run an app under a name you pick</summary>
+<p>dcp names a dev server after its folder. Pick the name in <code>.dcp.json</code> (<code>{ "name": "api.acme" }</code>) or in the file your stack has: package.json, deno.json, pyproject.toml <code>[tool.dcp]</code>, Cargo.toml, composer.json. Or start it through dcp, which sets <code>$PORT</code> and <code>$HOST</code>:</p>
+{{template "examples" .Examples}}
+<p class="small muted">The server must listen on <code>$PORT</code> and <code>$HOST</code>: dcp sets both.</p>
+</details>
+
+<footer><a href="/api/status">JSON for scripts: /api/status</a><a href="https://dev-code-proxy.com/commands" target="_blank" rel="noopener">Commands</a><a href="https://dev-code-proxy.com/share" target="_blank" rel="noopener">Share online</a><a href="https://dev-code-proxy.com/logs-and-stats" target="_blank" rel="noopener">Logs and stats</a><a href="https://dev-code-proxy.com/troubleshooting" target="_blank" rel="noopener">Troubleshooting</a><a href="https://dev-code-proxy.com" target="_blank" rel="noopener">dev-code-proxy.com</a></footer>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<dialog id="stop-dialog" aria-labelledby="sd-title" data-state="checking"><form method="dialog">
+<h2 id="sd-title">Stop</h2>
+<p id="sd-msg" role="status" aria-live="polite"></p>
+<div class="plan"><dl id="sd-facts"></dl>
+<p class="runs">Stop runs <code id="sd-runs"></code></p>
+<p class="runs force-runs">Force stop runs <code id="sd-force-runs"></code><br><span class="muted">For an app that hangs: it ends it and every process it started at once, with no chance to clean up.</span></p>
+<p class="muted" style="margin-top:14px">Or from a terminal:</p><div class="cmds" id="sd-cmds"></div></div>
+<div class="actions"><button value="cancel" id="sd-cancel">Cancel</button><button type="button" class="danger" id="sd-stop">Stop</button><button type="button" class="danger" id="sd-force">Force stop</button></div>
+</form></dialog>
+<script>
+(() => {
+  const el = (id) => document.getElementById(id);
+  const dlg = el("stop-dialog");
+  let plan = null, toastTimer = 0;
+  const toast = (msg, bad) => {
+    const t = el("toast");
+    t.textContent = msg;
+    t.className = "toast on" + (bad ? " bad" : "");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.className = "toast"; }, bad ? 7000 : 3200);
+  };
+  const post = async (url, body) => {
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) }).catch(() => null);
+    const json = res ? await res.json().catch(() => ({})) : { error: "the proxy did not answer: dcp doctor" };
+    return { res, json };
+  };
+
+  // Stop: what it ends first, then SIGTERM (or SIGKILL with Force stop).
+  const state = (s, msg, tone) => {
+    dlg.dataset.state = s;
+    el("sd-msg").textContent = msg;
+    el("sd-msg").className = tone || "";
+    el("sd-cancel").textContent = s === "ready" || s === "failed" ? "Cancel" : "Close";
+  };
+  const facts = (rows) => el("sd-facts").replaceChildren(...rows.filter((r) => r[1]).flatMap(([k, v]) => {
+    const dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = k; dd.textContent = v; dd.className = "mono";
+    return [dt, dd];
+  }));
+  const commands = (cmds) => el("sd-cmds").replaceChildren(...cmds.flatMap((c) => {
+    const label = document.createElement("span"), code = document.createElement("code"), copy = document.createElement("button");
+    label.textContent = c.label; code.textContent = c.command;
+    copy.type = "button"; copy.textContent = "Copy"; copy.dataset.copy = c.command; copy.dataset.text = "1";
+    copy.setAttribute("aria-label", "Copy " + c.command);
+    return [label, code, copy];
+  }));
+  const mem = (mb) => (mb >= 1024 ? (mb / 1024).toFixed(1) + " GB" : Math.round(mb) + " MB");
+  const since = (s) => (s < 60 ? Math.round(s) + "s" : s < 3600 ? Math.floor(s / 60) + "m" : s < 172800 ? Math.floor(s / 3600) + "h" + Math.floor((s % 3600) / 60) + "m" : Math.floor(s / 86400) + "d" + Math.floor((s % 86400) / 3600) + "h");
+  const openStop = async (name) => {
+    plan = null;
+    el("sd-title").textContent = "Stop https://" + name + ".localhost?";
+    state("checking", "Checking what runs there…");
+    dlg.showModal();
+    const res = await fetch("/api/apps/" + encodeURIComponent(name), { cache: "no-store" }).catch(() => null);
+    const body = res ? await res.json().catch(() => ({})) : { error: "the proxy did not answer: dcp doctor" };
+    if (!res || !res.ok) return state("error", body.error || "it cannot be stopped from here", "bad");
+    plan = body;
+    const t = body.target;
+    facts([
+      ["Process", (t.command || "") + " (pid " + t.pid + ")"],
+      ["Started", t.source === "run" ? "with dcp run" : t.source === "found" ? "by you; dcp found it" : ""],
+      ["Using", t.process ? t.process.cpu.toFixed(1) + "% CPU, " + mem(t.process.memoryMB) + ", " + t.process.procs + (t.process.procs === 1 ? " process" : " processes") : ""],
+      ["Running", t.process ? since(t.process.upSeconds) : ""],
+      ["Port", t.port ? String(t.port) : ""],
+      ["Folder", body.folder],
+    ]);
+    el("sd-runs").textContent = body.runs;
+    el("sd-force-runs").textContent = body.force;
+    commands(body.commands);
+    if (!body.stopHere) return state("manual", body.how);
+    state("ready", body.how);
+    el("sd-stop").focus();
+  };
+  const stop = async (force) => {
+    if (!plan) return;
+    state("stopping", force ? "Ending it now…" : "Stopping… waiting for it to exit.");
+    const { res, json: body } = await post("/api/apps/" + encodeURIComponent(plan.target.name) + "/stop", { force });
+    if (body.stopped) {
+      state("done", "Stopped in " + body.took + " (" + body.ran + ").", "good");
+      setTimeout(() => { if (dlg.dataset.state === "done") dlg.close(); refresh(); }, 1200);
+      return;
+    }
+    if (res && res.status === 409 && !force && plan) {
+      return state("failed", (body.error || "it did not stop") + ". It may still be finishing work, or it ignores SIGTERM: Force stop ends it at once.", "bad");
+    }
+    state("error", body.error || "it did not stop", "bad");
+  };
+
+  // Rescan (dcp reload) and Restart proxy (dcp restart).
+  const failed = (json) => toast((json.error || "it did not work") + (json.command ? ". In a terminal: " + json.command : ""), true);
+  const reload = async (b) => {
+    b.disabled = true;
+    const { res, json } = await post("/api/reload");
+    b.disabled = false;
+    if (!res || !res.ok) return failed(json);
+    toast(json.message);
+    refresh();
+  };
+  const restart = async (b) => {
+    const before = el("live").dataset.pid;
+    b.disabled = true;
+    const { res, json } = await post("/api/restart");
+    if (!res || !res.ok) { b.disabled = false; return failed(json); }
+    toast(json.message);
+    for (let i = 0; i < 60; i++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      const st = await fetch("/api/status", { cache: "no-store" }).then((r) => r.json()).catch(() => null);
+      if (st && String(st.proxy.pid) !== before) {
+        b.disabled = false;
+        toast("Restarted: dcp " + st.proxy.version + " serves now (pid " + st.proxy.pid + ")");
+        return refresh();
+      }
+    }
+    b.disabled = false;
+    failed({ error: "the proxy did not come back within a minute", command: "dcp doctor" });
+  };
+
+  // Filter: by name, link or folder; "/" focuses it, Escape clears it.
+  const applyFilter = () => {
+    const input = el("filter"), list = el("apps");
+    if (!input || !list) return;
+    const q = input.value.trim().toLowerCase();
+    let shown = 0;
+    for (const li of list.children) {
+      const hit = !q || li.dataset.find.toLowerCase().includes(q);
+      li.hidden = !hit;
+      shown += hit ? 1 : 0;
+    }
+    el("none").hidden = shown > 0;
+  };
+
+  // Every 5 seconds the live part is read again; what the reader is using stays: the filter,
+  // open details, and focus (no refresh while a control in it has focus).
+  const refresh = async () => {
+    if (dlg.open || document.hidden) return;
+    const live = el("live");
+    const focused = document.activeElement;
+    if (live.contains(focused) && focused !== el("filter") && focused.matches(":focus-visible")) return;
+    const res = await fetch("/", { cache: "no-store" }).catch(() => null);
+    if (!res || !res.ok) return;
+    const next = new DOMParser().parseFromString(await res.text(), "text/html").getElementById("live");
+    if (!next) return;
+    const q = el("filter") ? el("filter").value : "", typing = document.activeElement === el("filter");
+    for (const d of live.querySelectorAll("details[id]")) {
+      const n = next.querySelector("#" + d.id);
+      if (n) n.open = d.open;
+    }
+    live.replaceWith(next);
+    if (el("filter")) {
+      el("filter").value = q;
+      if (typing) el("filter").focus();
+      applyFilter();
+    }
+  };
+
+  el("sd-stop").addEventListener("click", () => stop(false));
+  el("sd-force").addEventListener("click", () => stop(true));
+  dlg.addEventListener("close", refresh);
+  document.addEventListener("input", (e) => { if (e.target.id === "filter") applyFilter(); });
+  document.addEventListener("keydown", (e) => {
+    const f = el("filter");
+    if (e.key === "/" && f && document.activeElement !== f && !dlg.open && !/input|textarea/i.test(document.activeElement.tagName)) { e.preventDefault(); f.focus(); f.select(); }
+    if (e.key === "Escape" && document.activeElement === f) { f.value = ""; applyFilter(); f.blur(); }
+  });
+  document.addEventListener("click", (e) => {
+    const s = e.target.closest("[data-stop]");
+    if (s) openStop(s.dataset.stop);
+    const a = e.target.closest("[data-action]");
+    if (a) (a.dataset.action === "reload" ? reload : restart)(a);
+    if (e.target.closest("[data-clear]")) { el("filter").value = ""; applyFilter(); el("filter").focus(); }
+    const c = e.target.closest("[data-copy]");
+    if (c) navigator.clipboard.writeText(c.dataset.copy).then(() => {
+      if (c.dataset.text) {
+        c.textContent = "Copied";
+        setTimeout(() => { c.textContent = "Copy"; }, 1200);
+        return;
+      }
+      const use = c.querySelector("use");
+      c.classList.add("done");
+      use.setAttribute("href", "#i-check");
+      toast("Copied " + c.dataset.copy);
+      setTimeout(() => { c.classList.remove("done"); use.setAttribute("href", "#i-copy"); }, 1400);
+    }, () => toast("The browser did not allow copying: select the text instead", true));
+  });
+  setInterval(refresh, 5000);
+  document.addEventListener("visibilitychange", refresh);
+})();
+</script>
+</body></html>{{end}}

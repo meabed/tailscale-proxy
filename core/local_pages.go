@@ -1,6 +1,7 @@
 package core
 
 import (
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +21,15 @@ import (
 // dashboard and /api/status), a name nothing runs at (404), a name whose app does
 // not answer (502), and every http://*.localhost request (308 to https). Browsers
 // get HTML, every other client the same as plain text.
+
+// Martian Mono (SIL Open Font License, assets/martian-mono-OFL.txt): the
+// dashboard's addresses and commands, as on dev-code-proxy.com.
+var (
+	//go:embed assets/martian-mono.woff2
+	martianMono []byte
+	//go:embed assets/martian-mono-OFL.txt
+	martianMonoLicense []byte
+)
 
 // dashboardName is the reserved name of the dashboard: https://dcp.localhost.
 const dashboardName = "dcp"
@@ -414,12 +424,14 @@ func readProxyState(dir string) (proxyState, bool) {
 }
 
 // dashboardHandler answers https://dcp.localhost: the page at /, the JSON at
-// /api/status, and one app's stop (GET /api/apps/{name} says what a stop would
-// end and how, POST /api/apps/{name}/stop ends it). Only the dashboard's own page
-// can stop an app from a browser: Go's cross-origin protection refuses a POST
-// another site sends (Sec-Fetch-Site, Origin), and the JSON body a form cannot.
-// A stop must also come from a process of this user (requestFromOwner), not from
-// another account on the same machine.
+// /api/status, its font, one app's stop (GET /api/apps/{name} says what a stop
+// would end and how, POST /api/apps/{name}/stop ends it), and the Rescan and
+// Restart proxy buttons (POST /api/reload, /api/restart: dcp reload and dcp
+// restart). Only the dashboard's own page can POST from a browser: Go's
+// cross-origin protection refuses a POST another site sends (Sec-Fetch-Site,
+// Origin), and the JSON body a form cannot. A POST must also come from a
+// process of this user (requestFromOwner), not from another account on the
+// same machine.
 func dashboardHandler(dir string, reg *localRegistry, lw *localWatcher, m *proxyMetrics) http.Handler {
 	mux := http.NewServeMux()
 	cpu := &cpuSampler{}
@@ -431,6 +443,15 @@ func dashboardHandler(dir string, reg *localRegistry, lw *localWatcher, m *proxy
 		w.Header().Set("Cache-Control", "no-store")
 		_ = pageTemplates.ExecuteTemplate(w, "dashboard", newDashboardStatus(dir, reg, lw, m, cpu))
 	})
+	mux.HandleFunc("GET /assets/martian-mono.woff2", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "font/woff2")
+		w.Header().Set("Cache-Control", "public, max-age=604800")
+		_, _ = w.Write(martianMono)
+	})
+	mux.HandleFunc("GET /assets/martian-mono-OFL.txt", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write(martianMonoLicense)
+	})
 	mux.HandleFunc("GET /api/apps/{name}", func(w http.ResponseWriter, r *http.Request) {
 		t, code, err := dashboardTarget(dir, reg, lw, r.PathValue("name"), cpu)
 		if err != nil {
@@ -440,8 +461,8 @@ func dashboardHandler(dir string, reg *localRegistry, lw *localWatcher, m *proxy
 		writeJSON(w, http.StatusOK, newStopPlan(t))
 	})
 	mux.HandleFunc("POST /api/apps/{name}/stop", func(w http.ResponseWriter, r *http.Request) {
-		if mt, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";"); strings.TrimSpace(mt) != "application/json" {
-			writeJSON(w, http.StatusUnsupportedMediaType, StopResult{Error: `send Content-Type: application/json and a body like {"force": false}`})
+		if code, err := jsonPost(r); err != nil {
+			writeJSON(w, code, StopResult{Error: err.Error()})
 			return
 		}
 		var body struct {
@@ -467,7 +488,70 @@ func dashboardHandler(dir string, reg *localRegistry, lw *localWatcher, m *proxy
 		}
 		writeJSON(w, map[bool]int{true: http.StatusOK, false: http.StatusConflict}[res.Stopped], res)
 	})
+	// Rescan is dcp reload: the settings read again, dev servers and sharing looked at now.
+	mux.HandleFunc("POST /api/reload", func(w http.ResponseWriter, r *http.Request) {
+		if code, err := ownerPost(r); err != nil {
+			writeJSON(w, code, actionResult{Error: err.Error(), Command: "dcp reload"})
+			return
+		}
+		n, err := ReloadLocalProxy()
+		if err != nil {
+			writeJSON(w, http.StatusConflict, actionResult{Error: err.Error(), Command: "dcp reload"})
+			return
+		}
+		writeJSON(w, http.StatusOK, actionResult{Message: "Rescanned: " + plural(n, "app") + " found"})
+	})
+	// Restart is dcp restart: a fresh copy takes over the ports. This process is
+	// the one replaced, so the page hears 202 and watches /api/status for the new pid.
+	mux.HandleFunc("POST /api/restart", func(w http.ResponseWriter, r *http.Request) {
+		if code, err := ownerPost(r); err != nil {
+			writeJSON(w, code, actionResult{Error: err.Error(), Command: "dcp restart"})
+			return
+		}
+		done := make(chan error, 1)
+		go func() {
+			_, err := RestartLocalProxy()
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			if err != nil {
+				writeJSON(w, http.StatusConflict, actionResult{Error: err.Error(), Command: "dcp restart"})
+				return
+			}
+		case <-time.After(400 * time.Millisecond):
+		}
+		appLog().Info("proxy restart from the dashboard", "pid", os.Getpid())
+		writeJSON(w, http.StatusAccepted, actionResult{Message: "Restarting: a fresh copy takes over, no request is dropped"})
+	})
 	return http.NewCrossOriginProtection().Handler(mux)
+}
+
+// actionResult is what a dashboard button gets back: what happened, or why not
+// and the command that does it from a terminal.
+type actionResult struct {
+	Message string `json:"message,omitempty"`
+	Error   string `json:"error,omitempty"`
+	Command string `json:"command,omitempty"`
+}
+
+// jsonPost refuses a POST that is not JSON: a form another site sends cannot be.
+func jsonPost(r *http.Request) (int, error) {
+	if mt, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";"); strings.TrimSpace(mt) != "application/json" {
+		return http.StatusUnsupportedMediaType, errors.New(`send Content-Type: application/json and a body like {"force": false}`)
+	}
+	return 0, nil
+}
+
+// ownerPost is jsonPost from a process of this user.
+func ownerPost(r *http.Request) (int, error) {
+	if code, err := jsonPost(r); err != nil {
+		return code, err
+	}
+	if err := requestFromOwner(r); err != nil {
+		return http.StatusForbidden, err
+	}
+	return 0, nil
 }
 
 // dashboardTarget is the stop target of a name the proxy serves now, or the
@@ -561,216 +645,67 @@ func sortedKeys(m map[string]string) []string {
 	return keys
 }
 
-// pageTemplates are the HTML answers. html/template escapes every value.
+// pageTemplates are the HTML answers (assets/pages.html). html/template escapes every value.
 var pageTemplates = template.Must(template.New("pages").Funcs(template.FuncMap{
 	"home":      homeShort,
 	"ms":        func(v float64) string { return fmtMs(v) },
 	"keys":      sortedKeys,
 	"hasPrefix": strings.HasPrefix,
+	"join":      strings.Join,
+	"clip":      clipText,
+	"plural":    plural,
 	"ago":       func(t time.Time) string { return shortDuration(time.Since(t)) + " ago" },
+	"until":     func(t time.Time) string { return shortDuration(time.Until(t)) },
 	"link":      func(provider string, l *onlineLink) linkView { return linkView{Provider: provider, L: l} },
+	"title":     providerTitle,
+	"state":     providerLook,
+	"localOK": func(p proxyStatus) bool {
+		return p.HTTPRedirect && len(p.Discovery.Problems) == 0 && len(p.SetAside) == 0
+	},
+	"shared": sharedApps,
 }).Parse(pageHTML))
 
-const pageHTML = `
-{{define "style"}}<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark">
-<style>
-:root{--bg:#fcfcfd;--fg:#1d2430;--muted:#5f6878;--line:#e3e6eb;--soft:#f3f5f8;--accent:#2f6fdb;--ok:#1f8f63;--warn:#b26a00;--bad:#c4372f}
-@media (prefers-color-scheme:dark){:root{--bg:#14181f;--fg:#e6e9ee;--muted:#9aa3b2;--line:#2b313b;--soft:#1b2029;--accent:#78a6ff;--ok:#5fd0a0;--warn:#f0b45a;--bad:#e5534b}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:1240px;margin:0 auto;padding:40px 22px 64px}h1{font-size:28px;line-height:1.15;margin:0 0 6px;letter-spacing:-.02em}
-h2{font-size:17px;margin:34px 0 10px}p{margin:8px 0}a{color:var(--accent)}code,pre,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
-pre{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow-x:auto;margin:10px 0}
-table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-th{color:var(--muted);font-weight:600;font-size:13px}.n{text-align:right;font-variant-numeric:tabular-nums}h1 .mono{font-size:.8em}.muted{color:var(--muted)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-table.apps td{vertical-align:middle}table.apps td.n{white-space:nowrap}.app{min-width:420px}
-.link{display:flex;align-items:center;gap:8px;white-space:nowrap;line-height:1.5}.link+.link{margin-top:2px}.link a{overflow:hidden;text-overflow:ellipsis}
-.link.later .mono{color:var(--muted)}.link.later .tag{border-style:dashed}
-.tag{flex:none;width:52px;text-align:center;font-size:11px;line-height:18px;border-radius:4px;border:1px solid var(--line);color:var(--muted)}
-.tag{width:72px}.tag.tailscale{color:var(--accent);border-color:currentColor}.tag.cloudflare{color:#f38020;border-color:currentColor}.note{font-size:12px;color:var(--muted)}
-.prov{display:flex;align-items:center;gap:8px;flex-wrap:wrap;line-height:1.9}.prov.bad{color:var(--fg)}.prov .cp{margin-left:0}
-.meta{margin-top:4px;font-size:12.5px;color:var(--muted)}.meta .mono{font-size:12px}
-.cp{flex:none;padding:0 7px;font-size:11px;line-height:18px;color:var(--muted)}.cp:hover{color:var(--fg)}tr.gone td{opacity:.6}
-.share{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:0 0 12px}.share.bad{border-color:var(--bad)}.share .cp{margin-left:4px}
-.ok{color:var(--ok)}.warn{color:var(--warn)}dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0}dt{color:var(--muted)}dd{margin:0}
-.wrap{overflow-x:auto}footer{margin-top:40px;color:var(--muted);font-size:13px}
-button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px;padding:4px 10px;cursor:pointer}
-button:hover{background:var(--soft)}button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-button.danger{background:var(--bad);border-color:var(--bad);color:#fff}button.danger:hover{filter:brightness(1.08)}
-td .stop{padding:2px 9px;color:var(--muted)}td .stop:hover{color:var(--bad);border-color:var(--bad)}
-dialog{border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--fg);padding:0;width:min(640px,calc(100vw - 32px));box-shadow:0 24px 60px rgba(0,0,0,.28)}
-dialog::backdrop{background:rgba(10,14,20,.45)}dialog form{padding:22px 24px 20px}dialog h2{margin:0 0 6px;font-size:18px;word-break:break-all}
-dialog dl{margin:14px 0}dialog dd{word-break:break-all}.cmds{display:grid;grid-template-columns:max-content 1fr max-content;gap:6px 10px;align-items:center;margin:8px 0 0}
-.cmds code{background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:4px 8px;overflow-x:auto;white-space:nowrap}.cmds span{color:var(--muted);font-size:13px}
-.runs{margin:10px 0 0}.runs code{background:var(--soft);border-radius:4px;padding:1px 6px}.actions{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
-#sd-msg.bad{color:var(--bad)}#sd-msg.good{color:var(--ok)}
-dialog[data-state=ready] #sd-force{background:var(--bg);color:var(--bad);border-color:var(--bad)}
-dialog:not([data-state=ready]) #sd-stop,dialog:not([data-state=ready]):not([data-state=failed]) #sd-force,dialog[data-state=manual] .force-runs,dialog:not([data-state=ready]):not([data-state=failed]):not([data-state=manual]) .plan,dialog[data-state=manual] .runs{display:none}
-</style>{{end}}
+//go:embed assets/pages.html
+var pageHTML string
 
-{{define "link"}}<div class="link{{if not .L.Shared}} later{{end}}" title="{{.Provider}}: {{if .L.Public}}anyone with it reaches the app{{else}}your tailnet only{{end}}{{if not .L.Shared}}. Not online yet: it opens nothing until {{.Provider}} sharing is online{{end}}"><span class="tag {{.Provider}}">{{.Provider}}</span>{{if .L.Shared}}<a class="mono" href="{{.L.URL}}">{{.L.URL}}</a>{{else}}<span class="mono">{{.L.URL}}</span>{{end}}<button type="button" class="cp" data-copy="{{.L.URL}}" aria-label="Copy {{.L.URL}}">Copy</button>{{if not .L.Public}}<span class="note">tailnet</span>{{end}}</div>{{end}}
+// providerTitle is how pages name a provider: Tailscale, Cloudflare.
+func providerTitle(name string) string {
+	return map[string]string{providerTailscale: "Tailscale", providerCloudflare: "Cloudflare"}[name]
+}
 
-{{define "examples"}}<div class="wrap"><table><tbody>{{range .}}<tr><td>{{.Stack}}</td><td class="mono">{{.Command}}</td><td class="muted">{{.Note}}</td></tr>{{end}}</tbody></table></div>{{end}}
+// providerLook is a provider at a glance: off, ok (online), bad (a problem to
+// fix) or wait (starting).
+func providerLook(p providerStatus) string {
+	switch {
+	case !p.On:
+		return "off"
+	case p.Online:
+		return "ok"
+	case p.Problem != "":
+		return "bad"
+	}
+	return "wait"
+}
 
-{{define "running"}}{{if .}}<div class="wrap"><table><thead><tr><th>Name</th><th>From</th><th>Port</th><th>Folder</th></tr></thead><tbody>
-{{range .}}<tr><td><a href="{{.URL}}">{{.URL}}</a></td><td>{{.Source}}</td><td class="mono">{{.Port}}</td><td class="mono">{{home .Dir}}</td></tr>{{end}}
-</tbody></table></div>{{else}}<p class="muted">No apps are running.</p>{{end}}{{end}}
+// sharedApps counts the apps with a link online now through a provider.
+func sharedApps(apps []appStatus, provider string) int {
+	n := 0
+	for _, a := range apps {
+		l := a.Links.Tailscale
+		if provider == providerCloudflare {
+			l = a.Links.Cloudflare
+		}
+		if l != nil && l.Shared {
+			n++
+		}
+	}
+	return n
+}
 
-{{define "moved"}}<!doctype html><html lang="en"><head>{{template "style"}}<title>Moved to {{.}}</title></head><body><main>
-<h1>Served over https</h1><p>This address is at <a href="{{.}}">{{.}}</a>.</p></main></body></html>{{end}}
-
-{{define "notfound"}}<!doctype html><html lang="en"><head>{{template "style"}}<title>Nothing runs at {{if .URL}}{{.URL}}{{else}}this name{{end}}</title></head><body><main>
-<h1>Nothing runs at {{if .URL}}<span class="mono">{{.URL}}</span>{{else}}this name{{end}}</h1>
-<p class="muted">The local HTTPS proxy is up; no app is registered under this name.</p>
-<h2>Running now</h2>{{template "running" .Running}}
-<h2>Serve an app here</h2>
-<p>Start it as usual: dcp finds dev servers by itself and names each after its folder. To pick the name, put <code>.dcp.json</code> in the project:</p>
-<pre>{ "name": "{{if .Name}}{{.Name}}{{else}}&lt;name&gt;{{end}}" }</pre>
-<p>or a <code>"dcp"</code> section in the file your stack already has: package.json, deno.json, pyproject.toml (<code>[tool.dcp]</code>), Cargo.toml (<code>[package.metadata.dcp]</code>), composer.json (<code>"extra"</code>). Or start it through dcp, which sets <code>$PORT</code> and <code>$HOST</code>:</p>
-{{template "examples" .Examples}}
-<p>The server must listen on <code>$PORT</code> and <code>$HOST</code>: dcp sets both. Quote a command that uses them, so they expand when it runs.</p>
-<footer>{{if .Board}}<a href="{{.Board}}">All names: {{.Board}}</a> &nbsp; {{end}}<a href="{{.Docs}}">Docs</a></footer>
-</main></body></html>{{end}}
-
-{{define "badgateway"}}<!doctype html><html lang="en"><head>{{template "style"}}<title>{{.Route.URL}} is not answering</title></head><body><main>
-<h1><span class="mono">{{.Route.URL}}</span> is not answering</h1>
-<p class="muted">It is registered, but nothing answered on its port.</p>
-<dl><dt>Expected on</dt><dd class="mono">127.0.0.1:{{.Route.Port}} (PORT={{.Route.Port}} HOST=127.0.0.1)</dd>
-<dt>Run by</dt><dd class="mono">pid {{.Route.PID}} in {{home .Route.Dir}}</dd><dt>Error</dt><dd class="mono">{{.Err}}</dd></dl>
-<h2>Likely</h2><ul><li>It is still starting: reload in a moment.</li>
-<li>It does not listen on <code>$PORT</code> and <code>$HOST</code>: start it with them, e.g. <code>{{.Example}}</code>.</li>
-<li>It stopped: see the terminal running <code>dcp run</code>, and <code>dcp logs</code>.</li></ul>
-{{if .Board}}<footer><a href="{{.Board}}">All names: {{.Board}}</a></footer>{{end}}
-</main></body></html>{{end}}
-
-{{define "dashboard"}}<!doctype html><html lang="en"><head>{{template "style"}}<title>dcp: local HTTPS names</title></head><body><main>
-<h1>Local HTTPS names</h1>
-<p class="muted">Served by dcp {{.Proxy.Version}} on this machine. Updates by itself every few seconds.</p>
-<div id="live">
-<h2>Running</h2>
-{{if .Apps}}<div class="share">{{range .Proxy.Sharing.List}}<div class="prov{{if and .On (not .Online) .Problem}} bad{{end}}"><span class="tag {{.Name}}">{{.Name}}</span>{{if not .On}}<span class="muted">off</span> · <code>{{.Enable}}</code><button type="button" class="cp" data-copy="{{.Enable}}" aria-label="Copy {{.Enable}}">Copy</button> · <a href="{{.Docs}}">how it works</a>{{else if .Online}}<span class="ok">online</span> · {{if eq .Access "tailnet"}}your tailnet only{{else}}anyone with a link{{end}} · <span class="mono">{{.Base}}</span> · {{.Apps}} apps{{if .Detail}} · {{.Detail}}{{end}}{{else if .Problem}}<span class="warn">not online</span>: {{.Problem}}. Fix: {{if hasPrefix .Fix "https://"}}<a href="{{.Fix}}">{{.Fix}}</a>{{else}}<code>{{.Fix}}</code><button type="button" class="cp" data-copy="{{.Fix}}" aria-label="Copy {{.Fix}}">Copy</button>{{end}} (dcp keeps trying) · <a href="{{.Docs}}">help</a>{{else}}<span class="muted">starting…</span>{{end}}</div>{{end}}</div><div class="wrap"><table class="apps"><thead><tr><th>App</th><th class="n">Port</th><th class="n">PID</th><th class="n">Up</th><th class="n">CPU</th><th class="n">Memory</th><th class="n">Requests</th><th class="n">Failed</th><th class="n">p50</th><th class="n">p95</th><th><span class="sr">Stop</span></th></tr></thead><tbody>
-{{range .Apps}}<tr{{if .Exited}} class="gone"{{end}}><td class="app">
-<div class="link"><span class="tag">local</span><a href="{{.URL}}">{{.URL}}</a><button type="button" class="cp" data-copy="{{.URL}}" aria-label="Copy {{.URL}}">Copy</button></div>
-{{with .Links.Tailscale}}{{template "link" (link "tailscale" .)}}{{end}}{{with .Links.Cloudflare}}{{template "link" (link "cloudflare" .)}}{{end}}
-<div class="meta">{{if eq .Source "run"}}dcp run{{else}}found{{end}}{{if .Runtime}} · {{.Runtime}}{{end}}{{if .Dir}} · <span class="mono" title="{{.Dir}}">{{home .Dir}}</span>{{end}}</div></td>
-<td class="n mono">{{.Port}}</td><td class="n mono">{{.PID}}</td><td class="n">{{if .Exited}}<span class="warn" title="Its process is gone; the name stays a few scans in case it restarts">exited</span>{{else}}{{.Uptime}}{{end}}</td>{{with .Process}}<td class="n" title="{{.Procs}} processes">{{.CPUText}}</td><td class="n" title="{{.Procs}} processes">{{.MemoryText}}</td>{{else}}<td class="n muted">–</td><td class="n muted">–</td>{{end}}<td class="n">{{.Requests}}</td><td class="n{{if .Failed}} warn{{end}}">{{.Failed}}</td><td class="n">{{ms .P50ms}}</td><td class="n">{{ms .P95ms}}</td><td>{{if and .PID (ne .Runtime "docker") (not .Exited)}}<button type="button" class="stop" data-stop="{{.Name}}" aria-label="Stop {{.URL}}">Stop</button>{{end}}</td></tr>{{end}}
-</tbody></table></div><p class="muted"><b>local</b>: this machine. <b>tailscale</b> and <b>cloudflare</b>: its links online (marked <i>tailnet</i> when only your tailnet reaches it); greyed, with a dashed tag and not clickable, until that provider is online: before that the address opens nothing. <code>dcp ls</code> prints them all, <code>dcp url &lt;app&gt; --cloudflare</code> one. <b>dcp run</b>: started with dcp run; <b>found</b>: a dev server dcp found by itself. CPU and memory are the app's process and every process it started, now. Requests since this proxy started; p50 and p95 are times to the first byte. <b>Stop</b> shows what it ends and the command it runs before it does.</p>
-{{else}}<p class="muted">No apps are running. Start one below.</p>{{end}}
-<h2>Proxy</h2><dl>
-<dt>Serving</dt><dd>dcp {{.Proxy.Version}} ({{.Proxy.Mode}}, pid {{.Proxy.PID}}), up {{.Proxy.Uptime}}{{if .Proxy.Supervisor}}; boot service dcp {{.Proxy.Supervisor}}{{end}}</dd>
-<dt>Changes</dt><dd>{{.Proxy.Swaps}} live updates, {{.Proxy.Rollbacks}} set aside, {{.Proxy.Crashes}} crashes</dd>
-{{with .Proxy.SetAside}}<dt>Set aside</dt><dd>{{range $v := keys .}}<div class="mono">{{$v}}: {{index $.Proxy.SetAside $v}}</div>{{end}}</dd>{{end}}
-<dt>Discovery</dt><dd>{{if .Proxy.Discovery.Enabled}}finds dev servers on ports {{.Proxy.Discovery.Range}}: scans every {{.Proxy.Discovery.Every}}, and at once for a name it does not know{{else}}off: only dcp run apps (dcp configure --discover turns it on){{end}}</dd>
-{{range .Proxy.Discovery.Problems}}<dt>Skipped</dt><dd class="warn">{{.}}</dd>{{end}}
-<dt>Online</dt><dd>{{range .Proxy.Sharing.List}}<div>{{.Name}}: {{if not .On}}off ({{.Enable}}){{else if .Online}}online, {{if eq .Access "tailnet"}}your tailnet only{{else}}anyone with a link{{end}}, {{.Base}}{{else if .Problem}}<span class="warn">not online</span>: {{.Problem}} (fix: {{.Fix}}){{else}}starting{{end}}{{if and (eq .Name "cloudflare") (or .On .Zone)}}<div class="muted">credentials: {{.Credentials}}{{if .Zone}} · zone {{.Zone}}{{end}}{{if .Records}} · {{len .Records}} DNS records{{end}}{{if not .SyncedAt.IsZero}} · synced {{ago .SyncedAt}}{{end}} · <code>dcp cloudflare sync</code></div>{{end}}</div>{{end}}</dd>
-<dt>Other names</dt><dd>{{if .Proxy.CatchAll}}a name nothing serves gets a page listing what runs (dcp configure --catch-all=false: no answer){{else}}a name nothing serves gets no answer, as if nothing listened (dcp configure --catch-all: a page listing what runs){{end}}</dd>
-<dt>http://</dt><dd>{{if .Proxy.HTTPRedirect}}<span class="ok">redirects to https</span>: http://&lt;name&gt;.localhost opens the same page over https{{else}}<span class="warn">not redirected</span>: {{.Proxy.HTTPNote}}{{end}}</dd>
-<dt>Updates</dt><dd>{{if .Proxy.AutoUpdate}}automatic{{if .Proxy.UpdateChecked}}, checked {{.Proxy.UpdateChecked}}{{end}}{{if .Proxy.Latest}}, latest {{.Proxy.Latest}}{{end}}{{else}}off (dcp configure --auto-update turns them on){{end}}</dd>
-</dl>
-</div>
-<h2>Run an app</h2>
-<p>Start it as usual: dcp finds it and serves it at <code>https://&lt;folder&gt;.localhost</code>. Name it in <code>.dcp.json</code> (<code>{ "name": "api.acme" }</code>), or in the file your stack has: package.json, deno.json, pyproject.toml <code>[tool.dcp]</code>, Cargo.toml, composer.json. Or start it through dcp:</p>
-{{template "examples" .Examples}}
-<p>The server must listen on <code>$PORT</code> and <code>$HOST</code>: dcp sets both.</p>
-<footer>JSON for scripts: <a href="/api/status">/api/status</a> &nbsp; <a href="{{.Docs}}">Docs</a> &nbsp; <a href="https://dev-code-proxy.com/logs-and-stats">Logs and stats</a></footer>
-</main>
-<dialog id="stop-dialog" aria-labelledby="sd-title" data-state="checking"><form method="dialog">
-<h2 id="sd-title">Stop</h2>
-<p id="sd-msg" role="status" aria-live="polite"></p>
-<div class="plan"><dl id="sd-facts"></dl>
-<p class="runs">Stop runs <code id="sd-runs"></code></p>
-<p class="runs force-runs">Force stop runs <code id="sd-force-runs"></code><br><span class="muted">For an app that hangs: it ends it and every process it started at once, with no chance to clean up.</span></p>
-<p class="muted" style="margin-top:14px">Or from a terminal:</p><div class="cmds" id="sd-cmds"></div></div>
-<div class="actions"><button value="cancel" id="sd-cancel">Cancel</button><button type="button" class="danger" id="sd-stop">Stop</button><button type="button" class="danger" id="sd-force">Force stop</button></div>
-</form></dialog>
-<script>
-(() => {
-  const dlg = document.getElementById("stop-dialog");
-  const el = (id) => document.getElementById(id);
-  let plan = null;
-  const state = (s, msg, tone) => {
-    dlg.dataset.state = s;
-    el("sd-msg").textContent = msg;
-    el("sd-msg").className = tone || "";
-    el("sd-cancel").textContent = s === "ready" || s === "failed" ? "Cancel" : "Close";
-  };
-  const facts = (rows) => el("sd-facts").replaceChildren(...rows.filter((r) => r[1]).flatMap(([k, v]) => {
-    const dt = document.createElement("dt"), dd = document.createElement("dd");
-    dt.textContent = k; dd.textContent = v; dd.className = "mono";
-    return [dt, dd];
-  }));
-  const commands = (cmds) => el("sd-cmds").replaceChildren(...cmds.flatMap((c) => {
-    const label = document.createElement("span"), code = document.createElement("code"), copy = document.createElement("button");
-    label.textContent = c.label; code.textContent = c.command;
-    copy.type = "button"; copy.textContent = "Copy"; copy.dataset.copy = c.command;
-    copy.setAttribute("aria-label", "Copy " + c.command);
-    return [label, code, copy];
-  }));
-  const mem = (mb) => (mb >= 1024 ? (mb / 1024).toFixed(1) + " GB" : Math.round(mb) + " MB");
-  const since = (s) => (s < 60 ? Math.round(s) + "s" : s < 3600 ? Math.floor(s / 60) + "m" : s < 172800 ? Math.floor(s / 3600) + "h" + Math.floor((s % 3600) / 60) + "m" : Math.floor(s / 86400) + "d" + Math.floor((s % 86400) / 3600) + "h");
-  const openStop = async (name) => {
-    plan = null;
-    el("sd-title").textContent = "Stop https://" + name + ".localhost?";
-    state("checking", "Checking what runs there…");
-    dlg.showModal();
-    const res = await fetch("/api/apps/" + encodeURIComponent(name), { cache: "no-store" }).catch(() => null);
-    const body = res ? await res.json().catch(() => ({})) : { error: "the proxy did not answer: dcp doctor" };
-    if (!res || !res.ok) return state("error", body.error || "it cannot be stopped from here", "bad");
-    plan = body;
-    const t = body.target;
-    facts([
-      ["Process", (t.command || "") + " (pid " + t.pid + ")"],
-      ["Started", t.source === "run" ? "with dcp run" : t.source === "found" ? "by you; dcp found it" : ""],
-      ["Using", t.process ? t.process.cpu.toFixed(1) + "% CPU, " + mem(t.process.memoryMB) + ", " + t.process.procs + (t.process.procs === 1 ? " process" : " processes") : ""],
-      ["Running", t.process ? since(t.process.upSeconds) : ""],
-      ["Port", t.port ? String(t.port) : ""],
-      ["Folder", body.folder],
-    ]);
-    el("sd-runs").textContent = body.runs;
-    el("sd-force-runs").textContent = body.force;
-    commands(body.commands);
-    if (!body.stopHere) return state("manual", body.how);
-    state("ready", body.how);
-    el("sd-stop").focus();
-  };
-  const stop = async (force) => {
-    if (!plan) return;
-    state("stopping", force ? "Ending it now…" : "Stopping… waiting for it to exit.");
-    const res = await fetch("/api/apps/" + encodeURIComponent(plan.target.name) + "/stop", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ force }),
-    }).catch(() => null);
-    const body = res ? await res.json().catch(() => ({})) : { error: "the proxy did not answer: dcp doctor" };
-    if (body.stopped) {
-      state("done", "Stopped in " + body.took + " (" + body.ran + ").", "good");
-      setTimeout(() => { if (dlg.dataset.state === "done") dlg.close(); refresh(); }, 1200);
-      return;
-    }
-    if (res && res.status === 409 && !force && plan) {
-      return state("failed", (body.error || "it did not stop") + ". It may still be finishing work, or it ignores SIGTERM: Force stop ends it at once.", "bad");
-    }
-    state("error", body.error || "it did not stop", "bad");
-  };
-  const refresh = async () => {
-    if (dlg.open || document.hidden) return;
-    const res = await fetch("/", { cache: "no-store" }).catch(() => null);
-    if (!res || !res.ok) return;
-    const live = new DOMParser().parseFromString(await res.text(), "text/html").getElementById("live");
-    if (live) el("live").replaceWith(live);
-  };
-  el("sd-stop").addEventListener("click", () => stop(false));
-  el("sd-force").addEventListener("click", () => stop(true));
-  dlg.addEventListener("close", refresh);
-  document.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-stop]");
-    if (b) openStop(b.dataset.stop);
-    const c = e.target.closest("[data-copy]");
-    if (c) navigator.clipboard.writeText(c.dataset.copy).then(() => {
-      c.textContent = "Copied";
-      setTimeout(() => { c.textContent = "Copy"; }, 1200);
-    });
-  });
-  setInterval(refresh, 5000);
-  document.addEventListener("visibilitychange", refresh);
-})();
-</script>
-</body></html>{{end}}
-`
+// clipText is s cut to n characters, with an ellipsis when it was longer.
+func clipText(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n-1]) + "…"
+	}
+	return s
+}
