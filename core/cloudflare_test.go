@@ -213,16 +213,27 @@ func TestCloudflarePurge_deletesTheTunnelAndItsRecords(t *testing.T) {
 }
 
 func TestCloudflareHostHandler_routesByHostnameAndListsNothing(t *testing.T) {
-	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "app "+r.Host+" "+r.URL.Path) }))
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "app "+r.Host+" "+r.URL.Path+" xff="+r.Header.Get("X-Forwarded-For")+" ts="+r.Header.Get("Tailscale-User-Login"))
+	}))
 	t.Cleanup(up.Close)
 	port := up.Listener.Addr().(*net.TCPAddr).Port
 	var c cloudflareShare
 	c.routes.Store("web-box.tag.ai", Service{Slug: "web", Port: port})
 	h := c.hostHandler(false, newProxyMetrics())
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "https://web-box.tag.ai/pricing", nil))
-	if !strings.Contains(rec.Body.String(), "/pricing") || !strings.Contains(rec.Body.String(), "localhost:") {
-		t.Errorf("routed: %d %s", rec.Code, rec.Body.String())
+	req := httptest.NewRequest("GET", "https://web-box.tag.ai/pricing", nil)
+	req.RemoteAddr = "127.0.0.1:5555" // cloudflared, on this machine
+	req.Header.Set("Cf-Connecting-Ip", "203.0.113.9")
+	req.Header.Set("X-Forwarded-For", "127.0.0.1")
+	req.Header.Set("Tailscale-User-Login", "admin@example.com")
+	h.ServeHTTP(rec, req)
+	body := rec.Body.String()
+	if !strings.Contains(body, "/pricing") || !strings.Contains(body, "localhost:") {
+		t.Errorf("routed: %d %s", rec.Code, body)
+	}
+	if !strings.Contains(body, "xff=203.0.113.9") || strings.Contains(body, "127.0.0.1") || strings.Contains(body, "admin@example.com") {
+		t.Errorf("an internet request passed as local, or with a Tailscale identity: %s", body)
 	}
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "https://other-box.tag.ai/", nil))

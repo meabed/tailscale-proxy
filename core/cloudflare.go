@@ -718,11 +718,25 @@ func (c *cloudflareShare) stop() {
 }
 
 // hostHandler is the tunnel's router: the hostname picks the app; the request
-// reaches it as a local one, path unchanged.
+// reaches it as a local one, path unchanged. It comes from the internet, so it
+// carries no identity an app could trust: Tailscale's identity headers (an app
+// behind Tailscale Serve may read them) are dropped, and X-Forwarded-For is the
+// visitor Cloudflare names, not this machine.
 func (c *cloudflareShare) hostHandler(forwardHost bool, m *proxyMetrics) http.Handler {
 	proxy := newAppProxy(forwardHost)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mw := newMeteredWriter(w)
+		for k := range r.Header {
+			if strings.HasPrefix(k, "Tailscale-") {
+				r.Header.Del(k)
+			}
+		}
+		r.Header.Del("X-Forwarded-For")
+		if ip := net.ParseIP(strings.TrimSpace(r.Header.Get("Cf-Connecting-Ip"))); ip != nil {
+			r.RemoteAddr = net.JoinHostPort(ip.String(), "0")
+		} else {
+			r.RemoteAddr = "0.0.0.0:0" // never 127.0.0.1: the visitor is not local
+		}
 		v, ok := c.routes.Load(hostOnly(r.Host))
 		var svc Service
 		if ok {
