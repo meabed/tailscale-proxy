@@ -185,7 +185,7 @@ func cmdRoutes(argv []string) int {
 		return 1
 	}
 	_, routes, notes := currentRoutes(dir)
-	links, _, sharing := onlineLinks(dir)
+	links, _, sharing := appLinks(dir, routes)
 	if *asJSON {
 		type routeJSON struct {
 			localRoute
@@ -218,6 +218,9 @@ func cmdRoutes(argv []string) int {
 				scope := "tailnet only"
 				if l.Public {
 					scope = "public link"
+				}
+				if !l.Shared {
+					scope += ", once you run tsp"
 				}
 				fmt.Printf("  online: %s (%s)\n", l.URL, scope)
 			}

@@ -31,6 +31,8 @@ Local HTTPS names (https://<name>.localhost):
   run        Run an app at https://<name>.localhost with PORT and HOST set for it
   routes     Print the names served: found, and started with tsp run (--json)
   stop       Stop the app behind a name or a port (asks first; --force, --yes)
+  restart    Restart the local HTTPS proxy: a fresh copy takes over live (no sudo, no dropped requests)
+  reload     Read config.json again and look for dev servers now (settings also apply by themselves)
   service    install | uninstall | status: the local HTTPS proxy from boot (install once
              per machine: it then updates itself live, no sudo)
   trust      Add the local CA to the OS trust store (browsers, curl)

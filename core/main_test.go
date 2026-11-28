@@ -27,6 +27,7 @@ func TestMain(m *testing.M) {
 	}
 	_ = os.Setenv("HOME", home)
 	_ = os.Setenv("USERPROFILE", home)
+	machineName = func() (string, error) { return "", fmt.Errorf("no Tailscale in tests") }
 	code := m.Run()
 	_ = os.RemoveAll(home)
 	os.Exit(code)

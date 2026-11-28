@@ -149,7 +149,7 @@ func allRoutes(reg *localRegistry, w *localWatcher) []localRoute {
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	return out
+	return withSlugs(out, w.slugsNow())
 }
 
 // proxyState is ~/.tsp/proxy.json: which proxy serves this user's names. The
@@ -288,6 +288,7 @@ type localServer struct {
 	redirect *http.Server // http://*.localhost → https
 	metrics  *proxyMetrics
 	watcher  *localWatcher
+	opts     *liveOptions
 	stop     context.CancelFunc // ends the watcher
 	lns      []net.Listener     // what serve accepts on: shutdown closes them first
 }
@@ -322,7 +323,16 @@ func newLocalServer(dir string) (*localServer, error) {
 	srv.ConnState = m.connState
 	rd := newServer("", redirectHandler(func(name string) bool { return answers(reg, w, opts.get(), name) }, opts.get))
 	rd.ErrorLog = srv.ErrorLog
-	return &localServer{dir: dir, ca: ca, srv: srv, redirect: rd, metrics: m, watcher: w}, nil
+	return &localServer{dir: dir, ca: ca, srv: srv, redirect: rd, metrics: m, watcher: w, opts: opts}, nil
+}
+
+// reload reads config.json again and looks for dev servers now (tsp reload).
+func (ls *localServer) reload() {
+	ls.opts.reload()
+	ls.opts.get()
+	if ls.watcher.on() {
+		ls.watcher.scan()
+	}
 }
 
 // serve accepts on lns; the channel gets each listener's end.
@@ -445,7 +455,7 @@ func runStandalone(ctx context.Context, lns []net.Listener, port int) int {
 	}
 	defer os.Remove(proxyStatePath(dir))
 	errc := ls.serve(lns)
-	go adminServer(ctx, dir, func() *localServer { return ls })
+	go adminServer(ctx, dir, func() *localServer { return ls }, nil)
 	go historyLoop(ctx, dir, "local", ls.metrics)
 	appLog().Info("proxy started", "port", port, "mode", "standalone")
 	log.Printf("tsp proxy %s: https://*.%s on port %d (CA %s)", Version, localTLD, port, ls.ca.certPEM)

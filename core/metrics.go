@@ -306,9 +306,11 @@ func privateRunDir(dir string) error {
 	return nil
 }
 
-// adminServer answers /health, /stats and /routes (the watcher) for server(), the
-// local server serving at the time of asking (nil: none), on a unix socket until ctx ends.
-func adminServer(ctx context.Context, dir string, server func() *localServer) {
+// adminServer answers /health, /stats, /routes (the watcher) and POST /reload for
+// server(), the local server serving at the time of asking (nil: none), and POST
+// /restart with restart (the supervisor's; nil elsewhere), on a unix socket until
+// ctx ends.
+func adminServer(ctx context.Context, dir string, server func() *localServer, restart func() error) {
 	path, err := adminSocketPath(dir, os.Getpid())
 	if err == nil {
 		err = privateRunDir(dir)
@@ -341,6 +343,27 @@ func adminServer(ctx context.Context, dir string, server func() *localServer) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(lw.status())
+	})
+	mux.HandleFunc("POST /reload", func(w http.ResponseWriter, _ *http.Request) {
+		ls := server()
+		if ls == nil {
+			http.Error(w, "this process serves no names now", http.StatusConflict)
+			return
+		}
+		ls.reload()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(ls.watcher.status())
+	})
+	mux.HandleFunc("POST /restart", func(w http.ResponseWriter, _ *http.Request) {
+		if restart == nil {
+			http.Error(w, "only the boot service's supervisor restarts the proxy", http.StatusConflict)
+			return
+		}
+		if err := restart(); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() {

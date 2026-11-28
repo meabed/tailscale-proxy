@@ -45,6 +45,10 @@ func Run(argv []string) int {
 		return cmdRoutes(argv[1:])
 	case "stop":
 		return cmdStop(argv[1:])
+	case "restart":
+		return cmdRestart(argv[1:])
+	case "reload":
+		return cmdReload(argv[1:])
 	case "service":
 		return cmdService(argv[1:])
 	case "trust":

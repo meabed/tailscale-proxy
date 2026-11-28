@@ -63,6 +63,13 @@ func (l *liveOptions) get() localOptions {
 	return l.opts
 }
 
+// reload reads config.json again on the next get, changed or not.
+func (l *liveOptions) reload() {
+	l.mu.Lock()
+	l.checked, l.mod = time.Time{}, time.Time{}
+	l.mu.Unlock()
+}
+
 // answers reports whether the proxy answers name: a name it serves (a server
 // that started a moment ago too: it looks again), the dashboard while it is on,
 // and any other .localhost name only with the catch-all on. "" is the bare

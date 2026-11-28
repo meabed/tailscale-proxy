@@ -50,7 +50,7 @@ module** under `desktop/` that imports `core` and drives it in-process.
 | `core/commands.go` | `list` / `status` / `reset` / `configure` + `queryConfig` |
 | `core/controller.go` | **`Controller`** (Start/Stop/Status/OnChange), `Options`/`OptionsFromConfig`, `CheckTailscale` — the embedder API; export only what `desktop/` uses |
 | `core/local_apps.go` | The local half for the desktop app: `LocalStatus` (apps with stats and Tailscale links), `ProcessMeter`, `PlanStop`/`StopPlan.Run` |
-| `core/online.go` | `~/.tsp/online.json`: what a running share (`tsp`, the desktop app) puts online, written after each scan; `onlineLinks` by port for the dashboard, `tsp routes` and the app |
+| `core/online.go` | `~/.tsp/online.json`: what a running share (`tsp`, the desktop app) puts online, written after each scan; `appLinks`: each app's Tailscale link by port (the share's, else the one `tsp` will give it from the watcher's slugs) |
 | `core/config.go` | `Config`, `defaultConfig()` overlay, `LoadConfig`/`SaveConfig`/`ConfigPath` (`~/.tsp/config.json`), `writeFileAtomic` (every state file) |
 | `core/statedir.go` | `stateDir`: `~/.tsp`, everything tsp keeps for a user |
 | `core/discover.go` | `Service`/`Duplicate` model, runtime classification, slug from project root, `buildServices` |
@@ -75,6 +75,8 @@ module** under `desktop/` that imports `core` and drives it in-process.
 | `core/local_watch.go` | The local proxy's watcher: discovery into an in-memory store keyed by name, adaptive interval, on-demand rescan for unknown names |
 | `core/local_pages.go` | What the local proxy answers itself: the `tsp.localhost` dashboard, `/api/status` and the stop API, 404/502 pages (HTML or text), port 80 (same pages over https) |
 | `core/local_options.go` | The local proxy's settings, live from config.json: `localDashboard` (on), `localCatchAll` (off: unknown names get no certificate, port 80 closes), `discover`, `localRequestLog` |
+| `core/restart.go` | `tsp restart` (the supervisor swaps in a fresh copy of the release serving, over the admin socket) and `tsp reload` (re-read settings, scan now); `RestartLocalProxy`/`ReloadLocalProxy` for the desktop app |
+| `core/tool_path.go` | `toolPath`: finds tailscale and docker outside a bare PATH (the boot service, an app opened from the Finder) |
 | `core/stop.go` | `tsp stop <name\|port\|--pid>` and the dashboard's Stop: verify, signal, wait, per-OS commands (`process_*.go` signals) |
 | `core/local_service.go` | `tsp service install/uninstall/status` (launchd/systemd), sudo re-run, test seams |
 | `core/proxy_bin.go` | The proxy's copies in `bin/` (`tsp-<release>`, `state.json`: current, previous, bad), `syncProxyBin` (newer CLIs copy themselves in), `markBad`, `versionLess` |

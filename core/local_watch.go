@@ -48,6 +48,14 @@ type localWatcher struct {
 	last     time.Time     // when the last scan started
 	lastErr  string
 	scans    int
+	slugs    map[int]portSlug // every dev server's online path by port, tsp run apps' too
+}
+
+// portSlug is how `tsp` shares the dev server on a port: at /<Slug>/, and the
+// project's share setting.
+type portSlug struct {
+	Slug  string `json:"slug"`
+	Share string `json:"share,omitempty"`
 }
 
 // newLocalWatcher finds dev servers while opts says Discover. Each scan reads
@@ -81,6 +89,13 @@ func (w *localWatcher) found() ([]Service, []duplicate, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	slugs := map[int]portSlug{}
+	for _, svc := range svcs {
+		slugs[svc.Port] = portSlug{Slug: svc.Slug, Share: svc.Share}
+	}
+	w.mu.Lock()
+	w.slugs = slugs
+	w.mu.Unlock()
 	runPortsNow := map[int]bool{}
 	for _, rt := range w.reg.list() {
 		runPortsNow[rt.Port] = true
@@ -234,20 +249,41 @@ func (w *localWatcher) routes() []localRoute {
 	return out
 }
 
+// withSlugs fills in each route's online path from the last scan.
+func withSlugs(routes []localRoute, slugs map[int]portSlug) []localRoute {
+	for i, rt := range routes {
+		if s, ok := slugs[rt.Port]; ok {
+			routes[i].Slug, routes[i].Share = s.Slug, s.Share
+		}
+	}
+	return routes
+}
+
+// slugs is the last scan's online paths by port.
+func (w *localWatcher) slugsNow() map[int]portSlug {
+	if w == nil {
+		return nil
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.slugs
+}
+
 func routeOf(svc Service) localRoute {
 	return localRoute{Name: svc.Name, Port: svc.Port, PID: svc.PID, Dir: svc.Dir, Source: sourceFound, Runtime: svc.Runtime, Host: svc.upstreamHost()}
 }
 
 // watchStatus is the watcher as `tsp routes`, doctor and the dashboard show it.
 type watchStatus struct {
-	Enabled   bool         `json:"enabled"`
-	Every     string       `json:"every"`
-	Range     string       `json:"range"`
-	LastScan  time.Time    `json:"lastScan,omitzero"`
-	Scans     int          `json:"scans"`
-	LastError string       `json:"lastError,omitempty"`
-	Problems  []string     `json:"configProblems,omitempty"` // project config files left out, and why
-	Routes    []localRoute `json:"routes"`
+	Enabled   bool             `json:"enabled"`
+	Every     string           `json:"every"`
+	Range     string           `json:"range"`
+	LastScan  time.Time        `json:"lastScan,omitzero"`
+	Scans     int              `json:"scans"`
+	LastError string           `json:"lastError,omitempty"`
+	Problems  []string         `json:"configProblems,omitempty"` // project config files left out, and why
+	Routes    []localRoute     `json:"routes"`
+	Slugs     map[int]portSlug `json:"slugs,omitempty"` // each dev server's online path, by port
 }
 
 func (w *localWatcher) status() watchStatus {
@@ -255,7 +291,7 @@ func (w *localWatcher) status() watchStatus {
 		return watchStatus{Routes: []localRoute{}}
 	}
 	w.mu.Lock()
-	st := watchStatus{Enabled: w.on(), Every: watchEvery.String() + " while in use, " + watchIdle.String() + " idle", LastScan: w.last, Scans: w.scans, LastError: w.lastErr}
+	st := watchStatus{Enabled: w.on(), Every: watchEvery.String() + " while in use, " + watchIdle.String() + " idle", LastScan: w.last, Scans: w.scans, LastError: w.lastErr, Slugs: w.slugs}
 	w.mu.Unlock()
 	if cfg, _, _, _ := LoadConfig(); cfg.Ports != "" {
 		if rng, err := parsePortRange(cfg.Ports); err == nil {

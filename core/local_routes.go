@@ -40,6 +40,8 @@ type localRoute struct {
 	Source  string `json:"source,omitempty"`  // "run" (tsp run) or "found" (discovered); not in route files
 	Runtime string `json:"runtime,omitempty"` // found routes: node, python, …
 	Host    string `json:"-"`                 // found routes: the address it listens on (default 127.0.0.1)
+	Slug    string `json:"slug,omitempty"`    // its online path (tsp shares it at /<slug>/); not in route files
+	Share   string `json:"share,omitempty"`   // the project's share setting; not in route files
 }
 
 // Where a route comes from.

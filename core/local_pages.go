@@ -338,10 +338,7 @@ func newDashboardStatus(dir string, reg *localRegistry, w *localWatcher, m *prox
 		ps.CatchAll = true
 	}
 	ps.Discovery.Routes = nil
-	links, share, sharing := onlineLinks(dir)
-	if sharing {
-		ps.Online = &onlineShare{Mode: share.Mode, Base: share.Base, PID: share.PID}
-	}
+
 	if ps.Mode == "" {
 		ps.Mode = "standalone"
 	}
@@ -356,6 +353,10 @@ func newDashboardStatus(dir string, reg *localRegistry, w *localWatcher, m *prox
 	}
 	ds := dashboardStatus{Proxy: ps, Apps: []appStatus{}, Examples: examplesFor(""), Docs: docsURL}
 	routes := allRoutes(reg, w)
+	links, share, sharing := appLinks(dir, routes)
+	if sharing {
+		ds.Proxy.Online = &onlineShare{Mode: share.Mode, Base: share.Base, PID: share.PID}
+	}
 	pids := make([]int, len(routes))
 	for i, rt := range routes {
 		pids[i] = rt.PID
@@ -577,8 +578,15 @@ main{max-width:1240px;margin:0 auto;padding:40px 22px 64px}h1{font-size:28px;lin
 h2{font-size:17px;margin:34px 0 10px}p{margin:8px 0}a{color:var(--accent)}code,pre,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
 pre{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow-x:auto;margin:10px 0}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-th{color:var(--muted);font-weight:600;font-size:13px}.n{text-align:right;font-variant-numeric:tabular-nums}h1 .mono{font-size:.8em}.muted{color:var(--muted)}td a{white-space:nowrap}.online{font-size:12px;margin-top:3px;white-space:nowrap}.scope{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px}td .cp{padding:0 7px;font-size:11px;color:var(--muted)}td .cp:hover{color:var(--fg)}
-.share{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:0 0 12px}.share .cp{padding:0 7px;font-size:11px;color:var(--muted)}
+th{color:var(--muted);font-weight:600;font-size:13px}.n{text-align:right;font-variant-numeric:tabular-nums}h1 .mono{font-size:.8em}.muted{color:var(--muted)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+table.apps td{vertical-align:middle}table.apps td.n{white-space:nowrap}.app{min-width:420px}
+.link{display:flex;align-items:center;gap:8px;white-space:nowrap;line-height:1.5}.link+.link{margin-top:2px}.link a{overflow:hidden;text-overflow:ellipsis}
+.link.later a{color:var(--muted)}.link.later .tag{border-style:dashed}
+.tag{flex:none;width:52px;text-align:center;font-size:11px;line-height:18px;border-radius:4px;border:1px solid var(--line);color:var(--muted)}
+.tag.public{color:var(--ok);border-color:currentColor}.tag.tailnet{color:var(--accent);border-color:currentColor}
+.meta{margin-top:4px;font-size:12.5px;color:var(--muted)}.meta .mono{font-size:12px}
+.cp{flex:none;padding:0 7px;font-size:11px;line-height:18px;color:var(--muted)}.cp:hover{color:var(--fg)}tr.gone td{opacity:.6}
+.share{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:0 0 12px}.share .cp{margin-left:4px}
 .ok{color:var(--ok)}.warn{color:var(--warn)}dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0}dt{color:var(--muted)}dd{margin:0}
 .wrap{overflow-x:auto}footer{margin-top:40px;color:var(--muted);font-size:13px}
 button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px;padding:4px 10px;cursor:pointer}
@@ -633,9 +641,13 @@ dialog:not([data-state=ready]) #sd-stop,dialog:not([data-state=ready]):not([data
 <p class="muted">Served by tsp {{.Proxy.Version}} on this machine. Updates by itself every few seconds.</p>
 <div id="live">
 <h2>Running</h2>
-{{if .Apps}}{{with .Proxy.Online}}<p class="share">Shared online through Tailscale {{if eq .Mode "funnel"}}Funnel (a public link){{else}}Serve (your tailnet only){{end}} at <a class="mono" href="{{.Base}}/">{{.Base}}</a> <button type="button" class="cp" data-copy="{{.Base}}/" aria-label="Copy {{.Base}}">Copy</button>. Each app's Tailscale link is under its name.</p>{{else}}<p class="share">Not shared online, so the apps have no Tailscale link yet. Run <code>tsp --bg</code> <button type="button" class="cp" data-copy="tsp --bg" aria-label="Copy tsp --bg">Copy</button> for a public link per app (Funnel), or <code>tsp --private --bg</code> <button type="button" class="cp" data-copy="tsp --private --bg" aria-label="Copy tsp --private --bg">Copy</button> for your tailnet only (Serve); each link then shows under its name, with Copy. The desktop app's Start Sharing does the same.</p>{{end}}<div class="wrap"><table><thead><tr><th>Name</th><th>From</th><th>Port</th><th>PID</th><th>Folder</th><th>Up</th><th class="n">CPU</th><th class="n">Memory</th><th class="n">Requests</th><th class="n">Failed</th><th class="n">p50</th><th class="n">p95</th><th><span class="muted" aria-hidden="true"></span></th></tr></thead><tbody>
-{{range .Apps}}<tr><td><a href="{{.URL}}">{{.URL}}</a> <button type="button" class="cp" data-copy="{{.URL}}" aria-label="Copy {{.URL}}">Copy</button>{{with .Online}}<div class="online" title="{{if .Public}}Anyone with this link reaches it (Tailscale Funnel){{else}}Your tailnet only (Tailscale Serve, or the project says private){{end}}"><span class="scope">{{if .Public}}public{{else}}tailnet{{end}}</span> <a class="mono" href="{{.URL}}">{{.URL}}</a> <button type="button" class="cp" data-copy="{{.URL}}" aria-label="Copy {{.URL}}">Copy</button></div>{{end}}</td><td>{{.Source}}{{if .Runtime}} <span class="muted">{{.Runtime}}</span>{{end}}</td><td class="mono">{{.Port}}</td><td class="mono">{{.PID}}</td><td class="mono">{{home .Dir}}</td><td>{{if .Exited}}<span class="warn" title="Its process is gone; the name stays a few scans in case it restarts">exited</span>{{else}}{{.Uptime}}{{end}}</td>{{with .Process}}<td class="n" title="{{.Procs}} processes">{{.CPUText}}</td><td class="n" title="{{.Procs}} processes">{{.MemoryText}}</td>{{else}}<td class="n">-</td><td class="n">-</td>{{end}}<td class="n">{{.Requests}}</td><td class="n">{{.Failed}}</td><td class="n">{{ms .P50ms}}</td><td class="n">{{ms .P95ms}}</td><td>{{if and .PID (ne .Runtime "docker") (not .Exited)}}<button type="button" class="stop" data-stop="{{.Name}}" aria-label="Stop {{.URL}}">Stop</button>{{end}}</td></tr>{{end}}
-</tbody></table></div><p class="muted"><b>run</b>: started with tsp run; <b>found</b>: a dev server tsp found by itself. CPU and memory are the app's process and every process it started, now. Requests since this proxy started; p50 and p95 are times to the first byte. <b>Stop</b> shows what it ends and the command it runs before it does.</p>
+{{if .Apps}}{{with .Proxy.Online}}<p class="share">Shared online through Tailscale {{if eq .Mode "funnel"}}Funnel (a public link){{else}}Serve (your tailnet only){{end}} at <a class="mono" href="{{.Base}}/">{{.Base}}</a> <button type="button" class="cp" data-copy="{{.Base}}/" aria-label="Copy {{.Base}}">Copy</button>. Each app's link is under its local name.</p>{{else}}<p class="share">Not shared online yet. Each app's Tailscale link (greyed below) works once you run <code>tsp --bg</code><button type="button" class="cp" data-copy="tsp --bg" aria-label="Copy tsp --bg">Copy</button> for anyone with the link (Funnel), or <code>tsp --private --bg</code><button type="button" class="cp" data-copy="tsp --private --bg" aria-label="Copy tsp --private --bg">Copy</button> for your tailnet only (Serve). The desktop app's Start Sharing does the same.</p>{{end}}<div class="wrap"><table class="apps"><thead><tr><th>App</th><th class="n">Port</th><th class="n">PID</th><th class="n">Up</th><th class="n">CPU</th><th class="n">Memory</th><th class="n">Requests</th><th class="n">Failed</th><th class="n">p50</th><th class="n">p95</th><th><span class="sr">Stop</span></th></tr></thead><tbody>
+{{range .Apps}}<tr{{if .Exited}} class="gone"{{end}}><td class="app">
+<div class="link"><span class="tag">local</span><a href="{{.URL}}">{{.URL}}</a><button type="button" class="cp" data-copy="{{.URL}}" aria-label="Copy {{.URL}}">Copy</button></div>
+{{with .Online}}<div class="link{{if not .Shared}} later{{end}}" title="{{if .Shared}}Online now{{else}}Its link once you run tsp{{if not .Public}} --private{{end}}{{end}}: {{if .Public}}anyone with it reaches the app (Tailscale Funnel){{else}}your tailnet only (Tailscale Serve, or the project says private){{end}}"><span class="tag {{if .Public}}public{{else}}tailnet{{end}}">{{if .Public}}public{{else}}tailnet{{end}}</span><a class="mono" href="{{.URL}}">{{.URL}}</a><button type="button" class="cp" data-copy="{{.URL}}" aria-label="Copy {{.URL}}">Copy</button></div>{{end}}
+<div class="meta">{{if eq .Source "run"}}tsp run{{else}}found{{end}}{{if .Runtime}} · {{.Runtime}}{{end}}{{if .Dir}} · <span class="mono" title="{{.Dir}}">{{home .Dir}}</span>{{end}}</div></td>
+<td class="n mono">{{.Port}}</td><td class="n mono">{{.PID}}</td><td class="n">{{if .Exited}}<span class="warn" title="Its process is gone; the name stays a few scans in case it restarts">exited</span>{{else}}{{.Uptime}}{{end}}</td>{{with .Process}}<td class="n" title="{{.Procs}} processes">{{.CPUText}}</td><td class="n" title="{{.Procs}} processes">{{.MemoryText}}</td>{{else}}<td class="n muted">–</td><td class="n muted">–</td>{{end}}<td class="n">{{.Requests}}</td><td class="n{{if .Failed}} warn{{end}}">{{.Failed}}</td><td class="n">{{ms .P50ms}}</td><td class="n">{{ms .P95ms}}</td><td>{{if and .PID (ne .Runtime "docker") (not .Exited)}}<button type="button" class="stop" data-stop="{{.Name}}" aria-label="Stop {{.URL}}">Stop</button>{{end}}</td></tr>{{end}}
+</tbody></table></div><p class="muted"><b>local</b>: this machine. <b>public</b> or <b>tailnet</b>: its Tailscale link, for anyone with it (Funnel) or your tailnet only (Serve); greyed, with a dashed tag, until you share with <code>tsp</code>. <b>tsp run</b>: started with tsp run; <b>found</b>: a dev server tsp found by itself. CPU and memory are the app's process and every process it started, now. Requests since this proxy started; p50 and p95 are times to the first byte. <b>Stop</b> shows what it ends and the command it runs before it does.</p>
 {{else}}<p class="muted">No apps are running. Start one below.</p>{{end}}
 <h2>Proxy</h2><dl>
 <dt>Serving</dt><dd>tsp {{.Proxy.Version}} ({{.Proxy.Mode}}, pid {{.Proxy.PID}}), up {{.Proxy.Uptime}}{{if .Proxy.Supervisor}}; boot service tsp {{.Proxy.Supervisor}}{{end}}</dd>

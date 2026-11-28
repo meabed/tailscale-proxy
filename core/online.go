@@ -9,7 +9,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
+	"sync"
+	"time"
 )
 
 func onlinePath(dir string) string { return filepath.Join(dir, "online.json") }
@@ -41,7 +44,8 @@ type onlineShare struct {
 // onlineLink is an app's Tailscale link, for lists.
 type onlineLink struct {
 	URL    string `json:"url"`
-	Public bool   `json:"public"` // false: the tailnet only
+	Public bool   `json:"public"` // anyone with the link (Funnel); false: the tailnet only
+	Shared bool   `json:"shared"` // online now; false: the link tsp gives it once sharing starts
 }
 
 // publishOnline writes what store shares now. base "" (the machine's name is
@@ -93,20 +97,64 @@ func readOnline(dir string) (onlineState, bool) {
 	return st, true
 }
 
-// onlineLinks are the shared apps' links by port: the local name and the
-// share find the same dev server by the port it listens on.
-func onlineLinks(dir string) (map[int]onlineLink, onlineState, bool) {
-	st, ok := readOnline(dir)
-	if !ok {
-		return nil, st, false
-	}
+// appLinks are routes' Tailscale links by port: the running share's, else the
+// one `tsp` gives each app once it starts (its online path on this machine's
+// Tailscale name, for an app in the configured ports whose project shares).
+func appLinks(dir string, routes []localRoute) (map[int]onlineLink, onlineState, bool) {
 	links := map[int]onlineLink{}
-	apps := st.Apps
-	sort.SliceStable(apps, func(i, j int) bool { return len(apps[i].Slug) < len(apps[j].Slug) }) // the shortest slug of a port wins
-	for _, a := range apps {
-		if _, seen := links[a.Port]; !seen {
-			links[a.Port] = onlineLink{URL: a.URL, Public: a.Public}
+	st, sharing := readOnline(dir)
+	if sharing {
+		apps := slices.Clone(st.Apps)
+		sort.SliceStable(apps, func(i, j int) bool { return len(apps[i].Slug) < len(apps[j].Slug) }) // the shortest slug of a port wins
+		for _, a := range apps {
+			if _, seen := links[a.Port]; !seen {
+				links[a.Port] = onlineLink{URL: a.URL, Public: a.Public, Shared: true}
+			}
 		}
 	}
-	return links, st, true
+	cfg, _, _, _ := LoadConfig()
+	rng, err := parsePortRange(cfg.Ports)
+	base := ""
+	if err == nil {
+		base = tailnetBase(cfg.HTTPSPort)
+	}
+	if sharing {
+		base = st.Base
+	}
+	for _, rt := range routes {
+		if _, ok := links[rt.Port]; ok || base == "" || rt.Slug == "" || rt.Share == "off" || !rng.contains(rt.Port) {
+			continue
+		}
+		public := !cfg.Private && rt.Share != "private"
+		if sharing {
+			public = st.Mode == "funnel" && rt.Share != "private"
+		}
+		links[rt.Port] = onlineLink{URL: base + "/" + rt.Slug + "/", Public: public}
+	}
+	return links, st, sharing
+}
+
+// machineName is this machine's Tailscale name (a test seam).
+var machineName = func() (string, error) { return nodeDNSName(execRunner{}) }
+
+// tailnetName caches this machine's Tailscale name for a minute.
+var tailnetName struct {
+	sync.Mutex
+	at   time.Time
+	name string
+}
+
+// tailnetBase is https://<machine>.<tailnet>.ts.net[:port], "" when Tailscale
+// is not up.
+func tailnetBase(httpsPort int) string {
+	tailnetName.Lock()
+	defer tailnetName.Unlock()
+	if time.Since(tailnetName.at) > time.Minute {
+		tailnetName.name, _ = machineName()
+		tailnetName.at = time.Now()
+	}
+	if tailnetName.name == "" {
+		return ""
+	}
+	return publicBase(tailnetName.name, httpsPort)
 }

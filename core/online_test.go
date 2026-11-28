@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestOnline_publishReadAndUnpublish(t *testing.T) {
@@ -24,7 +25,7 @@ func TestOnline_publishReadAndUnpublish(t *testing.T) {
 		t.Fatal("published without a base")
 	}
 	publishOnline(ModeFunnel, "https://box.tail.ts.net", snap)
-	links, st, ok := onlineLinks(dir)
+	links, st, ok := appLinks(dir, nil)
 	if !ok || st.Mode != "funnel" || st.PID != os.Getpid() || len(st.Apps) != 3 {
 		t.Fatalf("online = %+v, %v", st, ok)
 	}
@@ -36,7 +37,7 @@ func TestOnline_publishReadAndUnpublish(t *testing.T) {
 	}
 
 	publishOnline(ModeServe, "https://box.tail.ts.net", snap)
-	if links, _, _ := onlineLinks(dir); links[3000].Public {
+	if links, _, _ := appLinks(dir, nil); links[3000].Public || !links[3000].Shared {
 		t.Error("Serve made a public link")
 	}
 
@@ -52,7 +53,7 @@ func TestOnline_aCrashedShareIsNone(t *testing.T) {
 	if err := os.WriteFile(onlinePath(dir), b, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, ok := onlineLinks(dir); ok {
+	if _, _, ok := appLinks(dir, nil); ok {
 		t.Error("a share whose process is gone still counts")
 	}
 }
@@ -81,5 +82,47 @@ func TestDashboard_showsEachAppsTailscaleLink(t *testing.T) {
 	}
 	if st.Proxy.Online == nil || st.Proxy.Online.Base != "https://box.tail.ts.net" || st.Apps[0].Online == nil || !st.Apps[0].Online.Public {
 		t.Errorf("status = %+v / %+v", st.Proxy.Online, st.Apps)
+	}
+}
+
+// withMachine makes this machine's Tailscale name name for a test.
+func withMachine(t *testing.T, name string) {
+	t.Helper()
+	saved := machineName
+	machineName = func() (string, error) { return name, nil }
+	tailnetName.at = time.Time{}
+	t.Cleanup(func() { machineName = saved; tailnetName.at = time.Time{} })
+}
+
+func TestAppLinks_theLinkTspGivesBeforeItShares(t *testing.T) {
+	home, _ := isolate(t)
+	dir := filepath.Join(home, stateDirName)
+	withMachine(t, "box.tail.ts.net")
+	routes := []localRoute{
+		{Name: "web", Port: 3000, Slug: "web"},
+		{Name: "admin", Port: 3100, Slug: "admin", Share: "private"},
+		{Name: "secret", Port: 3200, Slug: "secret", Share: "off"},
+		{Name: "far", Port: 9000, Slug: "far"},
+		{Name: "unscanned", Port: 3300},
+	}
+	links, _, sharing := appLinks(dir, routes)
+	if sharing {
+		t.Fatal("sharing with no share running")
+	}
+	if l := links[3000]; l.URL != "https://box.tail.ts.net/web/" || !l.Public || l.Shared {
+		t.Errorf("web = %+v, want its future public link", l)
+	}
+	if l := links[3100]; l.URL == "" || l.Public {
+		t.Errorf("a private project's link is the tailnet's: %+v", l)
+	}
+	for _, port := range []int{3200, 9000, 3300} {
+		if l, ok := links[port]; ok {
+			t.Errorf("port %d has a link it would not get: %+v", port, l)
+		}
+	}
+
+	withMachine(t, "")
+	if links, _, _ := appLinks(dir, routes); len(links) != 0 {
+		t.Errorf("no Tailscale, yet links: %+v", links)
 	}
 }

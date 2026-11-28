@@ -149,7 +149,7 @@ func runWorker(ctx context.Context, in inherited) int {
 	ls.serveRedirect(in.httpLns)
 	say("ready")
 	appLog().Info("worker serving", "port", in.port, "launcher", in.launcher)
-	go adminServer(ctx, dir, func() *localServer { return ls })
+	go adminServer(ctx, dir, func() *localServer { return ls }, nil)
 	go historyLoop(ctx, dir, "local", ls.metrics)
 	go autoUpdateLoop(ctx, dir)
 	code := 0
@@ -304,12 +304,13 @@ func dupListeners(lns []net.Listener) ([]net.Listener, error) {
 
 // supervisor keeps one release serving on lns.
 type supervisor struct {
-	dir     string
-	sk      sockets
-	state   proxyState
-	active  *worker
-	builtin *localServer // the supervisor serving by itself (no worker)
-	crashes []time.Time  // recent crashes of the current release
+	dir      string
+	sk       sockets
+	state    proxyState
+	active   *worker
+	builtin  *localServer    // the supervisor serving by itself (no worker)
+	crashes  []time.Time     // recent crashes of the current release
+	restarts chan chan error // tsp restart, from the admin socket
 }
 
 // runSupervisor is the boot service after the privilege drop.
@@ -334,7 +335,7 @@ func runSupervisor(ctx context.Context, sk sockets) int {
 		return 1
 	}
 	defer release()
-	s := &supervisor{dir: dir, sk: sk,
+	s := &supervisor{dir: dir, sk: sk, restarts: make(chan chan error),
 		state: proxyState{PID: os.Getpid(), Port: sk.port, Launcher: Version, Started: time.Now().UTC(), HTTPError: sk.httpErr}}
 	if len(sk.http) > 0 {
 		s.state.HTTPPort = localHTTPPort
@@ -446,7 +447,15 @@ func (s *supervisor) loop(ctx context.Context) {
 	live := time.NewTicker(livenessEvery)
 	defer live.Stop()
 	misses := 0
-	go adminServer(ctx, s.dir, func() *localServer { return s.builtin }) // the built-in server, when it serves
+	go adminServer(ctx, s.dir, func() *localServer { return s.builtin }, func() error { // the built-in server, when it serves
+		reply := make(chan error, 1)
+		select {
+		case s.restarts <- reply:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		return <-reply
+	})
 
 	for {
 		var exited <-chan struct{}
@@ -461,6 +470,8 @@ func (s *supervisor) loop(ctx context.Context) {
 			misses = 0
 		case <-poll.C:
 			s.maybeSwap()
+		case reply := <-s.restarts:
+			reply <- s.restart()
 		case <-live.C:
 			if s.active == nil {
 				continue
@@ -503,6 +514,29 @@ func (s *supervisor) maybeSwap() {
 	}
 	appLog().Info("swapped", "from", from, "to", v)
 	log.Printf("tsp %s now serves (was %s)", v, from)
+}
+
+// restart is tsp restart: a fresh copy of the release serving takes over once it
+// proves it serves, as a swap does; until then the current one keeps serving. A
+// copy that fails is not set aside (the one serving works): the error says why.
+func (s *supervisor) restart() error {
+	v := s.candidate()
+	if v == "" {
+		return fmt.Errorf("no runnable copy of tsp in %s, so the boot service serves by itself: tsp service install puts one there", binDir(s.dir))
+	}
+	from := s.state.Worker
+	w, err := startWorker(s.dir, s.sk, v)
+	if err != nil {
+		return fmt.Errorf("tsp %s did not start, so the one serving keeps serving: %v", v, err)
+	}
+	old := s.active
+	s.crashes = nil
+	s.serveWith(w)
+	if old != nil {
+		old.stop(drainTimeout + 5*time.Second)
+	}
+	appLog().Info("restarted", "release", v, "from", from, "worker", w.cmd.Process.Pid)
+	return nil
 }
 
 // workerExited handles a worker that stopped on its own: within its probation a

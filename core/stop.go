@@ -244,6 +244,7 @@ func targetOf(reg *localRegistry, rt localRoute, s *cpuSampler) (stopTarget, err
 // currentRoutes is every name served now: tsp run's from the registry, the found
 // ones from the running proxy, and notes on what could not be read.
 func currentRoutes(dir string) (reg *localRegistry, routes []localRoute, notes []string) {
+	var slugs map[int]portSlug
 	reg = newLocalRegistry(filepath.Join(dir, "routes"))
 	routes = reg.list()
 	held := map[string]bool{}
@@ -256,6 +257,7 @@ func currentRoutes(dir string) (reg *localRegistry, routes []localRoute, notes [
 	} else if ws, err := fetchWatchStatus(dir, st.Worker); err != nil {
 		notes = append(notes, "found names unknown: the proxy (tsp "+st.Version+") did not answer: tsp doctor")
 	} else {
+		slugs = ws.Slugs
 		if !ws.Enabled {
 			notes = append(notes, "finding dev servers is off: only tsp run apps are served (tsp configure --discover turns it on)")
 		}
@@ -269,7 +271,7 @@ func currentRoutes(dir string) (reg *localRegistry, routes []localRoute, notes [
 		}
 	}
 	sort.Slice(routes, func(i, j int) bool { return routes[i].Name < routes[j].Name })
-	return reg, routes, notes
+	return reg, withSlugs(routes, slugs), notes
 }
 
 func stopUsage() {

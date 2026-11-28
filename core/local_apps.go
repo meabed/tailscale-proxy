@@ -38,8 +38,9 @@ type LocalApp struct {
 	Dir     string
 	Stats   *ProcessStats // nil when ps does not show it (it exited, or Windows)
 	Exited  bool          // found apps stay listed a few scans after they exit
-	Online  string        // its Tailscale link while tsp or this app shares it, else ""
+	Online  string        // its Tailscale link: the share's, else the one tsp gives it once sharing starts ("" when it has none)
 	Public  bool          // Online is a public link (Funnel); false: the tailnet only
+	Shared  bool          // Online works now; false: once sharing starts
 }
 
 // Local is where the app listens: 127.0.0.1:<port>.
@@ -78,7 +79,7 @@ func LocalStatus(m *ProcessMeter) LocalState {
 		pids = append(pids, rt.PID)
 	}
 	stats := m.Measure(pids)
-	links, _, _ := onlineLinks(dir)
+	links, _, _ := appLinks(dir, routes)
 	for _, rt := range routes {
 		app := LocalApp{Name: rt.Name, URL: rt.URL(), Source: rt.Source, Runtime: rt.Runtime, Port: rt.Port, PID: rt.PID, Dir: rt.Dir}
 		if s, ok := stats[rt.PID]; ok {
@@ -87,7 +88,7 @@ func LocalStatus(m *ProcessMeter) LocalState {
 			app.Exited = !pidRunning(rt.PID)
 		}
 		if l, ok := links[rt.Port]; ok {
-			app.Online, app.Public = l.URL, l.Public
+			app.Online, app.Public, app.Shared = l.URL, l.Public, l.Shared
 		}
 		out.Apps = append(out.Apps, app)
 	}

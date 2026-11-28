@@ -17,7 +17,7 @@ type Runner interface {
 type execRunner struct{}
 
 func (execRunner) Run(name string, args ...string) (string, string, error) {
-	cmd := exec.Command(name, args...)
+	cmd := exec.Command(toolPath(name), args...)
 	var out, errb bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errb
