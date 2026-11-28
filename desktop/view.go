@@ -187,12 +187,13 @@ func (u *ui) appMenu(v appView) []row {
 		rows = append(rows, action(v.Local, func() { u.open(v.Local) }).withTip("This computer"))
 	}
 	if v.Online != "" {
-		label, tip := v.Online, onlineScope(v.OnlinePublic)
+		label, tip, open := v.Online, onlineScope(v.OnlinePublic), func() { u.open(v.Online) }
 		if !v.OnlineShared {
-			label += "   (once shared)"
-			tip += ". It works once you Start Sharing (or run tsp)"
+			label += "   (not shared)"
+			tip += ". It opens nothing until you Start Sharing"
+			open = func() { u.offerSharing(v.Online) }
 		}
-		rows = append(rows, action(label, func() { u.open(v.Online) }).withTip(tip))
+		rows = append(rows, action(label, open).withTip(tip))
 	}
 	rows = append(rows, action(v.Address, func() { u.open(v.Address) }).withTip("The app itself, without tsp"))
 

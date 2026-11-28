@@ -104,3 +104,22 @@ func (u *ui) about() {
 		d.Show()
 	})
 }
+
+// offerSharing explains a link that is not online yet, and offers to share.
+func (u *ui) offerSharing(link string) {
+	application.InvokeAsync(func() {
+		d := u.app.Dialog.Question().SetTitle("Not shared yet").
+			SetMessage(link + " is this app's address once you share your dev servers online. Until then it opens nothing (the address has no DNS record).\n\nStart Sharing puts every dev server in your ports online until you stop it: " + modeName(u.currentConfig().Private) + ".")
+		d.AddButton("Start Sharing").SetAsDefault().OnClick(func() {
+			go func() {
+				u.toggleSharing()
+				if u.ctl.Running() {
+					u.open(link)
+				}
+			}()
+		})
+		d.AddButton("Copy Link").OnClick(func() { u.copy(link) })
+		d.AddButton("Cancel").SetAsCancel()
+		d.Show()
+	})
+}

@@ -67,8 +67,15 @@ func TestDashboard_showsEachAppsTailscaleLink(t *testing.T) {
 	reg := testRegistry(t)
 	running(t, reg, localRoute{Name: "api", Port: 4200, PID: 42, Dir: "/src/api"})
 	h := newLocalHandler(dir, reg, nil, newProxyMetrics(), everyOption)
-	if html := get(h, "tsp.localhost", "/", "text/html").Body.String(); !strings.Contains(html, "not shared") {
+	if html := get(h, "tsp.localhost", "/", "text/html").Body.String(); !strings.Contains(html, "Sharing online is off") {
 		t.Error("the dashboard does not say nothing is shared")
+	}
+	withMachine(t, "box.tail.ts.net")
+	w, _ := fakeWatcher(t, reg, func() []Service { return nil })
+	w.slugs = map[int]portSlug{4200: {Slug: "api"}}
+	later := get(newLocalHandler(dir, reg, w, newProxyMetrics(), everyOption), "tsp.localhost", "/", "text/html").Body.String()
+	if !strings.Contains(later, "https://box.tail.ts.net/api/") || strings.Contains(later, `href="https://box.tail.ts.net/`) {
+		t.Errorf("a link nothing shares yet should show, not be clickable:\n%s", later)
 	}
 
 	publishOnline(ModeFunnel, "https://box.tail.ts.net", map[string]Service{"api": {Slug: "api", Port: 4200, PID: 42}})
