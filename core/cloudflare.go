@@ -824,9 +824,10 @@ func loadCloudflareState(dir string) (cloudflareState, bool) {
 
 func saveCloudflareState(dir string, st cloudflareState) {
 	b, _ := json.MarshalIndent(st, "", "  ")
-	if err := writeFileAtomic(cloudflareStatePath(dir), append(b, '\n'), 0o644); err != nil {
+	if err := writeFileAtomic(cloudflareStatePath(dir), append(b, '\n'), 0o600); err != nil { // the account and its email: this user's only
 		appLog().Warn("writing cloudflare.json", "err", err)
 	}
+	_ = os.Chmod(cloudflareStatePath(dir), 0o600)
 }
 
 // record keeps the share's view in cloudflare.json.

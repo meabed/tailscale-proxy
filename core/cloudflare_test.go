@@ -259,6 +259,9 @@ func TestShareStatus_cloudflareCredentialsStateAndForget(t *testing.T) {
 
 	_ = saveSecrets(dir, secrets{CloudflareKey: "k", CloudflareEmail: "me@x"})
 	saveCloudflareState(dir, cloudflareState{Zone: "tag.ai", Tunnel: "tsp-box", TunnelID: "t1", Status: "healthy", Connections: 4, Records: []string{"web-box.tag.ai"}})
+	if fi, err := os.Stat(cloudflareStatePath(dir)); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("cloudflare.json mode = %v, %v", fi.Mode().Perm(), err)
+	}
 	cf = readShareStatus(dir).Cloudflare
 	if !strings.HasPrefix(cf.Credentials, "Global API Key of me@x, saved") || cf.Tunnel != "tsp-box: healthy, 4 connections" || len(cf.Records) != 1 {
 		t.Errorf("saved state: %+v", cf)
