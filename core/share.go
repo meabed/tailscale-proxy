@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"os"
 	"os/user"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -220,7 +221,24 @@ func (s *sharer) found() ([]Service, []duplicate, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return s.disc.discover(discoverConfig{rng: rng, all: cfg.All, runtimes: parseRuntimes(cfg.Runtimes), docker: cfg.Docker})
+	svcs, dups, err := s.disc.discover(discoverConfig{rng: rng, all: cfg.All, runtimes: parseRuntimes(cfg.Runtimes), docker: cfg.Docker})
+	if err != nil {
+		return nil, nil, err
+	}
+	// A tsp run app keeps the name it was given (Cloudflare hostnames use it),
+	// whatever folder it runs from: a git worktree of the same project included.
+	if dir, err := stateDir(); err == nil {
+		names := map[int]string{}
+		for _, rt := range newLocalRegistry(filepath.Join(dir, "routes")).list() {
+			names[rt.Port] = rt.Name
+		}
+		for i, svc := range svcs {
+			if n, ok := names[svc.Port]; ok {
+				svcs[i].Name = n
+			}
+		}
+	}
+	return svcs, dups, nil
 }
 
 func (s *sharer) stopServing() {

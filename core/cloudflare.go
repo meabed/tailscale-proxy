@@ -775,12 +775,14 @@ func (c *cloudflareShare) sync(ctx context.Context, cfg Config, machine, routerA
 		c.zoneName, c.zoneID, c.account, c.accName = zone.Name, zone.ID, zone.Account.ID, zone.Account.Name
 		c.tunnel, c.ingressAt, c.token = cfTunnel{}, "", ""
 	}
-	if time.Since(c.tokenAt) > time.Hour { // its status and expiry, hourly
+	if auth.Token != "" && time.Since(c.tokenAt) > time.Hour { // a token's status and expiry, hourly (the Global API Key has neither)
 		ti, err := api.verifyToken(ctx, c.account)
 		if err != nil {
 			return err
 		}
 		c.tokenInfo, c.tokenAt = ti, time.Now()
+	} else if auth.Token == "" {
+		c.tokenInfo = tokenInfo{}
 	}
 	name := "tsp-" + machine
 	if c.tunnel.ID != "" && c.tunnel.Name == name { // the one we know: its status (and that it still exists)
