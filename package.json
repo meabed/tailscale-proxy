@@ -1,6 +1,6 @@
 {
   "name": "dev-code-proxy",
-  "version": "4.0.1",
+  "version": "4.2.0",
   "description": "Real HTTPS addresses for local dev servers: a trusted https://<name>.localhost on your machine, and stable links online through Tailscale Funnel/Serve or a Cloudflare Tunnel under your own domain. For webhooks, OAuth callbacks, phones and teammates.",
   "keywords": [
     "tailscale",
@@ -85,12 +85,12 @@
     "semantic-release": "^26.0.1"
   },
   "optionalDependencies": {
-    "dev-code-proxy-darwin-arm64": "4.0.1",
-    "dev-code-proxy-darwin-x64": "4.0.1",
-    "dev-code-proxy-linux-x64": "4.0.1",
-    "dev-code-proxy-linux-arm64": "4.0.1",
-    "dev-code-proxy-win32-x64": "4.0.1",
-    "dev-code-proxy-win32-arm64": "4.0.1"
+    "dev-code-proxy-darwin-arm64": "4.2.0",
+    "dev-code-proxy-darwin-x64": "4.2.0",
+    "dev-code-proxy-linux-x64": "4.2.0",
+    "dev-code-proxy-linux-arm64": "4.2.0",
+    "dev-code-proxy-win32-x64": "4.2.0",
+    "dev-code-proxy-win32-arm64": "4.2.0"
   },
   "packageManager": "bun@1.4.5",
   "engines": {
