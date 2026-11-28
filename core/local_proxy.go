@@ -327,12 +327,17 @@ func newLocalServer(dir string) (*localServer, error) {
 	return &localServer{dir: dir, ca: ca, srv: srv, redirect: rd, metrics: m, watcher: w, sharer: newSharer(execRunner{}), opts: opts}, nil
 }
 
-// reload reads config.json again and looks for dev servers now (tsp reload).
+// reload reads config.json again, looks for dev servers now and syncs sharing
+// online with Cloudflare (tsp reload).
 func (ls *localServer) reload() {
 	ls.opts.reload()
 	ls.opts.get()
 	if ls.watcher.on() {
 		ls.watcher.scan()
+	}
+	ls.sharer.resync()
+	if startSharing {
+		ls.sharer.look()
 	}
 }
 

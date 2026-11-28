@@ -24,8 +24,8 @@ import (
 //	Cargo.toml                   [package.metadata.tsp]
 //	composer.json                "extra": { "tsp": { … } }
 //
-// One resolver serves the local names (the proxy's watcher), `tsp start`, `tsp
-// list`, `tsp status` and `tsp run`.
+// One resolver serves the local names (the proxy's watcher), sharing online, `tsp
+// start` and `tsp run`.
 
 // projectConfig is a project's tsp settings; every field is optional.
 type projectConfig struct {

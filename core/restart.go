@@ -107,7 +107,7 @@ func cmdReload(argv []string) int {
 		fmt.Fprintln(os.Stderr, "✗ tsp reload:", err)
 		return 1
 	}
-	fmt.Printf("✓ reloaded: settings read again, %s found now (tsp routes lists them%s)\n", plural(n, "dev server"), boardNote(", and %s"))
+	fmt.Printf("✓ reloaded: settings read again, %s found now (tsp ls lists them%s)\n", plural(n, "dev server"), boardNote(", and %s"))
 	return 0
 }
 

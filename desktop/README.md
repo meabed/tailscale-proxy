@@ -13,14 +13,22 @@ the CLI module stays dependency-free; it imports `core` through a local `replace
 
 ## The menu
 
-- **Sharing online:** a status row with a coloured dot, the machine's address (click copies it), **Start / Stop
-  Sharing**, and **Share With** (Funnel, a public link, or Serve, your tailnet only).
-- **Online:** each shared app (name, port, CPU, memory) with a submenu in three sections: **Open** (its Tailscale
-  link, `.localhost` name, `127.0.0.1:<port>`), **Copy** (each link, all details) and **Process** (runtime, pid, CPU,
-  memory, processes, uptime, folder: readable rows, a click copies the line or opens the folder), then **Stop…**.
-- **This Mac:** each `https://<name>.localhost` app the same way; its Tailscale link shows before sharing, marked
-  *once shared*. An app whose process exited shows as such until the proxy drops it. Notes say why the list may be
-  short. **Open Dashboard**, **Rescan Now** (`tsp reload`) and **Restart Local Proxy** (`tsp restart`).
+- **Sharing online:** one row per provider (Tailscale, Cloudflare) with a coloured status dot and a submenu: the base
+  URL (click copies it), the detail (the Cloudflare tunnel's health), the problem with its **Fix** (open the page or
+  copy the command), **Anyone with the Link (Funnel)** / **My Tailnet Only (Serve)** for Tailscale, turn the provider
+  on or off, Cloudflare's **Set Up** (copies `tsp share cloudflare on --zone example.com --env-file .env`), its
+  credentials, zone, DNS records and last sync with **Sync Now**, **Delete Tunnel and DNS Records…** and **Forget
+  Credentials…** once it is off, **Check Links…** (DNS, certificate, status of every link), and **Help: How … Sharing
+  Works** (the provider's docs section).
+- **This Mac:** each `https://<name>.localhost` app (name, port, CPU, memory) with a submenu in three sections:
+  **Open** (its `.localhost` name, Tailscale and Cloudflare links, `127.0.0.1:<port>`), **Copy** (Local URL, Tailscale
+  Link, Cloudflare Link, All Details) and **Process** (runtime, pid, CPU, memory, processes, uptime, folder: readable
+  rows, a click copies the line or opens the folder), then **Stop…**. A link whose provider is not online yet is marked
+  *not online*, and clicking it offers to turn that provider on. An app whose process exited shows as such until the
+  proxy drops it. Notes say why the list may be short. **Open Dashboard**, **Rescan Now** (`tsp reload`) and **Restart
+  Local Proxy** (`tsp restart`).
+- **Online:** only with no local HTTPS proxy on the machine: each app the app itself shares through Tailscale, the
+  same way.
 - **Settings:** every config key, grouped (finding dev servers, sharing online, `https://*.localhost`, the app), as
   checkboxes and choices; **Edit Config File…** for values outside the presets.
 - **Check for Updates…** (the app's own `desktop-latest` release), Documentation, About, Quit.
@@ -42,9 +50,10 @@ links). From this directory:
 go build -o tsp-app . && ./tsp-app
 ```
 
-Sharing online is the `share` setting (on by default): the local HTTPS proxy shares, and the menu shows its state and
-turns it on or off. With no proxy on the machine, the app shares by itself (`core.Controller`) while it runs, retrying
-a failed start every minute. `tsp doctor` checks the Tailscale side.
+Sharing online is the `tailscale` (on by default) and `cloudflare` (off) settings: the local HTTPS proxy shares, and
+the menu shows each provider's state (`core` sharing status, the same as `tsp share`) and turns it on or off. With no
+proxy on the machine, the app shares Tailscale by itself (`core.Controller`) while it runs, retrying a failed start
+every minute; Cloudflare needs the proxy. `tsp doctor` checks both providers.
 
 ## Release builds
 
@@ -62,7 +71,7 @@ Builds are **unsigned**: code-signing and notarization (macOS) and an Authentico
 | --- | --- |
 | `main.go` | App setup, the refresh loop, sharing on/off, saving settings |
 | `menu.go` | Rows as data → the native menu, updated in place when only text and state change |
-| `view.go` | What the menu shows: sharing, online apps, this machine's apps |
+| `view.go` | What the menu shows: sharing per provider, online apps, this machine's apps with every link |
 | `settings.go` | The Settings submenu: every config key, presets, runtimes |
 | `stop.go` | Stop confirmation and result alerts, update and About alerts |
 | `update.go` | The app's update check against the `desktop-latest` release |

@@ -5,12 +5,13 @@
 [![docs](https://img.shields.io/badge/docs-tailscaleproxy.vercel.app-blue)](https://tailscaleproxy.vercel.app)
 
 Real HTTPS addresses for your local dev servers. On your machine, each app gets a trusted
-`https://<name>.localhost`; online, each dev server gets a link through Tailscale that stays the same, for
-webhooks, OAuth callbacks, your phone and your teammates.
+`https://<name>.localhost`; online, each dev server gets a link through Tailscale, and through Cloudflare under
+your own domain, that stays the same, for webhooks, OAuth callbacks, your phone and your teammates.
 
 ```
-https://api.acme.localhost                          → your app, only from this machine   (found by itself)
-https://bigfoot.tail1234.ts.net/api/webhooks/stripe → the same app, from anywhere        (tsp)
+https://api.acme.localhost                           → your app, only from this machine   (found by itself)
+https://bigfoot.tail1234.ts.net/api/webhooks/stripe  → the same app, from anywhere        (Tailscale, on by default)
+https://api-acme-bigfoot.example.com/webhooks/stripe → the same app, from anywhere        (Cloudflare: tsp share)
 ```
 
 **Docs: https://tailscaleproxy.vercel.app** · for coding agents: [llms-full.txt](https://tailscaleproxy.vercel.app/llms-full.txt)
@@ -30,7 +31,11 @@ macOS, Linux, Windows and WSL, on amd64 and arm64. There is also a
 ```bash
 tsp service install     # once per machine: https://*.localhost from boot (your password once)
 tsp run                 # in an app folder: serves it at https://<name>.localhost
-tsp                     # what is shared online: on by default, every dev server (tsp configure --private: tailnet only)
+tsp ls                  # every app with each link: local, tailscale, cloudflare (grep-friendly, --json)
+tsp url api --tailscale # just one URL: curl $(tsp url api --cloudflare)
+tsp share               # each provider online, or the problem and its fix (Tailscale is on by default)
+tsp share cloudflare on --zone example.com --env-file .env   # links under your own domain
+tsp share --check       # open every link from the outside: DNS, certificate, status
 tsp doctor              # check everything; each ✗ comes with the command that fixes it
 tsp stats               # how the proxies run: health, requests per name, p50/p95
 tsp uninstall           # remove everything tsp set up
@@ -70,7 +75,7 @@ Everything tsp keeps is in `~/.tsp`.
 | --- | --- |
 | [Install](https://tailscaleproxy.vercel.app/installation) | Set up local HTTPS and Tailscale |
 | [Local HTTPS names](https://tailscaleproxy.vercel.app/local-https) | `tsp run`, certificates, the boot service |
-| [Share online](https://tailscaleproxy.vercel.app/share) | Funnel or Serve, what gets found, what your app sees |
+| [Share online](https://tailscaleproxy.vercel.app/share) | Tailscale (Funnel or Serve) and Cloudflare, what gets found, what your app sees |
 | [Webhooks & OAuth callbacks](https://tailscaleproxy.vercel.app/webhooks) | Stripe, GitHub, Slack, sign-in redirects |
 | [Use with AI agents](https://tailscaleproxy.vercel.app/agents) | A prompt and an AGENTS.md section |
 | [Commands](https://tailscaleproxy.vercel.app/commands) | Every command and flag |

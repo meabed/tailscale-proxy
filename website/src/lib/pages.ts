@@ -13,7 +13,7 @@ export const pageGroups = [
     title: 'Workflows',
     pages: [
       { path: '/local-https', title: 'Local HTTPS names', summary: 'tsp run: https://<name>.localhost for an app on this machine, with a trusted certificate.' },
-      { path: '/share', title: 'Share online', summary: 'tsp: one stable https://<machine>.<tailnet>.ts.net/<project>/ URL per dev server, public (Funnel) or tailnet-only (Serve).' },
+      { path: '/share', title: 'Share online', summary: 'tsp share: one stable URL per dev server through Tailscale (public Funnel or tailnet-only Serve) and Cloudflare (your own domain).' },
       { path: '/webhooks', title: 'Webhooks & OAuth callbacks', summary: 'Point Stripe, GitHub, Slack or an OAuth provider at your laptop once, at a URL that stays the same.' },
       { path: '/agents', title: 'Use with AI agents', summary: 'A prompt and an AGENTS.md section that teach a coding agent to run and share apps with tsp.' },
       { path: '/desktop', title: 'Desktop app', summary: 'The menu-bar app: the same sharing without a terminal.' },

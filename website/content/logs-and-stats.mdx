@@ -28,7 +28,8 @@ P50, P95 and P99 are the time to the first byte of your app's answer: half, 95% 
 that fast. **Failed** counts requests that never reached the app (it was down or not listening on `$PORT`). Names
 that don't exist are counted together as `(unknown)`.
 
-`tsp status` shows the same numbers for the online side: requests per project in the last hour.
+When sharing online runs, `tsp stats` adds the same table for the online side: requests per project through the
+Tailscale and Cloudflare links.
 
 ## What happened
 
@@ -46,7 +47,9 @@ Nov 28 11:03:55  WARN   worker      request  method=GET  ms=2410  name=api.acme 
 ```
 
 Events: starts and stops, live updates and rollbacks, update checks, and requests that failed, answered 5xx or took
-over 2 seconds. To log every request while you chase a problem, then go back:
+over 2 seconds. Sharing online logs its steps and problems too, such as `tailscale: not online`, `cloudflare: tunnel
+created`, `cloudflare: DNS record added`, `cloudflare: cloudflared installed`, `cloudflare: connector started` and
+`cloudflare: tunnel healthy`. To log every request while you chase a problem, then go back:
 
 ```bash
 tsp configure --local-request-log=all      # errors is the default; off logs none
@@ -59,6 +62,7 @@ tsp configure --local-request-log=errors
 | --- | --- | --- |
 | `~/.tsp/logs/proxy.jsonl` | events, one JSON object a line | 5 MB, three files |
 | `~/.tsp/logs/stats.jsonl` | a summary per name each minute with traffic | 5 MB, three files |
+| `~/.tsp/logs/cloudflared.log` | the Cloudflare connector's own output, while Cloudflare sharing is on | 8 MB, emptied when the connector starts past that |
 | `/var/log/tailscale-proxy.log` (macOS) | the boot service's own output | until you delete it |
 | `journalctl -u tailscale-proxy` (Linux) | the same | the journal's settings |
 

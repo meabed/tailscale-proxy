@@ -37,15 +37,14 @@ cd ~/acme/web && npm run dev          # Vite on 5173, as always
 ```
 
 ```
-$ tsp routes
-NAME                                         FROM   PORT   FOLDER
-https://web.localhost                        found  5173   ~/acme/web (node)
-  online: https://laptop.tail1234.ts.net/web/ (public link)
-Live, with requests per name: https://tsp.localhost
+$ tsp ls
+NAME  PORT   PROVIDER    STATE        URL
+web   5173   local       up           https://web.localhost
+web   5173   tailscale   online       https://laptop.tail1234.ts.net/web/
 ```
 
-The `online:` line is the same app's Tailscale link: sharing online is on by default; see
-[Its Tailscale link](#its-tailscale-link).
+The `tailscale` line is the same app's link online: sharing online is on by default; see
+[Its links online](#its-links-online).
 
 No script changes, and nobody else on the project needs tsp. The local proxy looks for dev servers in your port range
 (the one in [Configuration](/configuration), plus 4000–4999) and gives each the name of its project folder. It looks
@@ -102,14 +101,14 @@ folder wins.
 | --- | --- | --- |
 | `name` | the folder's name | the app's address, `https://<name>.localhost` |
 | `port` | the lowest port | which listener is the app, when the project runs several servers |
-| `share` | your global mode | online with `tsp`: `"public"`, `"private"` (your tailnet only) or `false` (never) |
+| `share` | your global mode | online: `"public"`, `"private"` (Tailscale on your tailnet only, never Cloudflare) or `false` (neither provider) |
 | `path` | the name's first label | the app's path online, `https://<machine>.ts.net/<path>/` |
 | `enabled` | `true` | `false` keeps tsp away from the project entirely |
 | `script` | none | for `tsp run` only (below) |
 
 tsp reads a config file only if you own it and nobody else can write it, and never looks above your home folder or
 inside a folder everyone can write, such as `/tmp`. A file it refuses or can't parse leaves the project out (nothing
-falls back to defaults), and `tsp doctor`, `tsp routes` and the dashboard say which file and the command that fixes
+falls back to defaults), and `tsp doctor`, `tsp ls` and the dashboard say which file and the command that fixes
 it. To turn discovery off: `tsp configure --discover=false`.
 
 The app receives the request with its own name as the host (`Host: web.acme.localhost`) and `X-Forwarded-Proto:
@@ -218,25 +217,28 @@ sets `PORT` and `HOST`; several arguments run as they are, for servers that read
 A `tsp run` name wins over a found one. `tsp run --force` takes a name over from another terminal; `TSP=0 npm run dev`
 runs the `dev:app` script as it is, without tsp. The name `tsp` is reserved for the dashboard.
 
-## Its Tailscale link
+## Its links online
 
 The `.localhost` name is for this machine. The same app is also online, for a phone, a teammate's laptop or a webhook:
-sharing is on by default, through Tailscale Funnel (anyone with a link; `tsp configure --private` for your tailnet
-only, through Serve), and the proxy keeps it on after reboots ([Share online](/share)). Each app has a link like
-`https://laptop.tail1234.ts.net/web/`, the same every time, and tsp shows it next to the local name everywhere, with a
-way to copy it:
+sharing is on by default, through Tailscale Funnel (anyone with a link; `tsp share tailscale on --tailnet` for your
+tailnet only, through Serve), and through Cloudflare once you turn it on, and the proxy keeps it on after reboots
+([Share online](/share)). Each app has a link like `https://laptop.tail1234.ts.net/web/` (and
+`https://web-laptop.example.com` through Cloudflare), the same every time, and tsp shows it next to the local name
+everywhere, with a way to copy it:
 
-- The dashboard shows it under each name, tagged **public** or **tailnet**, with a **Copy** button; the banner above
-  the table says whether Funnel or Serve shares them, or how to start.
-- `tsp routes` prints it under the name (`online: … (public link)`), and `tsp routes --json` has it as
-  `online: {url, public, shared}`.
-- The [desktop app](/desktop)'s menu opens it from each app's **Open** section and copies it from **Copy**.
+- The dashboard shows a row per provider under each name, tagged **local**, **tailscale** or **cloudflare**, with a
+  **Copy** button; the banner above the table has one row per provider: online, not online with the fix and a help
+  link, or off with the command that turns it on (and Copy).
+- `tsp ls` prints a line per app and link, and `tsp ls --json` has each as `{name, port, pid, source, dir,
+  provider, url, state, public}`; `tsp url web --tailscale` prints just one.
+- The [desktop app](/desktop)'s menu opens each from the app's **Open** section and copies it from **Copy**.
 
-While sharing is off or not online yet, tsp still shows each app's link, greyed with a dashed tag and not clickable
-(`shared: false`, and `once you run tsp` in `tsp routes`): it opens nothing until it is online (the address has no DNS
-record), and the banner says why and how to fix it. It needs Tailscale signed in, a port inside the configured range, and a project that does not say
-`"share": false`. A project whose config says `"share": "private"` stays tailnet-only even under Funnel, and its link
-says so. The share writes what it puts online to `~/.tsp/online.json` after every scan and removes it when it stops.
+While a provider is off or not online yet, tsp still shows each app's link, greyed with a dashed tag and not clickable
+(`shared: false` in `/api/status`, `not shared` in `tsp ls`): it opens nothing until it is online (the address has no
+DNS record), and the banner says why and how to fix it. Tailscale needs to be signed in, the port inside the configured
+range, and the project must not say `"share": false`. A project whose config says `"share": "private"` stays
+tailnet-only even under Funnel, and off Cloudflare. The share writes what it puts online to `~/.tsp/online.json`, per
+provider, after every look and removes it when it stops.
 
 ## Restart or reload
 
@@ -252,14 +254,16 @@ tsp restart    # a fresh copy of the proxy takes over, as a live update does
 until it serves, then hands over and lets the old one finish its requests. If the new copy does not start, the old one
 keeps serving and the error says why. The boot service's supervisor answers it from launcher revision 4 (tsp 1.21.1):
 one installed earlier says so, and `tsp service install` updates it once (it asks for your password; `tsp doctor`
-notes it). Sharing online restarts with it, and its Tailscale entry stays in place throughout.
+notes it). Sharing online restarts with it; its Tailscale entry and Cloudflare tunnel stay in place throughout.
 
 ## The dashboard
 
-`https://tsp.localhost` shows what runs (how each was started, port, folder, uptime, its Tailscale link while shared), the CPU and memory of each app
+`https://tsp.localhost` shows what runs (how each was started, port, folder, uptime, its links online per provider), the CPU and memory of each app
 with every process it started (macOS, Linux), requests, failures and p50/p95 per name, the proxy's version, live updates and set-aside releases, discovery and update status, and any config file
 it skipped, with how to fix it. It updates itself every few seconds and is reachable only from this machine. The same
-data as JSON for scripts and agents: `https://tsp.localhost/api/status`. It is on by default; `tsp configure
+data as JSON for scripts and agents: `https://tsp.localhost/api/status` (sharing per provider in
+`proxy.sharing.tailscale` and `proxy.sharing.cloudflare`, each app's links in `links.tailscale` and
+`links.cloudflare`: `{url, public, shared}`). It is on by default; `tsp configure
 --dashboard=false` turns it off, and `tsp.localhost` then answers like any name nothing serves.
 
 ## Stop an app

@@ -6,6 +6,7 @@ tsp is one binary with two halves. Set up the half you need, or both: they don't
 | --- | --- | --- |
 | `https://<name>.localhost` on this machine | [Local HTTPS](#2-local-https-once-per-machine) | one command, your password once per machine |
 | A link that works from anywhere (webhooks, callbacks, sharing) | [Tailscale](#3-tailscale-for-online-links) | a free Tailscale account, two switches in its admin console |
+| A public link under your own domain | [Cloudflare](/share#cloudflare) | a domain on Cloudflare, an API token, one `tsp share cloudflare on` |
 
 ## 1. Install tsp
 
@@ -94,7 +95,7 @@ Two switches in the [admin console](https://login.tailscale.com/admin), once per
 
 <Callout type="info">
   Links only for your own devices and teammates on your Tailscale network don't need step 2: use
-  `tsp configure --private`.
+  `tsp share tailscale on --tailnet`.
 </Callout>
 
 Check both halves at once:
@@ -109,7 +110,9 @@ Sharing online (https://<machine>.<tailnet>.ts.net/<project>/, through Tailscale
 ✓ tailscale up
 ✓ funnel enabled
 ✓ service discovery  (6 service(s) in 3000-6000)
-✓ sharing online (Funnel, anyone with a link) at https://bigfoot.tail1234.ts.net/: 6 apps
+✓ tailscale: online at https://bigfoot.tail1234.ts.net, anyone with a link (6 apps)
+✓ cloudflare: off
+    note: tsp share cloudflare on --zone example.com turns it on
 
 Local HTTPS names (https://<name>.localhost: every dev server found, and tsp run apps)
 ✓ boot service /Library/LaunchDaemons/com.meabed.tailscale-proxy.plist
@@ -125,7 +128,8 @@ Every app with both links: https://tsp.localhost
 ```
 
 Each ✗ is followed by the command that fixes it (a page for what only Tailscale's admin console changes), and the
-last line says which half is ready. Sharing online is on by default: [Share online](/share).
+last line says which half is ready. Each sharing provider gets one line: online, not online with its fix, or off with
+the command that turns it on. Sharing online is on by default: [Share online](/share).
 
 ## Updates
 

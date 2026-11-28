@@ -8,9 +8,12 @@ use). Flags always override the config for a single run; the file is the source
 of defaults, and a bare `tsp` runs `start` with it.
 
 ```bash
-tsp configure --ports 3000-9000 --runtimes node,bun,python --private
-tsp                       # uses the saved config
+tsp configure --ports 3000-9000 --runtimes node,bun,python
+tsp share tailscale on --tailnet   # sharing settings: tsp share (Share online)
 ```
+
+Sharing online is set with `tsp share`, which saves the same file and waits for the local HTTPS proxy to apply it
+([Share online](/share)).
 
 Each run takes the built-in defaults, then the file, then the flags you pass, so a flag always wins for that run.
 
@@ -21,11 +24,15 @@ Each run takes the built-in defaults, then the file, then the flags you pass, so
   "ports": "3000-6000",
   "all": false,
   "runtimes": "",
+  "tailscale": true,
   "private": false,
+  "httpsPort": 443,
+  "cloudflare": false,
+  "cloudflareZone": "",
+  "cloudflareHost": "{app}-{machine}",
   "bind": "127.0.0.1",
   "port": 18443,
   "interval": 20,
-  "httpsPort": 443,
   "logRequests": true,
   "deregisterCycles": 5,
   "forwardHost": false,
@@ -45,17 +52,21 @@ Each run takes the built-in defaults, then the file, then the flags you pass, so
 | `ports` | Port range (`"3000-6000"`) or a single port (`"4000"`) to scan |
 | `all` | Include every listener, not just known web runtimes |
 | `runtimes` | Comma-separated allow-list, e.g. `"node,bun,python"` (empty = all known) |
-| `share` | Share every dev server online, through the local HTTPS proxy, after reboots too (default on) |
-| `private` | Share through Tailscale Serve (your tailnet only) instead of Funnel |
+| `tailscale` | Share every dev server online through Tailscale, from the local HTTPS proxy, after reboots too (default on; `tsp share tailscale on\|off`) |
+| `private` | Tailscale: Serve (your tailnet only) instead of Funnel (`tsp share tailscale on --tailnet`; `--public` turns it back) |
+| `httpsPort` | Tailscale: the links' HTTPS port (Funnel: 443 / 8443 / 10000). Default 443 |
+| `cloudflare` | Share every dev server online through a Cloudflare Tunnel (default off; `tsp share cloudflare on --zone …`) |
+| `cloudflareZone` | Cloudflare: the domain the links are under, a zone in your account, e.g. `example.com` |
+| `cloudflareHost` | Cloudflare: each app's hostname under the zone (default `{app}-{machine}`): `{app}` is the app's local name with dots as dashes, `{machine}` this machine's Tailscale or host name. One subdomain level is covered by Cloudflare's free Universal SSL; `{app}.{machine}` needs Advanced Certificate Manager or Total TLS |
 | `bind` | Proxy listen address (`0.0.0.0` to reach it from containers/LAN) |
-| `port` | Local proxy HTTP port |
+| `port` | The routing proxy's HTTP port (Tailscale forwards to it); the Cloudflare tunnel's host router listens on the next one (default 18443 and 18444) |
 | `interval` | Re-scan period, seconds |
-| `httpsPort` | Public/tailnet HTTPS port (Funnel: 443 / 8443 / 10000). Default 443 |
 | `logRequests` | Log each proxied request |
 | `deregisterCycles` | Consecutive missing scans before a service is removed |
 | `forwardHost` | Forward the public host to apps (`X-Forwarded-Host`/`-Proto`) |
 | `matchSeparators` | Treat `-` and `_` as interchangeable in the path slug, so `/module-api/` and `/module_api/` both route (default on) |
 | `docker` | Also discover Docker containers via the local Docker API (read-only, over `/var/run/docker.sock`) |
+| `acceptDns` | `""` leaves Tailscale DNS alone; `"true"`/`"false"` runs `tailscale set --accept-dns` on start |
 | `autoUpdate` | The local HTTPS proxy installs new releases itself, checksum-verified, and the CLI says once a day when one is out (default on; `TSP_NO_UPDATE=1` or `CI` turns both off) |
 | `discover` | The local HTTPS proxy finds dev servers and names them, with no `tsp run` (default on). Each project's own settings live in its config: [Pick the name](/local-https#pick-the-name) |
 | `localDashboard` | `https://tsp.localhost` is the dashboard: what runs, CPU, memory, requests, a Stop per app (default on; `tsp configure --dashboard=false` turns it off) |
@@ -63,9 +74,8 @@ Each run takes the built-in defaults, then the file, then the flags you pass, so
 | `localRequestLog` | What the local HTTPS proxy logs per request: `"errors"` (failed, 5xx, over 2 s; the default), `"all"` or `"off"` ([Logs and stats](/logs-and-stats)) |
 
 The local HTTPS proxy reads `discover`, `localDashboard`, `localCatchAll` and `localRequestLog` as they change (within a
-second), and `ports`, `runtimes`, `all` and `docker` on its next scan: no restart. A running `tsp` reads its settings
+second), the sharing settings within seconds, and `ports`, `runtimes`, `all` and `docker` on its next scan: no restart. A running `tsp` reads its settings
 when it starts; the desktop app restarts its sharing when you change one in its menu.
-| `acceptDns` | `""` leaves Tailscale DNS alone; `"true"`/`"false"` runs `tailscale set --accept-dns` on start |
 
 ## Host header behavior
 
@@ -90,10 +100,13 @@ Everything tsp keeps is in `~/.tsp`; `tsp uninstall` removes it.
 | Path | What |
 | --- | --- |
 | `config.json` | the settings on this page |
+| `cloudflare.json` | what tsp made in Cloudflare and how it last saw it: zone, tunnel and its health, DNS records, credentials, last sync and error |
+| `secrets.json` | the Cloudflare credentials that work (`cloudflareToken`, or `cloudflareKey` with `cloudflareEmail`), readable only by you; `CLOUDFLARE_API_TOKEN` (or `CLOUDFLARE_API_KEY` with `CLOUDFLARE_EMAIL`) in the environment overrides it |
+| `tools/` | `cloudflared`, when it is not on your `PATH` (downloaded and checksum-verified) |
 | `ca/` | the local certificate authority (`ca.pem`, and its key readable only by you) |
 | `routes/` | one file per running `tsp run` name |
 | `bin/` | the tsp releases the local proxy runs, and `state.json` (which one serves, which were set aside) |
-| `logs/` | `proxy.jsonl` events and `stats.jsonl` summaries ([Logs and stats](/logs-and-stats)) |
+| `logs/` | `proxy.jsonl` events, `stats.jsonl` summaries ([Logs and stats](/logs-and-stats)) and `cloudflared.log` |
 | `run/` | the socket a running proxy answers `tsp stats` on |
 | `proxy.json`, `update.json` | the running proxy's address and the last release check |
-| `online.json` | what is shared online now (by the proxy, a terminal `tsp start` or the desktop app), or why it is not |
+| `online.json` | what is shared online now, per provider (by the proxy, a terminal `tsp start` or the desktop app), or why it is not |

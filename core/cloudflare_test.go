@@ -241,3 +241,36 @@ func TestCloudflareHostHandler_routesByHostnameAndListsNothing(t *testing.T) {
 		t.Errorf("unknown host: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestShareStatus_cloudflareCredentialsStateAndForget(t *testing.T) {
+	home, _ := isolate(t)
+	t.Setenv("CLOUDFLARE_API_TOKEN", "")
+	t.Setenv("CLOUDFLARE_API_KEY", "")
+	dir := filepath.Join(home, stateDirName)
+	_ = os.MkdirAll(dir, 0o755)
+	cfg := defaultConfig()
+	cfg.Cloudflare, cfg.CloudflareZone = true, "tag.ai"
+	_, _ = SaveConfig(cfg)
+
+	cf := readShareStatus(dir).Cloudflare
+	if cf.Credentials != "missing" || cf.Online || cf.Fix == "" || cf.Docs != docsCloudflareToken {
+		t.Errorf("no credentials: %+v", cf)
+	}
+
+	_ = saveSecrets(dir, secrets{CloudflareKey: "k", CloudflareEmail: "me@x"})
+	saveCloudflareState(dir, cloudflareState{Zone: "tag.ai", Tunnel: "tsp-box", TunnelID: "t1", Status: "healthy", Connections: 4, Records: []string{"web-box.tag.ai"}})
+	cf = readShareStatus(dir).Cloudflare
+	if !strings.HasPrefix(cf.Credentials, "Global API Key of me@x, saved") || cf.Tunnel != "tsp-box: healthy, 4 connections" || len(cf.Records) != 1 {
+		t.Errorf("saved state: %+v", cf)
+	}
+
+	if err := ForgetCloudflare(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(secretsPath(dir)); !os.IsNotExist(err) {
+		t.Error("forget left secrets.json")
+	}
+	if readShareStatus(dir).Cloudflare.Credentials != "missing" {
+		t.Error("forgotten credentials still count")
+	}
+}

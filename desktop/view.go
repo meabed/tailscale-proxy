@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/meabed/tailscale-proxy/core"
 )
@@ -68,6 +69,16 @@ func (u *ui) sharingRows(pv []core.Provider, cfg core.Config, health core.Tailsc
 		if p.Detail != "" {
 			sub = append(sub, info(p.Detail))
 		}
+		if p.Name == "cloudflare" && (p.On || p.Zone != "") {
+			sub = append(sub, info("Credentials: "+clip(p.Credentials, 60)).withTip(p.Credentials))
+			if p.Zone != "" {
+				synced := ""
+				if !p.SyncedAt.IsZero() {
+					synced = " · synced " + time.Since(p.SyncedAt).Round(time.Second).String() + " ago"
+				}
+				sub = append(sub, info("Zone "+p.Zone+" · "+plural(p.Records, "DNS record")+synced))
+			}
+		}
 		if p.On && !p.Online && p.Problem != "" {
 			sub = append(sub, info(clip(p.Problem, 70)).withTip(p.Problem))
 			fix := p.Fix
@@ -90,12 +101,25 @@ func (u *ui) sharingRows(pv []core.Provider, cfg core.Config, health core.Tailsc
 				action("Turn Tailscale Sharing Off", func() { u.setProvider(name, false) }).withTip("Removes tsp's Funnel entry: the links stop working"),
 			)
 		case p.On:
-			sub = append(sub, action("Turn Cloudflare Sharing Off", func() { u.setProvider(name, false) }).withTip("Stops the tunnel's connector; its DNS records stay"))
+			sub = append(sub,
+				action("Sync Now", u.reload).withTip("tsp share cloudflare sync: the tunnel, a DNS record per app, the connector, now"),
+				line(),
+				action("Turn Cloudflare Sharing Off", func() { u.setProvider(name, false) }).withTip("Stops the tunnel's connector; its DNS records stay"),
+			)
 		case p.Name == "cloudflare" && cfg.CloudflareZone == "":
 			setup := "tsp share cloudflare on --zone example.com --env-file .env"
 			sub = append(sub, action("Set Up: Copy “"+setup+"”", func() { u.copy(setup) }).withTip("Run it in a terminal once: it checks the credentials, saves them and brings the tunnel up"))
 		default:
 			sub = append(sub, action("Turn "+title+" Sharing On", func() { u.setProvider(name, true) }))
+		}
+		if p.On && p.Online {
+			sub = append(sub, action("Check Links…", u.checkLinks).withTip("tsp share --check: open every link from the outside: DNS, certificate, answer"))
+		}
+		if p.Name == "cloudflare" && !p.On && p.Zone != "" {
+			sub = append(sub,
+				action("Delete Tunnel and DNS Records…", u.purgeCloudflare).withTip("tsp share cloudflare off --purge"),
+				action("Forget Credentials…", u.forgetCloudflare).withTip("tsp share cloudflare off --forget"),
+			)
 		}
 		docs := p.Docs
 		if docs == "" {

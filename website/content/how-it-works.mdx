@@ -1,7 +1,8 @@
 # How it works
 
-tsp is two independent pieces that end at the same app: a local HTTPS proxy for `*.localhost` names, and a
-path-routing proxy behind one Tailscale entry for online links.
+tsp is two independent pieces that end at the same app: a local HTTPS proxy for `*.localhost` names, and the online
+links: a path-routing proxy behind one Tailscale entry, and, when you turn it on, a host router behind a Cloudflare
+Tunnel.
 
 <RequestFlow />
 
@@ -111,9 +112,9 @@ sequenceDiagram
             W->>Ts: funnel | serve --bg 18443
         end
         W->>W: discover every --interval → RouteStore.refresh (debounced)
-        W->>W: online.json: links, or the problem and its fix
+        W->>W: online.json: links per provider, or the problem and its fix
     end
-    Note over W,Ts: tsp configure --share=false
+    Note over W,Ts: tsp share tailscale off
     W->>Ts: remove tsp's entry (only if it points at tsp)
 ```
 
@@ -125,3 +126,34 @@ sequenceDiagram
   `tailscale serve|funnel reset` runs before exit — never leaving a Funnel pointing at a dead port.
 - A single bounded `http.Transport` keeps connections to dev servers from
   accumulating.
+
+## Online: Cloudflare
+
+```mermaid
+flowchart LR
+    C["Caller<br/>internet"]
+    C -->|"https://web-bigfoot.example.com/foo"| CF["Cloudflare edge<br/>TLS · proxied CNAME"]
+    CF -->|"tunnel tsp-bigfoot"| CD
+    subgraph machine["your machine"]
+        direction TB
+        CD["cloudflared<br/>connector"]
+        R["tsp host router<br/>127.0.0.1:18444"]
+        D1["127.0.0.1:4983<br/>web · bun"]
+        CD -->|plain HTTP| R
+        R -->|"hostname → app<br/>Host → localhost:4983"| D1
+    end
+```
+
+With `cloudflare` on, the local HTTPS proxy keeps three things in place, next to the Tailscale entry:
+
+- **A tunnel** named `tsp-<machine>`, managed from Cloudflare's side. Its one ingress rule sends everything to tsp's
+  host router on `127.0.0.1:<port+1>`, which picks the app by hostname and presents the request as a local one, path
+  unchanged.
+- **One proxied CNAME per app**, `<app>-<machine>.<zone>` → `<tunnel-id>.cfargotunnel.com`, with the comment
+  `tsp <machine>`. tsp deletes only records that point at its own tunnel and refuses a hostname that already has a
+  record it did not make.
+- **The connector**, `cloudflared`, started with the tunnel's token in its environment and restarted when it exits.
+
+The tunnel, its ingress and DNS are checked every 5 minutes and whenever the set of apps changes; the tunnel's health
+every 30 seconds. Turning Cloudflare off stops the connector and keeps the tunnel and DNS, so it comes back fast;
+`tsp share cloudflare off --purge` deletes them. Setup and the token: [Cloudflare](/share#cloudflare).

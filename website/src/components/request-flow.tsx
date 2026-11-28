@@ -210,7 +210,7 @@ export function RequestFlow() {
       </figcaption>
       <p className='sr-only'>
         A browser on your Mac opens https://api.acme.localhost; the tsp proxy on port 443 passes the request to the app on 127.0.0.1:4417. A Stripe webhook, your phone or a teammate opens https://bigfoot.tail1234.ts.net/api/; Tailscale
-        Funnel ends TLS on your Mac and tsp routes /api/ to the same app.
+        Funnel ends TLS on your Mac and tsp sends /api/ to the same app.
       </p>
     </figure>
   );

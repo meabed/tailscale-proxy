@@ -1,8 +1,9 @@
 # Share online
 
-tsp finds the dev servers running on this machine and gives each one a link through Tailscale: public for anyone,
-or private to your Tailscale network. Sharing is on by default and stays on: the local HTTPS proxy runs it from boot,
-next to the `.localhost` names. Each link is the same every time.
+tsp finds the dev servers running on this machine and gives each one a link online, through Tailscale, Cloudflare or
+both. Tailscale is on by default: a link for anyone, or private to your Tailscale network. Cloudflare is off until you
+turn it on: a public link under your own domain. Sharing stays on: the local HTTPS proxy runs it from boot, next to the
+`.localhost` names. Each link is the same every time.
 
 <Address
   reach="online"
@@ -21,41 +22,194 @@ Start your dev servers the way you always do, each from its own project folder. 
 per machine, the same step as the [local HTTPS names](/local-https)), every one of them is online:
 
 ```
-$ tsp
-✓ Sharing online (Tailscale Funnel: anyone with a link) at https://bigfoot.tail1234.ts.net/, by the local HTTPS proxy:
-  https://bigfoot.tail1234.ts.net/web/               → 127.0.0.1:4000
-  https://bigfoot.tail1234.ts.net/api/               → 127.0.0.1:4100
-  https://bigfoot.tail1234.ts.net/docs/              → 127.0.0.1:3001
-It keeps sharing, after a reboot too. tsp configure --private: your tailnet only; --share=false: off.
+$ tsp share
+✓ tailscale   online       https://bigfoot.tail1234.ts.net, anyone with a link (3 apps)
+  cloudflare  off          tsp share cloudflare on --zone example.com turns it on
+Every app with its links: tsp ls, or https://tsp.localhost
 ```
 
-The proxy keeps tsp's Funnel entry in place: after a reboot, a Tailscale restart or a settings change it is put back
-within seconds. A server that starts later is online within a scan (20 seconds by default), and one that restarts
-keeps its link. Each link also shows next to the app's `.localhost` name on [the dashboard](/local-https#the-dashboard),
-in `tsp routes` and in the [desktop app](/desktop), with Copy.
+`tsp share` prints one line per provider: online, not online with the problem, its fix and a help link, or off with
+the command that turns it on. It exits 1 when a provider that is on is not online; `--json` prints the same for
+scripts. A plain `tsp` prints it too.
+
+```
+$ tsp ls
+NAME  PORT   PROVIDER    STATE        URL
+api   4100   local       up           https://api.localhost
+api   4100   tailscale   online       https://bigfoot.tail1234.ts.net/api/
+docs  3001   local       up           https://docs.localhost
+docs  3001   tailscale   online       https://bigfoot.tail1234.ts.net/docs/
+web   4000   local       up           https://web.localhost
+web   4000   tailscale   online       https://bigfoot.tail1234.ts.net/web/
+```
+
+`tsp ls` prints one line per app and link, so `grep` finds what you need; `tsp ls web` keeps the apps whose name,
+folder or URL has `web` in it, and `--json` has every field. For one URL:
 
 ```bash
-tsp configure --private      # your tailnet only (Tailscale Serve)
-tsp configure --share=false  # off: tsp's entry is removed, the links stop working
-tsp configure --share        # on again
+tsp url web                  # the best link: Cloudflare, else Tailscale, else local
+tsp url api --tailscale      # or --local, --cloudflare
+curl $(tsp url api --cloudflare)/health
+tsp open web --tailscale     # in the browser
 ```
 
-When it cannot share, every place that shows the links says why and the one step that fixes it: Tailscale signed out
-(`tailscale up`), Funnel not allowed in your tailnet (the admin page Tailscale names), Serve changes needing root
-(`sudo tailscale set --operator=$USER`), or another Serve entry on the same port. `tsp doctor` checks it too.
+`tsp url` exits 1 when the link is not online yet. A server that starts later is online within a scan (20 seconds by
+default), and one that restarts keeps its link. Each link also shows next to the app's `.localhost` name on
+[the dashboard](/local-https#the-dashboard) and in the [desktop app](/desktop), with Copy.
 
-Without the boot service (Windows, or a machine where you don't install it), `tsp` shares from the terminal while it
-runs: Ctrl-C takes the links down, and `tsp --bg` keeps it running detached (logs in `./tsp.log`). The desktop app
-shares by itself in that case.
+```bash
+tsp share off      # every provider off
+```
 
-## Public or private
+## Tailscale
 
-| | Funnel (the default) | Serve (`tsp configure --private`) |
+On by default. Every app gets `https://<machine>.<tailnet>.ts.net/<project>/`, and the proxy keeps tsp's Funnel entry
+in place: after a reboot, a Tailscale restart or a settings change it is put back within seconds. It needs Tailscale
+signed in on this machine ([Install](/installation#3-tailscale-for-online-links)).
+
+```bash
+tsp share tailscale on --tailnet      # your tailnet only (Tailscale Serve)
+tsp share tailscale on --public       # anyone with a link (Tailscale Funnel, the default)
+tsp share tailscale on --https-port 8443
+tsp share tailscale off               # tsp's entry is removed, the links stop working
+```
+
+| | Funnel (the default, `--public`) | Serve (`--tailnet`) |
 | --- | --- | --- |
 | Who can open the link | anyone on the internet | your devices and people on your Tailscale network |
 | Webhooks from Stripe, GitHub, Slack | yes | no: they are outside your network |
 | Your phone, a teammate | yes | yes, with Tailscale on their device |
+| HTTPS port | 443, 8443 or 10000 | any |
 | Extra setup | Funnel allowed in the admin console ([Install](/installation#3-tailscale-for-online-links)) | none |
+
+Without the boot service (Windows, or a machine where you don't install it), `tsp start` shares Tailscale from the
+terminal while it runs: Ctrl-C takes the links down, and `tsp start --bg` keeps it running detached (logs in
+`./tsp.log`). The desktop app shares by itself in that case. Cloudflare needs the local HTTPS proxy.
+
+## Cloudflare
+
+Off by default. Every app gets a public link under a domain in your Cloudflare account, through a Cloudflare Tunnel:
+nobody needs Tailscale, and the link has no path prefix, so the app sees the same paths as on `localhost`.
+
+```
+https://web-bigfoot.example.com
+         │   │       └ the zone: a domain in your Cloudflare account
+         │   └ this machine's name (its Tailscale name, else its host name)
+         └ the app's local name, dots as dashes (api.acme → api-acme)
+```
+
+Turn it on once, with a token in an env file (or `--token-stdin`):
+
+```
+$ tsp share cloudflare on --zone example.com --env-file .env
+→ checking the API token from .env: zone example.com, its tunnels and DNS…
+✓ API token works: zone example.com (active) in the account Acme
+✓ saved them to /Users/you/.tsp/secrets.json (only you can read it)
+✓ cloudflare on: every app at <app>-bigfoot.example.com (e.g. https://web-bigfoot.example.com)
+→ the local HTTPS proxy sets up the tunnel tsp-bigfoot, a DNS record per app and the connector (tsp logs -f shows each step)…
+  ✓ tunnel tsp-bigfoot: healthy, 4 connections, 3 apps
+→ checking each link from the outside (DNS via 1.1.1.1, the certificate, the answer); new records take up to a minute…
+  ✓ https://api-bigfoot.example.com  200 · certificate Google Trust Services, valid until 2027-02-20
+  ✓ https://docs-bigfoot.example.com  200 · certificate Google Trust Services, valid until 2027-02-20
+  ✓ https://web-bigfoot.example.com  200 · certificate Google Trust Services, valid until 2027-02-20
+✓ tailscale   online       https://bigfoot.tail1234.ts.net, anyone with a link (3 apps)
+✓ cloudflare  online       https://*-bigfoot.example.com, anyone with a link (3 apps)
+Every app with its links: tsp ls, or https://tsp.localhost
+```
+
+Each step goes to stderr, so stdout stays the result. tsp checks the credentials (an API token first, then a Global
+API Key with its email), saves what works to `~/.tsp/secrets.json`, saves the settings, and waits for the local HTTPS
+proxy to bring the tunnel up. Then it opens each link from the outside. Running it again is safe.
+
+What the proxy sets up, and keeps in place:
+
+- **The tunnel** `tsp-<machine>`, managed from Cloudflare's side (no local tunnel config). Its one ingress rule sends
+  everything to tsp's host router on `127.0.0.1:<port+1>` (`18444` with the default `port` 18443), which picks the app
+  by hostname and presents the request as a local one, as the Tailscale path router does.
+- **One DNS record per app:** a proxied CNAME to `<tunnel-id>.cfargotunnel.com`, with the comment `tsp <machine>`. tsp
+  deletes only records that point at its own tunnel, and leaves a hostname alone when someone else already has a record
+  for it (it says which, and the fix).
+- **The connector** `cloudflared`: the one on your `PATH`, else a copy downloaded into `~/.tsp/tools`, checked against
+  the release's SHA-256. Its log is `~/.tsp/logs/cloudflared.log`.
+
+The tunnel and DNS are checked every 5 minutes and whenever the set of apps changes; the tunnel's health every 30
+seconds. `tsp logs` shows each step: `cloudflare: tunnel created`, `DNS record added`, `cloudflared installed`,
+`connector started`, `tunnel healthy`.
+
+```bash
+tsp share cloudflare sync          # sync now instead of within 5 minutes (tsp reload does it too)
+tsp share cloudflare off           # stops the connector; the tunnel and DNS stay, so on again is fast
+tsp share cloudflare on            # on again, with the saved zone and credentials
+tsp share cloudflare off --purge   # also deletes the tunnel and the DNS records tsp made
+tsp share cloudflare off --forget  # also deletes the saved credentials
+tsp share on                       # Tailscale, and Cloudflare when it is set up
+```
+
+What tsp made in Cloudflare and how it last saw it (zone, tunnel and its health, the DNS records, which credentials
+work, when it last synced, the last error) is in `~/.tsp/cloudflare.json`. `tsp share` prints it under the Cloudflare
+line, `tsp share --json` has it, and the dashboard and the desktop app show it.
+
+The hostname comes from `cloudflareHost` (default `{app}-{machine}`; [Configuration](/configuration)). One subdomain
+level, as the default gives, is covered by Cloudflare's free Universal SSL certificate. `{app}.{machine}` puts each app
+two levels deep, which needs Advanced Certificate Manager or Total TLS on the zone:
+
+```bash
+tsp share cloudflare on --zone example.com --host '{app}-{machine}'
+```
+
+Cloudflare links are always public, so a project whose config says `"share": "private"` stays off Cloudflare.
+
+### The Cloudflare token
+
+Create an API token at [dash.cloudflare.com/profile/api-tokens](https://dash.cloudflare.com/profile/api-tokens) with
+two permissions, for the zone the links go under:
+
+| Permission | For |
+| --- | --- |
+| Account › Cloudflare Tunnel › Edit | the tunnel `tsp-<machine>` and its connector token |
+| Zone › DNS › Edit | one CNAME per app |
+
+Put it in an env file and pass it once; tsp keeps it in `~/.tsp/secrets.json`, readable only by you:
+
+```bash
+echo 'CLOUDFLARE_API_TOKEN=…' > .env
+tsp share cloudflare on --zone example.com --env-file .env
+echo "$TOKEN" | tsp share cloudflare on --zone example.com --token-stdin   # or from stdin
+```
+
+The Global API Key works too: `CLOUDFLARE_API_KEY` with `CLOUDFLARE_EMAIL`. `CLOUDFLARE_API_TOKEN` (or the key and
+email) in the environment overrides what is saved.
+
+## Check the links
+
+```
+$ tsp share --check
+✓ https://bigfoot.tail1234.ts.net/api/  200 · certificate Let's Encrypt, valid until 2027-01-14
+✓ https://api-bigfoot.example.com  200 · certificate Google Trust Services, valid until 2027-02-20
+… https://web-bigfoot.example.com  http: answers 530 (the tunnel is not connected yet)
+```
+
+It opens every link online from the outside, the way a browser elsewhere would: DNS asked of 1.1.1.1 (no cache on
+this machine hides a new record), the TLS certificate (who issued it, until when) and the HTTP answer. It exits 1 when
+one fails; `--json` prints each result with the step that failed.
+
+## When a link does not open
+
+`tsp share`, `tsp doctor`, the dashboard and the desktop app say what is wrong and the one step that fixes it.
+
+| Problem | Fix |
+| --- | --- |
+| Tailscale: signed out | `tailscale up` |
+| Tailscale: Funnel not allowed in your tailnet | the admin page Tailscale names ([Install](/installation#3-tailscale-for-online-links)), or `tsp share tailscale on --tailnet` |
+| Tailscale: changing Serve needs root (no operator) | `sudo tailscale set --operator=$USER` |
+| Tailscale: another Serve entry on the same port | free it (`tailscale serve status`, `tailscale serve reset`), or `tsp share tailscale on --https-port 8443` |
+| Cloudflare: credentials refused, or the zone is not visible | a token with [the two permissions](#the-cloudflare-token) for that zone |
+| Cloudflare: a hostname already has a DNS record tsp did not make | change `cloudflareHost` (`tsp share cloudflare on --host …`), or remove that record |
+| Cloudflare: `cloudflared` exits | its log, `~/.tsp/logs/cloudflared.log` |
+| Cloudflare: the link answers 530 or 502 | the tunnel is not connected yet: wait a few seconds, then `tsp share --check` |
+| A port tsp needs is taken (the routing proxy's `port`, or the next one for the tunnel) | `tsp configure --port <free port>` (the tunnel uses the next one) |
+| The local HTTPS proxy is not running | `tsp service install` (Tailscale only: or `tsp start` in a terminal) |
+| A 404 from tsp | no dev server for that project runs: `tsp ls` |
 
 ## What gets found
 
@@ -63,14 +217,14 @@ Dev servers listening in the port range (3000–6000 by default) whose process i
 Python (uvicorn, gunicorn), Ruby, PHP, `go run`, Java, .NET, Elixir, Perl, and Docker-published ports with `--docker`.
 
 ```bash
-tsp list                         # what is (or would be) shared, with its link
+tsp ls                           # what is (or would be) shared, with each link
 tsp configure --ports 3000-9000  # a wider range
 tsp configure --all              # every listener in the range, compiled binaries included
 ```
 
 The project name is the folder that holds the nearest `package.json`, `go.mod`, `pyproject.toml`, `Cargo.toml` or
 `.git`. If one folder runs two servers, the lower port gets `/<project>/` and the other `/<project>-<port>/`, and
-`tsp` prints the map.
+`tsp ls` shows both.
 
 A project can choose its own path and whether it is shared, in the same config that names it locally
 ([Pick the name](/local-https#pick-the-name)):
@@ -79,14 +233,14 @@ A project can choose its own path and whether it is shared, in the same config t
 { "name": "api.acme", "path": "api", "share": "private" }
 ```
 
-`share: "private"` keeps it to your tailnet even while sharing is public: Funnel callers get a 404 and never see it
-listed. `share: false` leaves it out of sharing entirely.
+`share: "private"` keeps it to your tailnet even while Tailscale sharing is public (Funnel callers get a 404 and never
+see it listed), and off Cloudflare. `share: false` leaves it out of both providers.
 
 ## What your app sees
 
-Requests arrive the way they would on localhost: `Host: localhost:<port>`, the `/<project>` prefix removed, so CORS,
-cookies and host allow-lists behave as they do locally. Apps that build absolute URLs from the request (OAuth redirect
-URIs, canonical links) want the public host instead:
+Requests arrive the way they would on localhost: `Host: localhost:<port>`, and through Tailscale the `/<project>`
+prefix removed, so CORS, cookies and host allow-lists behave as they do locally. Apps that build absolute URLs from the
+request (OAuth redirect URIs, canonical links) want the public host instead:
 
 ```bash
 tsp --forward-host     # X-Forwarded-Host and X-Forwarded-Proto: https reach the app
@@ -103,14 +257,14 @@ cd ~/work/acme/services/agent     && bun run dev    # :3087
 cd ~/work/acme/services/crawler   && bun run dev    # :3120
 cd ~/work/acme/services/workspace && bun run dev    # :3122
 cd ~/work/acme/apps/web           && npm run dev    # :4501
-tsp
+tsp ls | grep tailscale
 ```
 
 ```
-  https://bigfoot.tail1234.ts.net/agent/      →  127.0.0.1:3087
-  https://bigfoot.tail1234.ts.net/crawler/    →  127.0.0.1:3120
-  https://bigfoot.tail1234.ts.net/workspace/  →  127.0.0.1:3122
-  https://bigfoot.tail1234.ts.net/web/        →  127.0.0.1:4501
+agent      3087   tailscale   online       https://bigfoot.tail1234.ts.net/agent/
+crawler    3120   tailscale   online       https://bigfoot.tail1234.ts.net/crawler/
+workspace  3122   tailscale   online       https://bigfoot.tail1234.ts.net/workspace/
+web        4501   tailscale   online       https://bigfoot.tail1234.ts.net/web/
 ```
 
 Next: point a webhook or an OAuth callback at one of them, in [Webhooks & OAuth callbacks](/webhooks).

@@ -27,11 +27,13 @@ Add this section to the project's `AGENTS.md` (or `CLAUDE.md`), so every session
 | Command | Gives the agent |
 | --- | --- |
 | `tsp service status` | three ✓/✗ lines and exit 1 when local HTTPS isn't ready |
-| `tsp routes --json` | the running `*.localhost` names: `name`, `port`, `pid`, `dir`, and `online.url` (its Tailscale link; `online.shared` false until `tsp` shares it) |
+| `tsp ls --json` | one entry per app and link: `name`, `port`, `pid`, `source` (`run` or `found`), `dir`, `provider` (`local`, `tailscale`, `cloudflare`), `url`, `state` (`up`, `online`, `not shared`, `exited`), `public` |
+| `tsp url <app> --cloudflare` | just that URL (or `--tailscale`, `--local`), for `curl $(tsp url api --cloudflare)`; exit 1 when it is not online yet |
 | `tsp stop <name\|port> --yes` | the app behind a name or port stopped (SIGTERM, waits 5s; `--force` at once); exit 1 when it still runs |
 | `tsp run <name> -- <cmd...>` | an app at `https://<name>.localhost`, with `PORT` and `HOST` set for it |
-| `tsp list` | every dev server tsp can share, with its online link |
+| `tsp share --json` | each provider: `on`, `online`, `base`, and when it is not online the `problem`, `fix` and `docs`; exit 1 when one that is on is not online |
+| `tsp share --check --json` | every online link opened from the outside: DNS, certificate (issuer, expiry), HTTP status, and the step that failed |
 | `tsp doctor` | what either half is missing, each ✗ with the command that fixes it; exit 1 when one fails |
 
 Every command prints what to do next when something is off, so an agent can recover without guessing. Commands that
-need the user (a password for `tsp service install`, a Tailscale sign-in) say so.
+need the user (a password for `tsp service install`, a Tailscale sign-in, a Cloudflare token) say so.

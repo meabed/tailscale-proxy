@@ -1,5 +1,11 @@
 package core
 
+import (
+	"fmt"
+	"os"
+	"time"
+)
+
 // Sharing online as every surface shows it (the dashboard, tsp share, tsp
 // doctor, the desktop app): per provider, whether the config turns it on,
 // whether it is online, and otherwise why not with the one step that fixes it.
@@ -17,6 +23,13 @@ type providerStatus struct {
 	Fix     string `json:"fix,omitempty"`     // a command, or a page (https://…)
 	Docs    string `json:"docs,omitempty"`    // the docs section that explains it
 	Enable  string `json:"enable,omitempty"`  // the command that turns it on (when off)
+
+	// Cloudflare: what tsp made there and how it was last seen (cloudflare.json).
+	Credentials string    `json:"credentials,omitempty"` // saved, from the environment, or missing
+	Zone        string    `json:"zone,omitempty"`
+	Tunnel      string    `json:"tunnel,omitempty"` // tsp-<machine>: healthy, 4 connections
+	Records     []string  `json:"records,omitempty"`
+	SyncedAt    time.Time `json:"syncedAt,omitzero"`
 }
 
 // shareStatus is sharing online, per provider.
@@ -75,6 +88,25 @@ func readShareStatus(dir string) shareStatus {
 	}
 	if cfg.Cloudflare {
 		out.Cloudflare.Access = "public"
+	}
+	cf := &out.Cloudflare
+	cf.Zone = cfg.CloudflareZone
+	switch auth := cloudflareAuth(dir); {
+	case !auth.ok():
+		cf.Credentials = "missing"
+	case authFrom(os.Getenv).ok():
+		cf.Credentials = auth.kind() + ", from the environment"
+	default:
+		cf.Credentials = auth.kind() + ", saved in " + secretsPath(dir)
+	}
+	if st, ok := loadCloudflareState(dir); ok && st.Zone == cfg.CloudflareZone {
+		cf.Records, cf.SyncedAt = st.Records, st.SyncedAt
+		if st.Tunnel != "" {
+			cf.Tunnel = fmt.Sprintf("%s: %s, %d connections", st.Tunnel, cmpOr(st.Status, "connecting"), st.Connections)
+		}
+	}
+	if cf.On && cf.Credentials == "missing" { // the first thing to fix
+		cf.Problem, cf.Fix, cf.Docs = "no Cloudflare credentials", "tsp share cloudflare on --env-file <file with CLOUDFLARE_API_TOKEN>", docsCloudflareToken
 	}
 	return out
 }

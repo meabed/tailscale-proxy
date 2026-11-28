@@ -7,7 +7,10 @@ version.
 
 | Command | What it does |
 | --- | --- |
-| `tsp doctor` | Check Tailscale and local HTTPS; each ✗ with the command that fixes it; exit 1 when one fails |
+| `tsp doctor` | Check Tailscale, each sharing provider and local HTTPS; each ✗ with the command that fixes it, and the dashboard link; exit 1 when one fails |
+| `tsp ls [pattern] [--json]` | One line per app and link: `NAME PORT PROVIDER STATE URL`, the provider `local`, `tailscale` or `cloudflare`, the state `up`, `online`, `not shared` or `exited`; the pattern keeps apps whose name, folder or URL has it |
+| `tsp url <app> [--local\|--tailscale\|--cloudflare]` | Just the URL (`curl $(tsp url api --cloudflare)`); without a flag the best one online (Cloudflare, Tailscale, local); exit 1 when it is not online yet |
+| `tsp open <app> [--local\|--tailscale\|--cloudflare]` | Open that URL in the browser |
 | `tsp update` | Update to the latest release, the way tsp was installed (brew, npm or the binary itself, checksum-verified) |
 | `tsp stats [--since 24h] [--json]` | How the local proxy runs: health, updates, and requests, failures and p50/p95/p99 per name ([Logs and stats](/logs-and-stats)) |
 | `tsp logs [-n 40] [-f] [--json]` | The local proxy's events: starts, live updates, rollbacks, failed or slow requests |
@@ -21,7 +24,6 @@ version.
 | `tsp run` | Run the app in this folder from package.json or `.tsp.json` `"tsp": { "name", "script" }` |
 | `tsp run <name> -- '<command>'` | Run any command at `https://<name>.localhost`; one quoted string runs through the shell, after `PORT` and `HOST` are set |
 | `tsp run --force` | Take a name over from a run in another terminal |
-| `tsp routes [--json]` | The names running now: how each started (`run` or `found`), port, folder, and its Tailscale link while shared |
 | `tsp restart` | Restart the local HTTPS proxy: a fresh copy takes over live, no sudo, no dropped request ([Restart or reload](/local-https#restart-or-reload)) |
 | `tsp reload` | Read the settings again and look for dev servers now |
 | `tsp stop <name\|port>` | Stop the app behind a name, or what listens on a port: SIGTERM (Windows: `taskkill /T`), like Ctrl-C; asks first. `--force` ends it and every process it started at once (a hung app), `--pid <n>` stops one process, `--yes` skips the question ([Stop an app](/local-https#stop-an-app)) |
@@ -35,21 +37,27 @@ version.
 | `tsp trust` | Trust the local CA only |
 | `tsp proxy [--port n]` | The proxy in the foreground (what the boot service runs) |
 
-## Online links through Tailscale
+## Online links
 
 | Command | What it does |
 | --- | --- |
-| `tsp` | What is shared online, with each link (sharing is on by default: the local HTTPS proxy runs it) |
-| `tsp start [flags]` | The same; without the boot service, share from this terminal (routing proxy and Funnel or Serve) |
-| `tsp configure --share=false` | Stop sharing online (tsp's Funnel or Serve entry is removed); `--share` turns it on |
-| `tsp list` | What would be shared, with each link, without sharing |
-| `tsp status` | The Funnel or Serve entry, the current map, and requests per project in the last hour |
-| `tsp reset` | Remove the Funnel or Serve entry of a terminal `tsp start` (`--private` for Serve); the proxy's share goes with `--share=false` |
+| `tsp share [--json]` | Each provider: online, not online with the problem, its fix and a help link, or off with the command that turns it on; exit 1 when a provider that is on is not online ([Share online](/share)) |
+| `tsp share --check [--json]` | Open every online link from the outside: DNS via 1.1.1.1, the TLS certificate (issuer, expiry), the HTTP status |
+| `tsp share tailscale on [--tailnet\|--public] [--https-port 443]` | Share through Tailscale: Funnel (`--public`, the default) or Serve (`--tailnet`) |
+| `tsp share tailscale off` | Stop sharing through Tailscale (tsp's Funnel or Serve entry is removed) |
+| `tsp share cloudflare on --zone example.com [--env-file .env \| --token-stdin] [--host '{app}-{machine}']` | Share through a Cloudflare Tunnel: checks the credentials, saves them, waits for the tunnel, a DNS record per app and the connector, then checks each link ([Cloudflare](/share#cloudflare)) |
+| `tsp share cloudflare sync` | Sync now: the tunnel, a DNS record per app, the connector (otherwise every 5 minutes and when the apps change) |
+| `tsp share cloudflare off [--purge] [--forget]` | Stop the connector; `--purge` also deletes the tunnel and the DNS records tsp made, `--forget` the saved credentials |
+| `tsp share on` | Tailscale on, and Cloudflare when it is set up |
+| `tsp share off` | Every provider off |
+| `tsp` | With the local HTTPS proxy running: what `tsp share` prints (sharing is on by default) |
+| `tsp start [flags]` | The same; without the boot service, share Tailscale from this terminal (Ctrl-C ends it, `--bg` detaches) |
 | `tsp configure [flags]` | Save flags as defaults in `~/.tsp/config.json` |
 
 ## `start` flags
 
-Defaults come from your config file (see [Configuration](/configuration)).
+`tsp start` shares from the terminal only without the boot service. Defaults come from your config file (see
+[Configuration](/configuration)).
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
@@ -57,11 +65,11 @@ Defaults come from your config file (see [Configuration](/configuration)).
 | `--all` | off | Include all listeners, not just web runtimes |
 | `--runtimes <list>` | all known | Restrict to specific runtimes, e.g. `node,bun,python` |
 | `--docker` | off | Also discover Docker containers via the local Docker API (read-only) |
-| `--private` | off | Expose privately via Tailscale **Serve** (default: **Funnel**) |
+| `--private` | config `private` | This terminal share through Tailscale **Serve** (default: **Funnel**) |
 | `--bind <addr>` | `127.0.0.1` | Listen address; `0.0.0.0` to reach from containers/LAN |
 | `--port <n>` | `18443` | Local proxy HTTP port (never a Funnel port: Tailscale.app's Serve binds that port on every address) |
 | `--interval <sec>` | `20` | Re-scan period |
-| `--https-port <n>` | `443` | Public/tailnet HTTPS port (Funnel: `443`/`8443`/`10000`) |
+| `--https-port <n>` | config `httpsPort` | This terminal share's HTTPS port (Funnel: `443`/`8443`/`10000`) |
 | `--deregister-cycles <n>` | `5` | Missing scans before a gone service is removed |
 | `--forward-host` | off | Forward the public host to apps via `X-Forwarded-Host/Proto` (default: local) |
 | `--match-separators` | on | Route `/a-b/` and `/a_b/` alike; `--match-separators=false` for exact-dash |
@@ -90,8 +98,9 @@ Request logs are colorized by status on a terminal (set `NO_COLOR` to disable).
 ## One-liners
 
 ```bash
-tsp list                       # what's discoverable + the public URLs
-tsp reset                      # take the Funnel down (tsp reset --private for Serve)
+tsp ls                         # every app with each link
+tsp ls api | grep cloudflare   # one app's Cloudflare link
+tsp share off                  # take every link down
 tsp --ports 4000               # scan a single port
 tsp --interval 5               # faster pickup of new servers
 tsp --proxy-only               # local proxy only; print the tailscale command

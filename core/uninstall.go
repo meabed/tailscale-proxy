@@ -111,7 +111,7 @@ func uninstallExposure() bool {
 	}
 	for _, m := range []Mode{ModeFunnel, ModeServe} {
 		if err := exposeReset(serviceRunner, m); err != nil {
-			return uninstallStep(false, false, "Tailscale Serve/Funnel entry: "+err.Error(), "tsp reset")
+			return uninstallStep(false, false, "Tailscale Serve/Funnel entry: "+err.Error(), "tailscale serve reset")
 		}
 	}
 	return uninstallStep(true, false, "Tailscale Serve/Funnel entry removed (it pointed at "+target+")", "")

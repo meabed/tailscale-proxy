@@ -119,3 +119,65 @@ func (u *ui) offerSharing(provider, link string) {
 		d.Show()
 	})
 }
+
+// checkLinks opens every link online from the outside, then says how each answered.
+func (u *ui) checkLinks() {
+	checks := core.CheckLinks()
+	ok := 0
+	var lines []string
+	for _, c := range checks {
+		if c.OK {
+			ok++
+		}
+		lines = append(lines, c.Summary)
+	}
+	title := fmt.Sprintf("%d of %d links answer", ok, len(checks))
+	if len(checks) == 0 {
+		title, lines = "Nothing is online to check", []string{"The Sharing online rows say why."}
+	}
+	application.InvokeAsync(func() {
+		d := u.app.Dialog.Info().SetTitle(title).SetMessage(strings.Join(lines, "\n"))
+		d.AddButton("Copy").OnClick(func() { u.copy(strings.Join(lines, "\n")) })
+		d.AddButton("OK").SetAsDefault()
+		d.Show()
+	})
+}
+
+// purgeCloudflare deletes the tunnel and its DNS records, after asking.
+func (u *ui) purgeCloudflare() {
+	application.InvokeAsync(func() {
+		d := u.app.Dialog.Warning().SetTitle("Delete the tunnel and its DNS records?").
+			SetMessage("tsp deletes the tunnel tsp-<this machine> and every DNS record that points at it in " + u.currentConfig().CloudflareZone + ". Turning Cloudflare sharing on again makes new ones.\n\nSame as: tsp share cloudflare off --purge")
+		d.AddButton("Delete").SetAsDefault().OnClick(func() {
+			go func() {
+				n, err := core.PurgeCloudflare()
+				if err != nil {
+					u.fail("Could not delete the tunnel", err.Error())
+					return
+				}
+				u.refreshSoon()
+				application.InvokeAsync(func() {
+					u.app.Dialog.Info().SetTitle("Deleted").SetMessage(fmt.Sprintf("The tunnel and %d DNS records are gone.", n)).Show()
+				})
+			}()
+		})
+		d.AddButton("Cancel").SetAsCancel()
+		d.Show()
+	})
+}
+
+// forgetCloudflare deletes the saved credentials, after asking.
+func (u *ui) forgetCloudflare() {
+	application.InvokeAsync(func() {
+		d := u.app.Dialog.Warning().SetTitle("Forget the Cloudflare credentials?").
+			SetMessage("tsp deletes the token or key it saved. To share through Cloudflare again: tsp share cloudflare on --env-file <file>.\n\nSame as: tsp share cloudflare off --forget")
+		d.AddButton("Forget").SetAsDefault().OnClick(func() {
+			if err := core.ForgetCloudflare(); err != nil {
+				u.fail("Could not forget the credentials", err.Error())
+			}
+			u.refreshSoon()
+		})
+		d.AddButton("Cancel").SetAsCancel()
+		d.Show()
+	})
+}

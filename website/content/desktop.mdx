@@ -27,45 +27,52 @@ One native menu in the menu bar (the system tray on Windows and Linux): no windo
 like the rest of your system's menus, dark mode and keyboard included.
 
 ```
-● Sharing online: anyone with the link
-  laptop.tail1234.ts.net                      copies the address
-  Turn Sharing Off
-  Share With                ▸ Anyone with the link (Funnel) · My tailnet only (Serve)
-  ─────────────
-  Online · 2 apps
-  web  :5173  3.2% · 182 MB ▸ the same sections as below, its Tailscale link live
-  ─────────────
-  This Mac · 3 apps
-  api.acme.localhost  :4100  0.4% · 96 MB
-                            ▸ Open:    https://api.acme.localhost
-                                       https://laptop.tail1234.ts.net/api/   (once shared)
-                                       http://127.0.0.1:4100
-                              Copy:    Local URL · Tailscale Link · All Details
-                              Process: tsp run · port 4100 · pid 5120      (click copies)
-                                       0.4% CPU · 96 MB · 2 processes · up 1h02m
-                                       ~/acme/api                           (opens the folder)
-                              Stop…
-  Open Dashboard · Rescan Now · Restart Local Proxy
-  ─────────────
-  Settings                  ▸ every setting of ~/.tsp/config.json
-  Check for Updates…  Documentation  About  Quit
+Sharing online
+● Tailscale: anyone with the link · 2 apps  ▸ https://laptop.tail1234.ts.net        (click copies)
+                                              Anyone with the Link (Funnel) · My Tailnet Only (Serve)
+                                              Turn Tailscale Sharing Off
+                                              Help: How Tailscale Sharing Works
+○ Cloudflare: off                           ▸ Set Up: Copy “tsp share cloudflare on --zone example.com --env-file .env”
+                                              Help: How Cloudflare Sharing Works
+─────────────
+This Mac · 3 apps
+api.acme.localhost  :4100  0.4% · 96 MB
+                          ▸ Open:    https://api.acme.localhost
+                                     https://laptop.tail1234.ts.net/api/
+                                     https://api-acme-laptop.example.com   (not online)
+                                     http://127.0.0.1:4100
+                            Copy:    Local URL · Tailscale Link · Cloudflare Link · All Details
+                            Process: tsp run · port 4100 · pid 5120      (click copies)
+                                     0.4% CPU · 96 MB · 2 processes · up 1h02m
+                                     ~/acme/api                           (opens the folder)
+                            Stop…
+Open Dashboard · Rescan Now · Restart Local Proxy
+─────────────
+Settings                  ▸ every setting of ~/.tsp/config.json
+Check for Updates…  Documentation  About  Quit
 ```
 
-- **Share online**, on by default. The local HTTPS proxy shares every dev server and keeps it on after reboots; the
-  menu shows whether it is online, or why not with the fix (a page to open, a command to copy), and turns it on or
-  off. Pick a public link (Funnel) or your tailnet only (Serve). On a machine without the local HTTPS proxy, the app
-  shares by itself while it runs.
-- **Every app with its links.** Each shared app and each `https://<name>.localhost` app of this machine shows its port,
-  CPU and memory in the menu, and has a submenu in three sections: **Open** (its `.localhost` name, its Tailscale link,
-  `127.0.0.1:<port>`), **Copy** (each link, or all details at once) and **Process** (runtime, pid, CPU, memory,
-  processes, uptime and folder, readable, a click copies a line). The numbers update while the menu is open. While
-  sharing is off, the Tailscale link is marked *not shared*, and clicking it offers to turn sharing on.
+- **Sharing online**, one row per provider with a status dot: Tailscale (on by default) and Cloudflare. Each row's
+  submenu has the base URL to copy, the detail (the Cloudflare tunnel's health), and while it is not online the
+  problem with its **Fix** (a page to open, or a command to copy). Tailscale picks a public link (Funnel) or your
+  tailnet only (Serve); each provider turns on or off; Cloudflare's **Set Up** copies
+  `tsp share cloudflare on --zone example.com --env-file .env`, to run once in a terminal. Cloudflare's row also shows
+  which credentials work, the zone, its DNS records and the last sync, with **Sync Now**; once it is off, **Delete
+  Tunnel and DNS Records…** and **Forget Credentials…** (each asks first). **Check Links…** opens every link from the
+  outside and says how each answered (DNS, certificate, status). **Help** opens the docs for that provider. The local HTTPS proxy keeps sharing after reboots; on a machine without it, the app shares Tailscale by
+  itself while it runs.
+- **Every app with its links.** Each `https://<name>.localhost` app of this machine shows its port, CPU and memory in
+  the menu, and has a submenu in three sections: **Open** (its `.localhost` name, its Tailscale and Cloudflare links,
+  `127.0.0.1:<port>`), **Copy** (Local URL, Tailscale Link, Cloudflare Link, All Details) and **Process** (runtime,
+  pid, CPU, memory, processes, uptime and folder, readable, a click copies a line). The numbers update while the menu
+  is open. A link whose provider is off or not online yet is marked *not online*, and clicking it offers to turn that
+  provider on.
 - **Rescan Now and Restart Local Proxy:** `tsp reload` and `tsp restart`, from the menu.
 - **Stop an app** the way [`tsp stop`](/local-https#stop-an-app) does. The confirmation shows the process, what it
   costs and the exact command, with **Stop** (SIGTERM, like Ctrl-C), **Force Stop** (ends every process of it at once)
   and **Copy Command**. One that is still running after 5 seconds offers Force Stop.
-- **Every setting in the menu**, grouped: finding dev servers (ports, runtimes, Docker, scan interval), sharing online
-  (on or off, HTTPS port, forwarded host, MagicDNS), the local HTTPS names (finding dev servers, the dashboard, names
+- **Every setting in the menu**, grouped: finding dev servers (ports, runtimes, Docker, scan interval), Tailscale
+  (HTTPS port, forwarded host, MagicDNS), the local HTTPS names (finding dev servers, the dashboard, names
   nothing serves, the request log, automatic updates), and the app (open at login). A change
   applies at once, and `tsp configure` in a terminal shows up in the menu.
 - **Says what's missing.** Tailscale not installed or not signed in, or local HTTPS not set up: the first rows say so,

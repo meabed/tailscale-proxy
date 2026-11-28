@@ -9,7 +9,9 @@ package core
 //   tsp share tailscale on [--tailnet|--public] [--https-port 443]
 //   tsp share tailscale off
 //   tsp share cloudflare on --zone example.com [--env-file .env | --token-stdin] [--host '{app}-{machine}']
-//   tsp share cloudflare off [--purge]          --purge deletes the tunnel and its DNS records
+//   tsp share cloudflare sync                   sync now, instead of within 5 minutes
+//   tsp share cloudflare off [--purge] [--forget]   --purge deletes the tunnel and its DNS records; --forget the credentials
+//   tsp share on                                Tailscale, and Cloudflare when it is set up
 //   tsp share off                               every provider off
 //   tsp ls [pattern] [--json]                   one line per app and link: local, tailscale, cloudflare
 //   tsp url <app> [--tailscale|--cloudflare]    just the URL (curl $(tsp url api --cloudflare))
@@ -27,6 +29,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -36,7 +39,9 @@ func shareUsage() {
   tsp share tailscale on [--tailnet|--public] [--https-port 443]
   tsp share tailscale off
   tsp share cloudflare on --zone example.com [--env-file .env | --token-stdin] [--host '{app}-{machine}']
-  tsp share cloudflare off [--purge]           --purge also deletes the tunnel and its DNS records
+  tsp share cloudflare sync                    sync now: the tunnel, a DNS record per app, the connector
+  tsp share cloudflare off [--purge] [--forget]   --purge deletes the tunnel and its DNS records; --forget the credentials
+  tsp share on                                 Tailscale, and Cloudflare when it is set up
   tsp share --check                            open every link from the outside: DNS, certificate, answer
   tsp share off                                every provider off
 
@@ -60,6 +65,12 @@ func cmdShare(argv []string) int {
 	switch {
 	case argv[0] == "off" && len(argv) == 1:
 		return saveShare(asJSON, func(c *Config) { c.Tailscale, c.Cloudflare = false, false })
+	case argv[0] == "on" && len(argv) == 1: // Tailscale, and Cloudflare when it is set up
+		dir, _ := stateDir()
+		return saveShare(asJSON, func(c *Config) {
+			c.Tailscale = true
+			c.Cloudflare = c.Cloudflare || c.CloudflareZone != "" && cloudflareAuth(dir).ok()
+		})
 	case argv[0] == providerTailscale && len(argv) >= 2:
 		return shareTailscale(argv[1], argv[2:], asJSON)
 	case argv[0] == providerCloudflare && len(argv) >= 2:
@@ -112,6 +123,7 @@ func shareCloudflare(action string, argv []string, asJSON bool) int {
 	envFile := fs.String("env-file", "", "read CLOUDFLARE_API_TOKEN (or CLOUDFLARE_API_KEY and CLOUDFLARE_EMAIL) from this file")
 	tokenStdin := fs.Bool("token-stdin", false, "read the API token from stdin")
 	purge := fs.Bool("purge", false, "off: also delete the tunnel and the DNS records tsp made")
+	forget := fs.Bool("forget", false, "off: also delete the saved credentials")
 	if code, stop := parseFlags(fs, argv); stop {
 		return code
 	}
@@ -122,28 +134,27 @@ func shareCloudflare(action string, argv []string, asJSON bool) int {
 	}
 	step := func(format string, a ...any) { fmt.Fprintf(os.Stderr, format+"\n", a...) } // progress on stderr: stdout stays the result
 	switch action {
+	case "sync": // now, instead of within 5 minutes: the tunnel, its DNS records, the connector
+		step("→ syncing with Cloudflare: the tunnel, a DNS record per app, the connector…")
+		if _, err := ReloadLocalProxy(); err != nil {
+			step("✗ %v", err)
+			return 1
+		}
+		waitShareSettled(dir, cfg, 30*time.Second)
+		return printShareStatus(asJSON)
 	case "off":
-		if code := saveShare(asJSON && !*purge, func(c *Config) { c.Cloudflare = false }); code != 0 || !*purge {
-			return code
+		code := saveShare(asJSON && !*purge, func(c *Config) { c.Cloudflare = false })
+		if code == 0 && *purge {
+			code = purgeStep(dir, cfg, step)
 		}
-		auth := cloudflareAuth(dir)
-		if !auth.ok() || cfg.CloudflareZone == "" {
-			step("✗ nothing to purge: no Cloudflare zone or credentials")
-			return 1
+		if code == 0 && *forget {
+			if err := ForgetCloudflare(); err != nil {
+				step("✗ forgetting the credentials: %v", err)
+				return 1
+			}
+			step("✓ deleted the saved Cloudflare credentials (%s)", secretsPath(dir))
 		}
-		step("→ waiting for the proxy to stop the connector…")
-		waitConnectorGone(dir)
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		defer cancel()
-		step("→ deleting the tunnel tsp-%s and its DNS records in %s…", machineLabel(), cfg.CloudflareZone)
-		n, err := purgeCloudflare(ctx, cfg, auth)
-		if err != nil {
-			problem, fix, docs := cloudflareProblem(err, cfg.CloudflareZone)
-			step("✗ purge: %s\n  fix: %s\n  help: %s", problem, fix, docs)
-			return 1
-		}
-		step("✓ deleted the tunnel tsp-%s and %d DNS records", machineLabel(), n)
-		return 0
+		return code
 	case "on":
 	default:
 		shareUsage()
@@ -364,11 +375,26 @@ func printShareStatus(asJSON bool) int {
 				if p.Access == "tailnet" {
 					who = "your tailnet only"
 				}
-				fmt.Printf("✓ %-11s online       %s, %s (%d apps)\n", p.Name, p.Base, who, p.Apps)
+				fmt.Printf("✓ %-11s online       %s, %s (%s)\n", p.Name, p.Base, who, plural(p.Apps, "app"))
 			case p.Problem != "":
 				fmt.Printf("✗ %-11s not online   %s\n                           fix:  %s\n                           help: %s\n", p.Name, p.Problem, p.Fix, p.Docs)
 			default:
 				fmt.Printf("… %-11s starting\n", p.Name)
+			}
+			if p.Name == providerCloudflare && (p.On || p.Zone != "") {
+				detail := []string{"credentials: " + p.Credentials}
+				if p.Zone != "" {
+					detail = append(detail, "zone: "+p.Zone)
+				}
+				if p.Tunnel != "" {
+					detail = append(detail, "tunnel "+p.Tunnel)
+				}
+				if !p.SyncedAt.IsZero() {
+					detail = append(detail, fmt.Sprintf("%s, synced %s ago", plural(len(p.Records), "DNS record"), shortDuration(time.Since(p.SyncedAt))))
+				}
+				for _, d := range detail {
+					fmt.Printf("                           %s\n", d)
+				}
 			}
 		}
 		fmt.Println("Every app with its links: tsp ls" + boardNote(", or %s"))
@@ -602,16 +628,98 @@ func cmdOpen(argv []string) int {
 
 // checkShared opens every link online from the outside: DNS, certificate, answer.
 func checkShared(asJSON bool) int {
+	checks := CheckLinks()
+	if len(checks) == 0 {
+		fmt.Fprintln(os.Stderr, "nothing is online to check: tsp share shows why")
+		return 1
+	}
+	if asJSON {
+		b, _ := json.MarshalIndent(checks, "", "  ")
+		fmt.Println(string(b))
+	}
+	failed := false
+	for _, c := range checks {
+		if !asJSON {
+			fmt.Println(c.Summary)
+		}
+		failed = failed || !c.OK
+	}
+	if failed {
+		return 1
+	}
+	return 0
+}
+
+// purgeStep deletes the tunnel and its DNS records, saying what it does.
+func purgeStep(dir string, cfg Config, step func(string, ...any)) int {
+	auth := cloudflareAuth(dir)
+	if !auth.ok() || cfg.CloudflareZone == "" {
+		step("✗ nothing to purge: no Cloudflare zone or credentials")
+		return 1
+	}
+	step("→ waiting for the proxy to stop the connector…")
+	waitConnectorGone(dir)
+	step("→ deleting the tunnel tsp-%s and its DNS records in %s…", machineLabel(), cfg.CloudflareZone)
+	n, err := PurgeCloudflare()
+	if err != nil {
+		problem, fix, docs := cloudflareProblem(err, cfg.CloudflareZone)
+		step("✗ purge: %s\n  fix: %s\n  help: %s", problem, fix, docs)
+		return 1
+	}
+	step("✓ deleted the tunnel tsp-%s and %s", machineLabel(), plural(n, "DNS record"))
+	return 0
+}
+
+// PurgeCloudflare deletes the tunnel tsp-<machine> and the DNS records that
+// point at it, and returns how many records it deleted. Cloudflare sharing
+// should be off first (the connector stops within seconds).
+func PurgeCloudflare() (int, error) {
 	dir, err := stateDir()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
+		return 0, err
 	}
-	st, ok := readOnline(dir)
-	if !ok {
-		fmt.Fprintln(os.Stderr, "nothing is shared online now: tsp share shows why")
-		return 1
+	cfg, _, _, _ := LoadConfig()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	n, err := purgeCloudflare(ctx, cfg, cloudflareAuth(dir))
+	if err == nil {
+		_ = os.Remove(cloudflareStatePath(dir))
+		appLog().Info("cloudflare: tunnel and DNS records deleted", "records", n)
 	}
+	return n, err
+}
+
+// ForgetCloudflare deletes the saved Cloudflare credentials.
+func ForgetCloudflare() error {
+	dir, err := stateDir()
+	if err != nil {
+		return err
+	}
+	s := loadSecrets(dir)
+	s.CloudflareToken, s.CloudflareKey, s.CloudflareEmail = "", "", ""
+	if s == (secrets{}) {
+		if err := os.Remove(secretsPath(dir)); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	return saveSecrets(dir, s)
+}
+
+// LinkCheck is one link opened from the outside, for the desktop app.
+type LinkCheck struct {
+	URL     string
+	OK      bool
+	Summary string // ✓ … 200 · certificate …, or what failed
+}
+
+// CheckLinks opens every link online from the outside: DNS, certificate, answer.
+func CheckLinks() []LinkCheck {
+	dir, err := stateDir()
+	if err != nil {
+		return nil
+	}
+	st, _ := readOnline(dir)
 	var urls []string
 	for _, ps := range []*providerState{st.Tailscale, st.Cloudflare} {
 		if ps.online() {
@@ -620,32 +728,16 @@ func checkShared(asJSON bool) int {
 			}
 		}
 	}
-	results := make([]linkCheck, len(urls))
-	done := make(chan struct{}, len(urls))
+	out := make([]LinkCheck, len(urls))
+	var wg sync.WaitGroup
 	for i, u := range urls {
-		go func() {
+		wg.Go(func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			results[i] = checkLink(ctx, u)
-			done <- struct{}{}
-		}()
+			c := checkLink(ctx, u)
+			out[i] = LinkCheck{URL: u, OK: c.Step == "ok", Summary: c.describe()}
+		})
 	}
-	for range urls {
-		<-done
-	}
-	failed := false
-	if asJSON {
-		b, _ := json.MarshalIndent(results, "", "  ")
-		fmt.Println(string(b))
-	}
-	for _, c := range results {
-		if !asJSON {
-			fmt.Println(c.describe())
-		}
-		failed = failed || c.Step != "ok"
-	}
-	if failed {
-		return 1
-	}
-	return 0
+	wg.Wait()
+	return out
 }

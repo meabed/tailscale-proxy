@@ -567,6 +567,7 @@ var pageTemplates = template.Must(template.New("pages").Funcs(template.FuncMap{
 	"ms":        func(v float64) string { return fmtMs(v) },
 	"keys":      sortedKeys,
 	"hasPrefix": strings.HasPrefix,
+	"ago":       func(t time.Time) string { return shortDuration(time.Since(t)) + " ago" },
 	"link":      func(provider string, l *onlineLink) linkView { return linkView{Provider: provider, L: l} },
 }).Parse(pageHTML))
 
@@ -660,7 +661,7 @@ dialog:not([data-state=ready]) #sd-stop,dialog:not([data-state=ready]):not([data
 {{with .Proxy.SetAside}}<dt>Set aside</dt><dd>{{range $v := keys .}}<div class="mono">{{$v}}: {{index $.Proxy.SetAside $v}}</div>{{end}}</dd>{{end}}
 <dt>Discovery</dt><dd>{{if .Proxy.Discovery.Enabled}}finds dev servers on ports {{.Proxy.Discovery.Range}}: scans every {{.Proxy.Discovery.Every}}, and at once for a name it does not know{{else}}off: only tsp run apps (tsp configure --discover turns it on){{end}}</dd>
 {{range .Proxy.Discovery.Problems}}<dt>Skipped</dt><dd class="warn">{{.}}</dd>{{end}}
-<dt>Online</dt><dd>{{range .Proxy.Sharing.List}}<div>{{.Name}}: {{if not .On}}off ({{.Enable}}){{else if .Online}}online, {{if eq .Access "tailnet"}}your tailnet only{{else}}anyone with a link{{end}}, {{.Base}}{{else if .Problem}}<span class="warn">not online</span>: {{.Problem}} (fix: {{.Fix}}){{else}}starting{{end}}</div>{{end}}</dd>
+<dt>Online</dt><dd>{{range .Proxy.Sharing.List}}<div>{{.Name}}: {{if not .On}}off ({{.Enable}}){{else if .Online}}online, {{if eq .Access "tailnet"}}your tailnet only{{else}}anyone with a link{{end}}, {{.Base}}{{else if .Problem}}<span class="warn">not online</span>: {{.Problem}} (fix: {{.Fix}}){{else}}starting{{end}}{{if and (eq .Name "cloudflare") (or .On .Zone)}}<div class="muted">credentials: {{.Credentials}}{{if .Zone}} · zone {{.Zone}}{{end}}{{if .Records}} · {{len .Records}} DNS records{{end}}{{if not .SyncedAt.IsZero}} · synced {{ago .SyncedAt}}{{end}} · <code>tsp share cloudflare sync</code></div>{{end}}</div>{{end}}</dd>
 <dt>Other names</dt><dd>{{if .Proxy.CatchAll}}a name nothing serves gets a page listing what runs (tsp configure --catch-all=false: no answer){{else}}a name nothing serves gets no answer, as if nothing listened (tsp configure --catch-all: a page listing what runs){{end}}</dd>
 <dt>http://</dt><dd>{{if .Proxy.HTTPRedirect}}<span class="ok">redirects to https</span>: http://&lt;name&gt;.localhost opens the same page over https{{else}}<span class="warn">not redirected</span>: {{.Proxy.HTTPNote}}{{end}}</dd>
 <dt>Updates</dt><dd>{{if .Proxy.AutoUpdate}}automatic{{if .Proxy.UpdateChecked}}, checked {{.Proxy.UpdateChecked}}{{end}}{{if .Proxy.Latest}}, latest {{.Proxy.Latest}}{{end}}{{else}}off (tsp configure --auto-update turns them on){{end}}</dd>

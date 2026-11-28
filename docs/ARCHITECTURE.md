@@ -6,42 +6,87 @@ https://tailscaleproxy.vercel.app (its pages are `website/content/*.mdx`); rules
 
 tsp is two independent proxies that end at the same dev servers:
 
-| | Online links (on by default) | Local HTTPS names (`tsp run`, found) |
-| --- | --- | --- |
-| Address | `https://<node>.<tailnet>.ts.net/<project>/…` | `https://<name>.localhost/…` |
-| Who reaches it | anyone (Funnel) or the tailnet (Serve) | this machine |
-| TLS ends at | Tailscale | tsp, with its own CA |
-| Routes by | first path segment = the project folder of a dev server found by port | Host = a name a `tsp run` registered |
-| Runs | from boot, in the local HTTPS proxy (`share.go`); a terminal `tsp start` without it | from boot, as a service |
+| | Online: Tailscale (on by default) | Online: Cloudflare (off by default) | Local HTTPS names (`tsp run`, found) |
+| --- | --- | --- | --- |
+| Address | `https://<node>.<tailnet>.ts.net/<project>/…` | `https://<app>-<machine>.<zone>/…` | `https://<name>.localhost/…` |
+| Who reaches it | anyone (Funnel) or the tailnet (Serve) | anyone | this machine |
+| TLS ends at | Tailscale | Cloudflare's edge | tsp, with its own CA |
+| Routes by | first path segment = the project folder of a dev server found by port | Host = the app's hostname under the zone | Host = a name found or registered by `tsp run` |
+| Runs | from boot, in the local HTTPS proxy (`share.go`); a terminal `tsp start` without it | from boot, in the local HTTPS proxy only (`cloudflare.go`) | from boot, as a service |
 
 Everything tsp keeps for a user is in `~/.tsp` (`statedir.go`).
 
 ```
 ~/.tsp/
-  config.json        defaults for every command (configure)
+  config.json        defaults for every command (configure, tsp share)
+  secrets.json       Cloudflare credentials that work: cloudflareToken, or cloudflareKey + cloudflareEmail (0600)
+  tools/             cloudflared, when it is not on PATH (downloaded, SHA-256 checked)
   ca/                the local CA: ca.pem, ca-key.pem (0600)
   routes/            one <name>.json per running tsp run, plus its <name>.lock
   bin/               the proxy's own copies of tsp: tsp-<release>, state.json
   proxy.json         which proxy serves now (written by the supervisor)
   update.json        the daily release check
-  logs/              proxy.jsonl (events), stats.jsonl (per-minute requests)
+  logs/              proxy.jsonl (events), stats.jsonl (per-minute requests), cloudflared.log
   run/<pid>.sock     each running proxy's admin socket (tsp stats)
-  online.json        what is shared online now, or why not (the proxy, a terminal tsp start, the desktop app)
+  online.json        what is shared online now per provider, or why not (the proxy, a terminal tsp start, the desktop app)
 ```
 
 ## Online links
 
-`tailscale funnel|serve --bg <port>` sends plain HTTP to tsp's routing proxy on `127.0.0.1:18443`. With `share` on
-(the default) the local HTTPS proxy runs it (`share.go`): one process holds the port (never `SO_REUSEPORT`, which
-would let another program listen beside it; a new worker retries every 300ms until the one it replaces lets go), scans every `interval`, and every 5 seconds reads `tailscale serve status
---json` and puts tsp's entry back if it is missing or in the other mode (a reboot, a Tailscale restart, `--private`).
-It replaces only an entry that points at tsp; a worker's exit leaves the entry for the next one, and `share` off
-removes it. Each failure becomes a problem with its one fix (signed out → `tailscale up`; Funnel off in the tailnet →
-the admin page Tailscale names; no operator → `sudo tailscale set --operator=$USER`). A terminal `tsp start` (no boot
-service) and the desktop app (`controller.go`, no proxy on the machine) run the same pieces in their own process.
-Whichever shares writes `online.json` (`online.go`) after each look: mode, base URL and every app's link by port, or
-the problem and fix; ignored once its process is gone. The dashboard, `tsp routes`, `tsp doctor`, `tsp list` and the
-desktop app read it.
+The local HTTPS proxy shares every dev server it finds through each provider the config turns on (`share.go`, the
+`sharer` loop, every 5 seconds): Tailscale (`tailscale`, on by default) and Cloudflare (`cloudflare`, off). `tsp share`
+(`share_cmd.go`) saves a change to `config.json`, waits until `online.json` shows the proxy applied it, and prints the
+result. Every surface (`tsp share`, `tsp doctor`, `tsp ls`, the dashboard, the desktop app) reads one view of it,
+`readShareStatus` (`share_status.go`): per provider on, online, base, and otherwise the problem, its fix (a command or
+a page) and a docs anchor (`/share#tailscale`, `#cloudflare`, `#the-cloudflare-token`, `#when-a-link-does-not-open`,
+`/installation#3-tailscale-for-online-links`).
+
+**Tailscale.** `tailscale funnel|serve --bg <port>` sends plain HTTP to tsp's routing proxy on `127.0.0.1:18443`. One
+process holds the port (never `SO_REUSEPORT`, which would let another program listen beside it; a new worker retries
+every 300ms until the one it replaces lets go). Each look reads `tailscale serve status --json` and puts tsp's entry
+back if it is missing or in the other mode (a reboot, a Tailscale restart, `private` changed). It replaces only an
+entry that points at tsp; a worker's exit leaves the entry for the next one, and `tsp share tailscale off` removes it.
+Each failure becomes a problem with its one fix (signed out → `tailscale up`; Funnel off in the tailnet → the admin
+page Tailscale names; no operator → `sudo tailscale set --operator=$USER`; another Serve entry on the port). A terminal
+`tsp start` (no boot service) and the desktop app (`controller.go`, no proxy on the machine) run the same pieces in
+their own process.
+
+**Cloudflare** (`cloudflare.go`, the proxy only). `tsp share cloudflare on --zone <zone>` checks the credentials
+(API token first, then Global API Key + email) against the zone, its tunnels and DNS, saves what works to
+`secrets.json` (0600; `CLOUDFLARE_API_TOKEN`, or `CLOUDFLARE_API_KEY` + `CLOUDFLARE_EMAIL`, in the environment
+overrides it) and the settings to `config.json`, waits for the proxy, then checks each link (`share_check.go`: DNS via
+1.1.1.1, the certificate, the answer). The proxy then keeps in place:
+
+- the tunnel `tsp-<machine>` (`machineLabel`: the first label of the Tailscale name, else the host name), remotely
+  managed; its single ingress rule sends everything to the host router on `127.0.0.1:<port+1>` (18444 by default),
+  which picks the app by hostname and presents the request as a local one, like the Tailscale path router;
+- one proxied CNAME per app, `cloudflareHost` (default `{app}-{machine}`, `{app}` the local name with dots as dashes)
+  under the zone → `<tunnel-id>.cfargotunnel.com`, comment `tsp <machine>`. It deletes only records pointing at its own
+  tunnel, and refuses a hostname that already has a record it did not make (a problem naming them). Projects with
+  `"share": "private"` or `false` get none;
+- the `cloudflared` connector (on `PATH`, else downloaded checksum-verified into `tools/`), run with the tunnel token
+  in its environment, restarted when it exits, its output in `logs/cloudflared.log`.
+
+The tunnel, ingress and DNS are synced every 5 minutes and whenever the set of hostnames or the settings change; the
+tunnel's health is read every 30 seconds. Steps go to `tsp logs` (`cloudflare: tunnel created`, `DNS record added`,
+`cloudflared installed`, `connector started`, `tunnel healthy`). Off stops the connector and the router and keeps the
+tunnel and DNS; `tsp share cloudflare off --purge` deletes them (`purgeCloudflare`).
+
+**`online.json`** (`online.go`) is written by whatever shares after each look, and ignored once its process is gone:
+
+```json
+{
+  "pid": 5120,
+  "tailscale": { "mode": "funnel", "base": "https://bigfoot.tail1234.ts.net", "apps": [{ "slug": "web", "name": "web", "port": 5173, "url": "https://bigfoot.tail1234.ts.net/web/", "public": true }] },
+  "cloudflare": { "base": "https://*-bigfoot.example.com", "detail": "tunnel tsp-bigfoot: healthy, 4 connections", "apps": [{ "slug": "web-bigfoot", "name": "web", "port": 5173, "url": "https://web-bigfoot.example.com", "public": true }] }
+}
+```
+
+A provider that is not online has `problem`, `fix` and `docs` instead of apps. `appLinks` turns it into each app's
+links by port and provider (`{url, public, shared}`: `shared` false for the link it gets once its provider is online),
+for `tsp ls`, `/api/status` (`proxy.sharing`, per app `links`) and the desktop app.
+
+The Tailscale path, step by step:
 
 1. **Discovery** (`discover*.go`, every `--interval`): listening sockets in the port range with their pid
    (`lsof`/`ps` on macOS and Linux, cached per pid; `netstat`/`tasklist` on Windows); the runtime from the

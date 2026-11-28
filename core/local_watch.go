@@ -273,7 +273,7 @@ func routeOf(svc Service) localRoute {
 	return localRoute{Name: svc.Name, Port: svc.Port, PID: svc.PID, Dir: svc.Dir, Source: sourceFound, Runtime: svc.Runtime, Host: svc.upstreamHost()}
 }
 
-// watchStatus is the watcher as `tsp routes`, doctor and the dashboard show it.
+// watchStatus is the watcher as `tsp ls`, doctor and the dashboard show it.
 type watchStatus struct {
 	Enabled   bool             `json:"enabled"`
 	Every     string           `json:"every"`

@@ -49,15 +49,15 @@ const uses: { problem: string; detail: string; answer: string; reach: 'local' | 
   {
     problem: 'You want the app on your phone, or in front of a teammate',
     detail: 'Private to your Tailscale network, or public when someone outside needs it.',
-    answer: 'tsp --private',
+    answer: 'tsp share tailscale on --tailnet',
     reach: 'online',
     to: '/share',
     more: 'Share online',
   },
   {
     problem: 'An AI agent starts servers and loses track of them',
-    detail: 'One command lists every running app and its address, as JSON.',
-    answer: 'tsp routes --json',
+    detail: 'One command lists every running app and each of its links, as JSON.',
+    answer: 'tsp ls --json',
     reach: 'local',
     to: '/agents',
     more: 'Use with AI agents',
@@ -99,22 +99,25 @@ const terminal: { prompt?: string; command?: string; out?: string; tone?: 'local
   { prompt: '~/acme/web', command: 'npm run dev' },
   { out: '  VITE ready in 412 ms  ➜  Local: http://localhost:5173/', tone: 'muted' },
   {},
-  { prompt: '~/acme', command: 'tsp routes' },
-  { out: 'https://web.acme.localhost   found  5173  ~/acme/web (node)', tone: 'local' },
+  { prompt: '~/acme', command: 'tsp share' },
+  { out: '✓ tailscale   online       https://bigfoot.tail1234.ts.net, anyone with a link (2 apps)', tone: 'muted' },
   {},
-  { prompt: '~/acme', command: 'tsp' },
-  { out: 'public (Funnel) → 127.0.0.1:18443 (port 443)', tone: 'muted' },
-  {},
-  { out: 'Services:' },
-  { out: '  https://bigfoot.tail1234.ts.net/web/  →  127.0.0.1:5173', tone: 'online' },
-  { out: '  https://bigfoot.tail1234.ts.net/api/  →  127.0.0.1:4100', tone: 'online' },
+  { prompt: '~/acme', command: 'tsp ls' },
+  { out: 'NAME      PORT   PROVIDER    STATE        URL' },
+  { out: 'web.acme  5173   local       up           https://web.acme.localhost', tone: 'local' },
+  { out: 'web.acme  5173   tailscale   online       https://bigfoot.tail1234.ts.net/web/', tone: 'online' },
+  { out: 'api.acme  4100   local       up           https://api.acme.localhost', tone: 'local' },
+  { out: 'api.acme  4100   tailscale   online       https://bigfoot.tail1234.ts.net/api/', tone: 'online' },
 ];
 
 const lineTone = { local: 'text-local', online: 'text-accent', muted: 'text-muted' };
 
 function HeroTerminal() {
   return (
-    <figure className='border-border-strong overflow-hidden rounded-xl border bg-(--code-bg) shadow-(--shadow)' aria-label='A terminal: npm run dev starts Vite, tsp routes shows its local name, tsp prints the online links'>
+    <figure
+      className='border-border-strong overflow-hidden rounded-xl border bg-(--code-bg) shadow-(--shadow)'
+      aria-label='A terminal: npm run dev starts Vite, tsp share says what is online, tsp ls shows each app with its local name and online link'
+    >
       <div className='border-border flex items-center gap-1.5 border-b px-3.5 py-2.5' aria-hidden='true'>
         {[0, 1, 2].map((dot) => (
           <span key={dot} className='bg-border-strong size-2.5 rounded-full' />
@@ -241,11 +244,12 @@ function Home() {
               <Link to='/local-https'>Every config file, and running apps through tsp</Link>. Open <code>https://tsp.localhost</code> to see what runs.
             </p>
           </Step>
-          <Step title='Share it online when you need to'>
+          <Step title='Share it online'>
             <p>
-              With Tailscale signed in (<code>tsp doctor</code> checks it), one command publishes every running dev server and prints the links. Ctrl-C takes them down.
+              With Tailscale signed in (<code>tsp doctor</code> checks it), every running dev server is online by default, after reboots too. <code>tsp share</code> says what is online; Cloudflare adds links under your own domain.
             </p>
-            <Command>{'tsp                # https://bigfoot.tail1234.ts.net/web/'}</Command>
+            <Command>{'tsp url web        # https://bigfoot.tail1234.ts.net/web/'}</Command>
+            <Command>{'tsp share cloudflare on --zone example.com --env-file .env'}</Command>
           </Step>
         </ol>
       </Section>

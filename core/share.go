@@ -192,6 +192,14 @@ func (s *sharer) lookTailscale(cfg Config) (*providerState, time.Duration) {
 	return tailscaleState(mode, base, s.store.snapshot()), shareEvery
 }
 
+// resync makes the next look scan and sync every provider at once.
+func (s *sharer) resync() {
+	s.mu.Lock()
+	s.scanned = time.Time{}
+	s.mu.Unlock()
+	s.cf.resync()
+}
+
 // tailscaleOff stops the routing proxy and removes tsp's entry.
 func (s *sharer) tailscaleOff(cfg Config) {
 	s.stopServing()
@@ -260,7 +268,7 @@ func ensureEntry(r Runner, mode Mode, node string, port, httpsPort int) error {
 	case set && pointsAtTsp(root, port) && sc.AllowFunnel[host] == (mode == ModeFunnel):
 		return nil // in place
 	case set && root != "" && !pointsAtTsp(root, port):
-		return fmt.Errorf("port %d of Tailscale Serve already forwards to %s, not to tsp: free it (tailscale serve status, tailscale serve reset) or tsp configure --https-port 8443", httpsPort, root)
+		return fmt.Errorf("port %d of Tailscale Serve already forwards to %s, not to tsp: free it (tailscale serve status, tailscale serve reset) or tsp share tailscale on --https-port 8443", httpsPort, root)
 	case set && pointsAtTsp(root, port):
 		if err := removeTspEntry(r, port); err != nil { // the other mode: start over
 			return err

@@ -272,7 +272,7 @@ func cmdStart(argv []string) int {
 	srv := newServer(fmt.Sprintf("%s:%d", o.bind, o.port), newHandler(store, o.logRequests, o.forwardHost, metrics))
 	srv.ConnState = metrics.connState
 	if dir, err := stateDir(); err == nil {
-		go historyLoop(ctx, dir, "start", metrics) // per-minute request summaries for tsp stats and tsp status
+		go historyLoop(ctx, dir, "start", metrics) // per-minute request summaries for tsp stats
 	}
 	ln, err := net.Listen("tcp", srv.Addr)
 	if err != nil {

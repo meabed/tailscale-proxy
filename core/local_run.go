@@ -28,7 +28,7 @@ import (
 func runUsage() {
 	fmt.Print(`tsp run — run an app at https://<name>.localhost, on any stack, with PORT and HOST set
 
-A dev server needs no tsp run: the local proxy finds it and serves it by itself (tsp routes).
+A dev server needs no tsp run: the local proxy finds it and serves it by itself (tsp ls).
 tsp run is for an app that should get its port from tsp.
 
 Usage:
@@ -53,7 +53,7 @@ package.json (npm, pnpm, yarn, bun):
 
 Examples:
 ` + examplesText("api") + `
-  Running names: tsp routes, or https://tsp.localhost (the dashboard).
+  Running names: tsp ls, or https://tsp.localhost (the dashboard).
 
 Flags:
   --force   take the name over from another running "tsp run"

@@ -17,9 +17,13 @@ code. With tsp that URL points at your laptop, and it stays the same: register i
 ## The workflow
 
 1. Start the app that receives the call, as usual.
-2. Sharing is on by default (public: the provider is outside your Tailscale network). `tsp` prints each link.
+2. Sharing is on by default (public: the provider is outside your Tailscale network). `tsp ls` prints each link, and
+   `tsp url api --tailscale` just one.
 3. Paste `https://<machine>.<tailnet>.ts.net/<project>/<your route>` into the provider's settings. Once.
 4. Trigger the event. The request reaches your app with its body and headers untouched, so signature checks pass.
+
+A [Cloudflare](/share#cloudflare) link, `https://<app>-<machine>.<zone>`, is a stable public URL too, under your own
+domain and with no path prefix, and works with any of these services: `tsp url api --cloudflare` prints it.
 
 <Callout type="info">
   The link stays up while the machine is on, after reboots too: the local HTTPS proxy keeps sharing. When the app is
@@ -80,10 +84,11 @@ code. With tsp that URL points at your laptop, and it stays the same: register i
 
 | What you see | Why | Fix |
 | --- | --- | --- |
-| Timeout, connection refused | sharing is off, private (`--private`), or not online | `tsp doctor` names the fix; `tsp configure --share --private=false`: a provider is never on your tailnet |
-| 404 from tsp | no dev server for that project is running | start it; `tsp list` shows the project names |
+| Timeout, connection refused | sharing is off, tailnet-only (Serve), or not online | `tsp share` names the fix; `tsp share tailscale on --public` (Stripe or GitHub is never on your tailnet), or a Cloudflare link ([When a link does not open](/share#when-a-link-does-not-open)) |
+| 404 from tsp | no dev server for that project is running | start it; `tsp ls` shows the project names |
 | 502 | the app is starting, or crashed | check the app's own logs |
 | OAuth: redirect URI mismatch | the app built a `localhost` redirect | `tsp --forward-host` |
-| The URL changed | the machine was renamed in Tailscale | rename it back in the admin console, or update the provider |
+| The URL changed | the machine was renamed in Tailscale (both links carry its name) | rename it back in the admin console, or update the provider |
+| Not sure it answers from outside | a new link, or a changed setting | `tsp share --check`: DNS, certificate and status of every link |
 
 More in [Troubleshooting](/troubleshooting).

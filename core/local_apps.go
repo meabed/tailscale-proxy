@@ -90,6 +90,13 @@ type Provider struct {
 	Docs    string // the docs section that explains it
 	Enable  string // the command that turns it on
 	Apps    []SharedApp
+
+	// Cloudflare: what tsp made there.
+	Credentials string // which, and where from; "missing"
+	Zone        string
+	Tunnel      string // tsp-<machine>: healthy, 4 connections
+	Records     int
+	SyncedAt    time.Time
 }
 
 // SharedApp is one dev server shared online.
@@ -117,7 +124,8 @@ func LocalStatus(m *ProcessMeter) LocalState {
 	}
 	online, _ := readOnline(dir)
 	for _, p := range readShareStatus(dir).List() {
-		pv := Provider{Name: p.Name, On: p.On, Online: p.Online, Public: p.Access != "tailnet", Base: p.Base, Detail: p.Detail, Problem: p.Problem, Fix: p.Fix, Docs: p.Docs, Enable: p.Enable}
+		pv := Provider{Name: p.Name, On: p.On, Online: p.Online, Public: p.Access != "tailnet", Base: p.Base, Detail: p.Detail, Problem: p.Problem, Fix: p.Fix, Docs: p.Docs, Enable: p.Enable,
+			Credentials: p.Credentials, Zone: p.Zone, Tunnel: p.Tunnel, Records: len(p.Records), SyncedAt: p.SyncedAt}
 		ps := online.Tailscale
 		if p.Name == providerCloudflare {
 			ps = online.Cloudflare
