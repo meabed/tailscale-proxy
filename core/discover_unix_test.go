@@ -88,7 +88,7 @@ func TestDockerListenersBuildServices_keepsMultipleContainerPorts(t *testing.T) 
 		{Port: 8080, Host: "172.17.0.2", PID: -2, Comm: "docker", Cwd: "web"},
 	}
 
-	svcs, dups := buildServices(ls, false, nil)
+	svcs, dups := buildServices(ls, false, nil, nil)
 	if len(svcs) != 2 {
 		t.Fatalf("got %d services: %+v", len(svcs), svcs)
 	}
@@ -106,7 +106,7 @@ func TestDockerListenerContainerNamesRemainDistinctProjects(t *testing.T) {
 		{Port: 8090, Host: "127.0.0.1", PID: -2, Comm: "docker", Cwd: "model-server"},
 	}
 
-	svcs, dups := buildServices(ls, false, nil)
+	svcs, dups := buildServices(ls, false, nil, nil)
 	if len(svcs) != 2 {
 		t.Fatalf("got %d services: %+v", len(svcs), svcs)
 	}
