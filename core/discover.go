@@ -230,7 +230,9 @@ func projectBaseSlug(l listener) string {
 //
 //   - Listeners are grouped by project-root directory.
 //   - Multiple ports from the SAME process (e.g. a dev server + its HMR port)
-//     collapse to that process's lowest port — one entry per process.
+//     collapse to one entry per process: the port the app was given (a port in
+//     prefer: a tsp run app's PORT; or the project config's "port"), else its
+//     lowest. Vite's HMR port can be the lower one.
 //   - Within a project, the process on the LOWEST port is the "main" service and
 //     gets the clean project slug; every other distinct process is kept too, with
 //     a "-<port>" suffix (so an auxiliary tool in the same folder stays reachable).
@@ -238,7 +240,7 @@ func projectBaseSlug(l listener) string {
 //     main slug to stay unique.
 //
 // Projects exposing more than one service are returned as Duplicates for display.
-func buildServices(listeners []listener, includeAll bool, runtimes map[string]bool) ([]Service, []duplicate) {
+func buildServices(listeners []listener, includeAll bool, runtimes map[string]bool, prefer map[int]bool) ([]Service, []duplicate) {
 	// Group surviving listeners by project-root dir (ungroupable → unique key).
 	groups := map[string][]listener{}
 	order := []string{}
@@ -272,13 +274,24 @@ func buildServices(listeners []listener, includeAll bool, runtimes map[string]bo
 	slugCounts, nameCounts := map[string]int{}, map[string]int{}
 	problems := map[string]string{}
 	for _, key := range order {
+		configured := 0 // the project config's "port", read again below with its errors
+		if c, err := loadProjectConfig(groups[key][0].Root); err == nil {
+			configured = c.Port
+		}
+		wins := func(l, cur listener) bool {
+			lp, cp := prefer[l.Port] || l.Port == configured, prefer[cur.Port] || cur.Port == configured
+			if lp != cp {
+				return lp
+			}
+			return l.Port < cur.Port
+		}
 		byPID := map[int]listener{}
 		pidOrder := []int{}
 		for _, l := range groups[key] {
 			if cur, ok := byPID[l.PID]; !ok {
 				byPID[l.PID] = l
 				pidOrder = append(pidOrder, l.PID)
-			} else if l.Port < cur.Port {
+			} else if wins(l, cur) {
 				byPID[l.PID] = l
 			}
 		}
@@ -403,6 +416,20 @@ type procInfo struct{ comm, psComm, cwd, root string }
 
 func newDiscoverer(r Runner) *discoverer { return &discoverer{run: r, procs: map[int]procInfo{}} }
 
+// runAppPorts are the ports tsp run gave its apps: each is the app, whatever
+// else its process listens on.
+func runAppPorts() map[int]bool {
+	dir, err := stateDir()
+	if err != nil {
+		return nil
+	}
+	ports := map[int]bool{}
+	for _, rt := range newLocalRegistry(filepath.Join(dir, "routes")).list() {
+		ports[rt.Port] = true
+	}
+	return ports
+}
+
 // discover returns the filtered services in the configured range, plus any
 // duplicate-instance info (same project on multiple ports).
 func (d *discoverer) discover(cfg discoverConfig) ([]Service, []duplicate, error) {
@@ -415,7 +442,7 @@ func (d *discoverer) discover(cfg discoverConfig) ([]Service, []duplicate, error
 	if cfg.docker {
 		ls = mergeListeners(ls, dockerListeners(cfg.rng))
 	}
-	svcs, dups := buildServices(ls, cfg.all, cfg.runtimes)
+	svcs, dups := buildServices(ls, cfg.all, cfg.runtimes, runAppPorts())
 	if !cfg.local { // `tsp start` leaves out the projects that say "share": false
 		kept := svcs[:0]
 		for _, svc := range svcs {

@@ -101,7 +101,7 @@ func TestBuildServices_filtersUnknownRuntime(t *testing.T) {
 	svcs, _ := buildServices([]listener{
 		{Port: 4983, PID: 1, Comm: "/usr/bin/node", Cwd: app},
 		{Port: 4222, PID: 2, Comm: "nats-server", Cwd: ""}, // unknown runtime → dropped
-	}, false, nil)
+	}, false, nil, nil)
 	if len(svcs) != 1 || svcs[0].Slug != "app" || svcs[0].Runtime != "node" {
 		t.Fatalf("want one node service 'app', got %+v", svcs)
 	}
@@ -114,7 +114,7 @@ func TestBuildServices_psRenamedProcess(t *testing.T) {
 	app := mkProject(t, root, "site")
 	svcs, _ := buildServices([]listener{
 		{Port: 4999, PID: 1, Comm: "node", PsComm: "http-server", Cwd: app},
-	}, false, nil)
+	}, false, nil, nil)
 	if len(svcs) != 1 || svcs[0].Runtime != "node" {
 		t.Fatalf("want one node service, got %+v", svcs)
 	}
@@ -138,7 +138,7 @@ func TestBuildServices_distinctProcessesSameFolder(t *testing.T) {
 	svcs, dups := buildServices([]listener{
 		{Port: 4983, PID: 15588, Comm: "node", Cwd: agent}, // devtools
 		{Port: 3087, PID: 79759, Comm: "bun", Cwd: agent},  // real service (lowest port)
-	}, false, nil)
+	}, false, nil, nil)
 
 	got := svcMap(svcs)
 	if len(got) != 2 {
@@ -165,7 +165,7 @@ func TestBuildServices_sameProcessMultiPort(t *testing.T) {
 	svcs, dups := buildServices([]listener{
 		{Port: 4501, PID: 78327, Comm: "node", Cwd: web},
 		{Port: 4206, PID: 78327, Comm: "node", Cwd: web},
-	}, false, nil)
+	}, false, nil, nil)
 	if len(svcs) != 1 || svcs[0].Slug != "web-www-help-ai" {
 		t.Fatalf("expected one clean slug, got %+v", svcs)
 	}
@@ -174,6 +174,22 @@ func TestBuildServices_sameProcessMultiPort(t *testing.T) {
 	}
 	if len(dups) != 0 {
 		t.Errorf("a single process is not a duplicate, got %+v", dups)
+	}
+}
+
+func TestBuildServices_theTspRunPortWinsOverALowerHMRPort(t *testing.T) {
+	// Vite under tsp run: its app on PORT (4423), its HMR server on a lower port.
+	root := t.TempDir()
+	web := mkProject(t, root, "web-www")
+	ls := []listener{
+		{Port: 4206, PID: 80265, Comm: "bun", Cwd: web},
+		{Port: 4423, PID: 80265, Comm: "bun", Cwd: web},
+	}
+	if svcs, _ := buildServices(ls, false, nil, map[int]bool{4423: true}); len(svcs) != 1 || svcs[0].Port != 4423 {
+		t.Errorf("the tsp run port should win, got %+v", svcs)
+	}
+	if svcs, _ := buildServices(ls, false, nil, nil); len(svcs) != 1 || svcs[0].Port != 4206 {
+		t.Errorf("without one, the lowest port stays, got %+v", svcs)
 	}
 }
 
@@ -186,7 +202,7 @@ func TestBuildServices_differentProjectsSameName(t *testing.T) {
 	svcs, _ := buildServices([]listener{
 		{Port: 4001, PID: 10, Comm: "node", Cwd: a},
 		{Port: 4002, PID: 20, Comm: "node", Cwd: b},
-	}, false, nil)
+	}, false, nil, nil)
 	got := svcMap(svcs)
 	if len(got) != 2 || got["api-4001"].Port != 4001 || got["api-4002"].Port != 4002 {
 		t.Fatalf("expected api-4001 and api-4002 (distinct projects), got %v", keysOf(got))
@@ -198,7 +214,7 @@ func TestBuildServices_noCwdFallback(t *testing.T) {
 	svcs, _ := buildServices([]listener{
 		{Port: 3000, PID: 3, Comm: "bun", Cwd: ""},
 		{Port: 3001, PID: 4, Comm: "bun", Cwd: ""},
-	}, false, nil)
+	}, false, nil, nil)
 	got := svcMap(svcs)
 	if _, ok := got["bun-3000"]; !ok {
 		t.Errorf("expected bun-3000, got %v", keysOf(got))
@@ -216,12 +232,12 @@ func TestBuildServices_includeAllAndRuntimesFilter(t *testing.T) {
 		{Port: 4222, PID: 2, Comm: "nats-server", Cwd: ""},
 	}
 	// --all includes the unknown runtime too.
-	all, _ := buildServices(ls, true, nil)
+	all, _ := buildServices(ls, true, nil, nil)
 	if len(all) != 2 {
 		t.Errorf("--all should include the nats listener, got %+v", all)
 	}
 	// --runtimes bun excludes the node service.
-	only, _ := buildServices(ls, false, map[string]bool{"bun": true})
+	only, _ := buildServices(ls, false, map[string]bool{"bun": true}, nil)
 	if len(only) != 0 {
 		t.Errorf("--runtimes bun should exclude node, got %+v", only)
 	}

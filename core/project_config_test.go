@@ -121,7 +121,7 @@ func TestBuildServices_projectConfig(t *testing.T) {
 		{Port: 4300, PID: 3, Comm: "node", Cwd: off, Root: off},
 		{Port: 4400, PID: 4, Comm: "python3", Cwd: private, Root: private},
 		{Port: 4500, PID: 5, Comm: "node", Cwd: broken, Root: broken},
-	}, false, nil)
+	}, false, nil, nil)
 	got := map[string]Service{}
 	for _, s := range svcs {
 		got[s.Name] = s
@@ -182,7 +182,7 @@ func TestBuildServices_aRejectedConfigNeverExposesTheProject(t *testing.T) {
 	dir := writeFiles(t, map[string]string{".tsp.json": `{"share": false}`})
 	_ = os.Chmod(filepath.Join(dir, ".tsp.json"), 0o664)
 	ls := []listener{{Port: 4100, PID: 1, Comm: "node", Cwd: dir, Root: dir}}
-	if svcs, _ := buildServices(ls, false, nil); len(svcs) != 0 {
+	if svcs, _ := buildServices(ls, false, nil, nil); len(svcs) != 0 {
 		t.Errorf("served: %+v", svcs)
 	}
 	if p := projectConfigProblems(); len(p) != 1 || !strings.Contains(p[0], "chmod go-w") {
