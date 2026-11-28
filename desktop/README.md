@@ -42,8 +42,9 @@ links). From this directory:
 go build -o tsp-app . && ./tsp-app
 ```
 
-The app starts sharing online when it opens, as `tsp` does; **Settings → Start Sharing When the App Opens** turns that
-off (`~/.tsp/desktop.json`). Sharing needs Tailscale set up exactly like the CLI: run `tsp doctor` if it fails.
+Sharing online is the `share` setting (on by default): the local HTTPS proxy shares, and the menu shows its state and
+turns it on or off. With no proxy on the machine, the app shares by itself (`core.Controller`) while it runs, retrying
+a failed start every minute. `tsp doctor` checks the Tailscale side.
 
 ## Release builds
 
@@ -65,6 +66,5 @@ Builds are **unsigned**: code-signing and notarization (macOS) and an Authentico
 | `settings.go` | The Settings submenu: every config key, presets, runtimes |
 | `stop.go` | Stop confirmation and result alerts, update and About alerts |
 | `update.go` | The app's update check against the `desktop-latest` release |
-| `prefs.go` | `~/.tsp/desktop.json`: start sharing when the app opens |
 | `icon.go` | The tray icon and the menu's status dots (drawn at 2x) |
 | `autostart_*.go` | Open at login: LaunchAgent (macOS), `.desktop` autostart (Linux), `HKCU…\Run` (Windows) |

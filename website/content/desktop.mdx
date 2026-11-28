@@ -27,9 +27,9 @@ One native menu in the menu bar (the system tray on Windows and Linux): no windo
 like the rest of your system's menus, dark mode and keyboard included.
 
 ```
-● Sharing online: public link
+● Sharing online: anyone with the link
   laptop.tail1234.ts.net                      copies the address
-  Stop Sharing
+  Turn Sharing Off
   Share With                ▸ Anyone with the link (Funnel) · My tailnet only (Serve)
   ─────────────
   Online · 2 apps
@@ -51,20 +51,22 @@ like the rest of your system's menus, dark mode and keyboard included.
   Check for Updates…  Documentation  About  Quit
 ```
 
-- **Share online.** Start and stop sharing, and pick a public link (Funnel) or your tailnet only (Serve). It runs the
-  same engine as `tsp`, so the links are the ones `tsp list` prints.
+- **Share online**, on by default. The local HTTPS proxy shares every dev server and keeps it on after reboots; the
+  menu shows whether it is online, or why not with the fix (a page to open, a command to copy), and turns it on or
+  off. Pick a public link (Funnel) or your tailnet only (Serve). On a machine without the local HTTPS proxy, the app
+  shares by itself while it runs.
 - **Every app with its links.** Each shared app and each `https://<name>.localhost` app of this machine shows its port,
   CPU and memory in the menu, and has a submenu in three sections: **Open** (its `.localhost` name, its Tailscale link,
   `127.0.0.1:<port>`), **Copy** (each link, or all details at once) and **Process** (runtime, pid, CPU, memory,
-  processes, uptime and folder, readable, a click copies a line). The numbers update while the menu is open. The
-  Tailscale link shows before you share, marked *once shared*.
+  processes, uptime and folder, readable, a click copies a line). The numbers update while the menu is open. While
+  sharing is off, the Tailscale link is marked *not shared*, and clicking it offers to turn sharing on.
 - **Rescan Now and Restart Local Proxy:** `tsp reload` and `tsp restart`, from the menu.
 - **Stop an app** the way [`tsp stop`](/local-https#stop-an-app) does. The confirmation shows the process, what it
   costs and the exact command, with **Stop** (SIGTERM, like Ctrl-C), **Force Stop** (ends every process of it at once)
   and **Copy Command**. One that is still running after 5 seconds offers Force Stop.
 - **Every setting in the menu**, grouped: finding dev servers (ports, runtimes, Docker, scan interval), sharing online
-  (HTTPS port, forwarded host, MagicDNS), the local HTTPS names (finding dev servers, the dashboard, names nothing
-  serves, the request log, automatic updates), and the app (open at login, start sharing when it opens). A change
+  (on or off, HTTPS port, forwarded host, MagicDNS), the local HTTPS names (finding dev servers, the dashboard, names
+  nothing serves, the request log, automatic updates), and the app (open at login). A change
   applies at once, and `tsp configure` in a terminal shows up in the menu.
 - **Says what's missing.** Tailscale not installed or not signed in, or local HTTPS not set up: the first rows say so,
   with the link or the command to copy.

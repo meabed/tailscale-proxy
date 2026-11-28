@@ -1,8 +1,9 @@
 // Command tailscale-proxy-app is the menu-bar app for tsp: a native menu that
-// shares dev servers online (it runs core.Controller in-process, no sidecar),
-// lists the https://<name>.localhost apps of this machine with what they cost,
-// stops one the way `tsp stop` does, and holds every setting of the shared
-// ~/.tsp/config.json.
+// shows and switches sharing online (the local HTTPS proxy shares; with no proxy
+// on this machine the app shares itself, through core.Controller), lists the
+// https://<name>.localhost apps of this machine with their links and what they
+// cost, stops one the way `tsp stop` does, and holds every setting of the
+// shared ~/.tsp/config.json.
 //
 //	go build -o tsp-app . && ./tsp-app
 package main
@@ -35,7 +36,8 @@ type ui struct {
 	update appUpdate
 	local  core.LocalState
 	online map[int]core.ProcessStats
-	busy   string // "Starting…" or "Stopping…" while sharing switches
+	busy   string    // "Starting…" or "Stopping…" while the app's own share switches
+	tried  time.Time // the app's own share last tried to start
 
 	localMeter, onlineMeter core.ProcessMeter
 	wake                    chan struct{}
@@ -59,9 +61,6 @@ func main() {
 	u.ctl.OnChange(u.refreshSoon)
 
 	go u.loop()
-	if loadPrefs().ShareAtLaunch {
-		go u.toggleSharing() // share online at launch, as `tsp` does; the menu shows a failure
-	}
 	go func() { // updates: at launch, then twice a day
 		for {
 			info := fetchUpdate()
@@ -94,20 +93,21 @@ func (u *ui) loop() {
 		}
 		u.readConfig()
 		local := core.LocalStatus(&u.localMeter)
-		st := u.ctl.Status()
-		pids := make([]int, 0, len(st.Services))
-		for _, s := range st.Services {
-			pids = append(pids, s.PID)
+		u.reconcile(local)
+		sv := u.shareView(local)
+		pids := make([]int, 0, len(sv.Apps))
+		for _, a := range sv.Apps {
+			pids = append(pids, a.PID)
 		}
 		online := u.onlineMeter.Measure(pids)
 		u.mu.Lock()
 		u.local, u.online = local, online
 		u.mu.Unlock()
 
-		rows := u.rows(st)
+		rows := u.rows(sv)
 		application.InvokeSync(func() {
 			u.menu.show(rows)
-			u.showIcon(st)
+			u.showIcon(sv)
 		})
 		select {
 		case <-t.C:
@@ -147,37 +147,89 @@ func (u *ui) setBusy(what string) {
 	u.refreshSoon()
 }
 
-func (u *ui) showIcon(st core.Status) {
-	if st.Running {
+func (u *ui) showIcon(sv shareView) {
+	if sv.Live {
 		u.tray.SetIcon(iconRunning)
 	} else {
 		u.tray.SetTemplateIcon(iconIdle)
 	}
 	tip := appName + ": not sharing online"
-	if st.Running {
-		tip = appName + ": sharing " + plural(len(st.Services), "app") + " online"
+	if sv.Live {
+		tip = appName + ": sharing " + plural(len(sv.Apps), "app") + " online"
 	}
 	u.tray.SetTooltip(tip)
 }
 
-// toggleSharing starts or stops sharing online.
-func (u *ui) toggleSharing() {
-	if u.ctl.Running() {
-		u.setBusy("Stopping…")
-		if err := u.ctl.Stop(); err != nil {
-			log.Printf("stop: %v", err)
-		}
-	} else {
-		u.setBusy("Starting…")
-		if err := u.ctl.Start(u.opts()); err != nil {
-			log.Printf("start: %v", err)
-		}
-	}
-	u.setBusy("")
+// shareView is sharing online as the menu shows it: the local HTTPS proxy's
+// share, or (no proxy here) the app's own.
+type shareView struct {
+	On, Live, Public, ByProxy bool
+	Base, Problem, Fix        string
+	Apps                      []core.SharedApp
 }
 
-// save writes a changed config. Sharing online restarts when a setting it uses
-// changed; the local HTTPS proxy reads its own settings as they change.
+func (u *ui) shareView(local core.LocalState) shareView {
+	u.mu.Lock()
+	cfg := u.cfg
+	u.mu.Unlock()
+	sv := shareView{On: cfg.Share, Public: !cfg.Private, ByProxy: local.Proxy.Running}
+	if local.Proxy.Running {
+		if sh := local.Share; sh != nil {
+			sv.Public, sv.Base, sv.Problem, sv.Fix, sv.Apps = sh.Public, sh.Base, sh.Problem, sh.Fix, sh.Apps
+			sv.Live = sh.Problem == ""
+		}
+		return sv
+	}
+	st := u.ctl.Status()
+	sv.Live, sv.Base = st.Running, st.PublicBase
+	if st.Err != "" {
+		sv.Problem, sv.Fix = st.Err, "tsp doctor"
+	}
+	for _, s := range st.Services {
+		sv.Apps = append(sv.Apps, core.SharedApp{Slug: s.Slug, Port: s.Port, PID: s.PID, Runtime: s.Runtime, Dir: s.Dir, URL: s.URL, Public: sv.Public && s.Share != "private"})
+	}
+	return sv
+}
+
+// reconcile runs the app's own share when sharing is on and no local HTTPS
+// proxy shares (no boot service here), and stops it otherwise. A failed start
+// is tried again after a minute.
+func (u *ui) reconcile(local core.LocalState) {
+	u.mu.Lock()
+	want, busy, tried := u.cfg.Share && !local.Proxy.Running, u.busy, u.tried
+	u.mu.Unlock()
+	switch {
+	case busy != "":
+	case want && !u.ctl.Running() && time.Since(tried) > time.Minute:
+		u.mu.Lock()
+		u.tried = time.Now()
+		u.mu.Unlock()
+		go func() {
+			u.setBusy("Starting…")
+			if err := u.ctl.Start(u.opts()); err != nil {
+				log.Printf("share: %v", err)
+			}
+			u.setBusy("")
+		}()
+	case !want && u.ctl.Running():
+		go func() {
+			u.setBusy("Stopping…")
+			_ = u.ctl.Stop()
+			u.setBusy("")
+		}()
+	}
+}
+
+// setShare turns sharing online on or off: the proxy (or the app) follows.
+func (u *ui) setShare(on bool) {
+	u.mu.Lock()
+	u.tried = time.Time{}
+	u.mu.Unlock()
+	u.save(func(c *core.Config) { c.Share = on })
+}
+
+// save writes a changed config. The local HTTPS proxy reads it as it changes;
+// the app's own share (no proxy here) restarts when a setting it uses changed.
 func (u *ui) save(change func(*core.Config)) {
 	u.mu.Lock()
 	old := u.cfg
@@ -202,7 +254,7 @@ func (u *ui) save(change func(*core.Config)) {
 
 // onlineSettings is cfg without the local HTTPS proxy's own settings.
 func onlineSettings(cfg core.Config) core.Config {
-	cfg.Discover, cfg.LocalDashboard, cfg.LocalCatchAll, cfg.LocalRequestLog, cfg.AutoUpdate = false, false, false, "", false
+	cfg.Share, cfg.Discover, cfg.LocalDashboard, cfg.LocalCatchAll, cfg.LocalRequestLog, cfg.AutoUpdate = false, false, false, false, "", false
 	return cfg
 }
 

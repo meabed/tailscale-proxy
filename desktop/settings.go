@@ -54,6 +54,7 @@ func (u *ui) settingsRows(cfg core.Config) row {
 		group("Drop a Stopped App", drop...),
 
 		heading("Sharing online"),
+		flag("Share Every Dev Server Online", cfg.Share, func(c *core.Config, v bool) { c.Share = v }).withTip("On: each gets its Tailscale link, after reboots too"),
 		group("HTTPS Port: "+strconv.Itoa(cfg.HTTPSPort), https...),
 		flag("Send the Public Host to Apps (X-Forwarded-Host)", cfg.ForwardHost, func(c *core.Config, v bool) { c.ForwardHost = v }),
 		flag("Treat - and _ Alike in Paths", cfg.MatchSeparators, func(c *core.Config, v bool) { c.MatchSeparators = v }),
@@ -77,12 +78,6 @@ func (u *ui) settingsRows(cfg core.Config) row {
 
 		heading("App"),
 		toggle("Open at Login", autostartEnabled(), u.setAutostart),
-		toggle("Start Sharing When the App Opens", loadPrefs().ShareAtLaunch, func(on bool) {
-			if err := savePrefs(prefs{ShareAtLaunch: on}); err != nil {
-				u.fail("Could not save the setting", err.Error())
-			}
-			u.refreshSoon()
-		}),
 		line(),
 		action("Edit Config File…", u.openConfig),
 	)

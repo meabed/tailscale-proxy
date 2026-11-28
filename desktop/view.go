@@ -11,14 +11,14 @@ import (
 
 // rows is the whole tray menu: sharing online, its apps, this machine's
 // https://*.localhost apps, settings, and the app itself.
-func (u *ui) rows(st core.Status) []row {
+func (u *ui) rows(sv shareView) []row {
 	u.mu.Lock()
 	cfg, health, update, local, online, busy := u.cfg, u.health, u.update, u.local, u.online, u.busy
 	u.mu.Unlock()
 
-	rows := u.sharingRows(st, cfg, health, busy)
+	rows := u.sharingRows(sv, cfg, health, busy)
 	rows = append(rows, line())
-	rows = append(rows, u.onlineRows(st, cfg, online, local)...)
+	rows = append(rows, u.onlineRows(sv, cfg, online, local)...)
 	rows = append(rows, line())
 	rows = append(rows, u.localRows(local, cfg)...)
 	rows = append(rows, line(), u.settingsRows(cfg))
@@ -36,8 +36,8 @@ func (u *ui) rows(st core.Status) []row {
 	return rows
 }
 
-// sharingRows: is it sharing online, as what, and the switch.
-func (u *ui) sharingRows(st core.Status, cfg core.Config, health core.TailscaleHealth, busy string) []row {
+// sharingRows: is it online, as what, what to fix, and the switch.
+func (u *ui) sharingRows(sv shareView, cfg core.Config, health core.TailscaleHealth, busy string) []row {
 	var rows []row
 	switch {
 	case !health.Installed && health.Detail != "":
@@ -45,50 +45,49 @@ func (u *ui) sharingRows(st core.Status, cfg core.Config, health core.TailscaleH
 			info("Tailscale is not installed").withIcon(dotRed),
 			action("Get Tailscale…", func() { u.open("https://tailscale.com/download") }),
 		)
-	case health.Installed && !health.Up:
-		rows = append(rows,
-			info("Tailscale is not signed in").withIcon(dotRed),
-			action("Copy Sign-in Command (tailscale up)", func() { u.copy("tailscale up") }),
-		)
 	case busy != "":
 		rows = append(rows, info(busy).withIcon(dotAmber))
-	case st.Running:
-		rows = append(rows, info("Sharing online: "+modeName(cfg.Private)).withIcon(dotGreen))
-	case st.Err != "":
-		rows = append(rows, info("Not sharing: it stopped with an error").withIcon(dotRed))
+	case !sv.On:
+		rows = append(rows, info("Sharing online is off").withIcon(dotGray))
+	case sv.Problem != "":
+		rows = append(rows, info("Not online: "+clip(sv.Problem, 60)).withIcon(dotRed).withTip(sv.Problem))
+		fix := sv.Fix
+		if strings.HasPrefix(fix, "https://") {
+			rows = append(rows, action("Fix: Open "+clip(strings.TrimPrefix(fix, "https://"), 50), func() { u.open(fix) }).withTip(fix))
+		} else if fix != "" {
+			rows = append(rows, action("Fix: Copy “"+clip(fix, 50)+"”", func() { u.copy(fix) }).withTip("Run it in a terminal; tsp tries again every few seconds"))
+		}
+	case sv.Live:
+		rows = append(rows, info("Sharing online: "+modeName(!sv.Public)).withIcon(dotGreen))
 	default:
-		rows = append(rows, info("Not sharing online").withIcon(dotGray))
+		rows = append(rows, info("Sharing online starts…").withIcon(dotAmber))
 	}
-	if st.Running && st.PublicBase != "" {
-		base := st.PublicBase
+	if sv.Live && sv.Base != "" {
+		base := sv.Base
 		rows = append(rows, action(strings.TrimPrefix(base, "https://"), func() { u.copy(base) }).withTip("Copy "+base))
 	}
-	if st.Err != "" {
-		rows = append(rows, info(clip(st.Err, 70)).withTip(st.Err))
+	label, tip := "Turn Sharing On", "Every dev server gets its Tailscale link, after reboots too"
+	if sv.On {
+		label, tip = "Turn Sharing Off", "Removes tsp's Tailscale entry; the links stop working"
 	}
-	label := "Start Sharing"
-	if st.Running {
-		label = "Stop Sharing"
-	}
-	rows = append(rows,
-		action(label, u.toggleSharing).disabled(busy != ""),
+	return append(rows,
+		action(label, func() { u.setShare(!sv.On) }).withTip(tip).disabled(busy != ""),
 		group("Share With",
 			choice("Anyone with the link (Funnel)", !cfg.Private, func() { u.save(func(c *core.Config) { c.Private = false }) }),
 			choice("My tailnet only (Serve)", cfg.Private, func() { u.save(func(c *core.Config) { c.Private = true }) }),
 		),
 	)
-	return rows
 }
 
 func modeName(private bool) string {
 	if private {
 		return "your tailnet only"
 	}
-	return "public link"
+	return "anyone with the link"
 }
 
 // onlineRows are the apps shared online, one submenu each.
-func (u *ui) onlineRows(st core.Status, cfg core.Config, stats map[int]core.ProcessStats, local core.LocalState) []row {
+func (u *ui) onlineRows(sv shareView, cfg core.Config, stats map[int]core.ProcessStats, local core.LocalState) []row {
 	names := map[int]string{} // the same dev server's https://<name>.localhost, by port
 	for _, a := range local.Apps {
 		if !a.Exited {
@@ -96,24 +95,25 @@ func (u *ui) onlineRows(st core.Status, cfg core.Config, stats map[int]core.Proc
 		}
 	}
 	title := "Online"
-	if len(st.Services) > 0 {
-		title += " · " + plural(len(st.Services), "app")
+	if sv.Live && len(sv.Apps) > 0 {
+		title += " · " + plural(len(sv.Apps), "app")
 	}
 	rows := []row{heading(title)}
-	if len(st.Services) == 0 {
-		msg := "Start Sharing to put your dev servers online"
-		if st.Running {
-			msg = "No dev servers on ports " + cfg.Ports + " yet"
-		}
-		return append(rows, info(msg))
+	switch {
+	case !sv.On:
+		return append(rows, info("Turn Sharing On to give each dev server its link"))
+	case !sv.Live:
+		return append(rows, info("Each app's link opens once sharing is online"))
+	case len(sv.Apps) == 0:
+		return append(rows, info("No dev servers on ports "+cfg.Ports+" yet"))
 	}
-	for _, s := range st.Services {
+	for _, s := range sv.Apps {
 		var ps *core.ProcessStats
 		if v, ok := stats[s.PID]; ok {
 			ps = &v
 		}
 		v := appView{
-			Name: s.Slug, Local: names[s.Port], Online: s.URL, OnlineShared: true, OnlinePublic: !cfg.Private && s.Share != "private",
+			Name: s.Slug, Local: names[s.Port], Online: s.URL, OnlineShared: true, OnlinePublic: s.Public,
 			Address: "http://127.0.0.1:" + strconv.Itoa(s.Port), Facts: facts(s.Runtime, "", s.Port, s.PID), Stats: ps, Dir: s.Dir,
 			Stop: strconv.Itoa(s.Port), PID: s.PID,
 		}
@@ -190,7 +190,7 @@ func (u *ui) appMenu(v appView) []row {
 		label, tip, open := v.Online, onlineScope(v.OnlinePublic), func() { u.open(v.Online) }
 		if !v.OnlineShared {
 			label += "   (not shared)"
-			tip += ". It opens nothing until you Start Sharing"
+			tip += ". It opens nothing until sharing is on"
 			open = func() { u.offerSharing(v.Online) }
 		}
 		rows = append(rows, action(label, open).withTip(tip))
