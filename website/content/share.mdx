@@ -243,6 +243,44 @@ or `dcp cloudflare sync` asks. It keeps itself to 300 calls per 5 minutes, and w
 for as long as `Retry-After` says. A tunnel deleted in the dashboard is made again, and dcp's own DNS records (they
 carry the comment `dcp <machine>`) move to it.
 
+### Move to another domain
+
+One command, the same as turning it on:
+
+```bash
+dcp cloudflare on --zone mo.ca        # was tag.ai
+```
+
+dcp checks that the credentials can manage `mo.ca`, brings every link up there (`https://<app>-<machine>.mo.ca`), checks
+them from the outside, and only then removes its DNS records from `tag.ai`. When `mo.ca` is in another Cloudflare account,
+the old account's tunnel goes too. If the old zone can't be reached with the credentials you use now, the new links still
+work and dcp says to run `dcp cloudflare clean --zone tag.ai` with credentials for it. Changing the hostname pattern
+(`--host '{app}.{machine}'`) works the same way: the next sync adds the new names and removes the old ones.
+
+### What dcp leaves in Cloudflare
+
+Everything dcp makes says so:
+
+| What | How you can tell |
+| --- | --- |
+| The tunnel | named `dcp-<machine>`, under Zero Trust › Networks › Tunnels |
+| Each DNS record | a proxied CNAME to `<tunnel-id>.cfargotunnel.com` with the comment `dcp bigfoot · api.acme · 2026-11-28 · dev-code-proxy.com`: the machine, the app, the day it was made, and what made it |
+
+Search for `dcp bigfoot` in the DNS records page to see one machine's records. Records from before 4.4 carry the
+shorter `dcp bigfoot`; dcp rewrites their comment once. Nothing else in the zone is touched: dcp only removes a record
+that points at its own tunnel or carries its comment, and refuses a hostname that already has a record it did not
+make.
+
+dcp also keeps what it made in `~/.dcp/cloudflare.json` (the zone, tunnel and record names). Cleaning up uses both: the
+comments find records the state no longer lists (a tunnel deleted by hand, a machine reinstalled), and the state says
+which links are served now and stay.
+
+```bash
+dcp cloudflare clean                  # this zone: leftovers only, the links served now stay
+dcp cloudflare clean --zone tag.ai    # a zone you moved away from: every record of this machine there
+dcp cloudflare off --purge            # everything: the tunnel and every record
+```
+
 ### When the network changes or the machine sleeps
 
 Nothing to reload. Both links are made to survive a new network: no DNS record or setting holds this machine's IP

@@ -10,6 +10,8 @@ package core
 //   dcp tailscale [status|on|off]          [--tailnet|--public] [--https-port 443]
 //   dcp cloudflare [status|on|off|sync]    on: --zone example.com [--env-file .env | --token-stdin] [--host '{app}-{machine}']
 //                                          off: [--purge] (the tunnel and its DNS records) [--forget] (the credentials)
+//                                          on --zone <another zone> moves: the links come up there, then dcp's records leave the old zone
+//   dcp cloudflare clean [--zone z]        remove this machine's leftover records (and a tunnel in another account) from a zone
 //   dcp check [--json]                     open every link from the outside: DNS, certificate, answer
 //   dcp ls [pattern] [--json]              one line per app and link: local, tailscale, cloudflare
 //   dcp url <app> [--tailscale|--cloudflare|--local]
@@ -103,6 +105,8 @@ func cloudflareSet(action string, argv []string, asJSON bool) int {
 			step("✓ deleted the saved Cloudflare credentials (%s)", secretsPath(dir))
 		}
 		return code
+	case "clean":
+		return cleanStep(dir, cfg, strings.TrimSuffix(strings.TrimSpace(*zone), "."), asJSON, step)
 	case "on":
 	default:
 		providerUsage()
@@ -206,6 +210,21 @@ func cloudflareSet(action string, argv []string, asJSON bool) int {
 	})
 	if ps == nil || ps.Problem != "" {
 		return printProviders(asJSON)
+	}
+
+	// A new zone: the links are up there, so dcp's records leave the old one
+	// (and the old tunnel, when the new zone is in another account).
+	if old := cfg.CloudflareZone; old != "" && old != *zone {
+		step("→ moving from %s to %s: removing dcp's DNS records from %s…", old, *zone, old)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		res, err := cleanCloudflare(ctx, use, old, z.Account.ID, nil)
+		cancel()
+		if err != nil {
+			problem, fix, docs := cloudflareProblem(err, old)
+			step("  ✗ %s\n    fix: %s, then: dcp cloudflare clean --zone %s\n    help: %s", problem, fix, old, docs)
+		} else {
+			step("  ✓ removed %s from %s%s", plural(len(res.Records), "DNS record"), old, tunnelNote(res))
+		}
 	}
 
 	// 5. Each link from the outside: DNS, the certificate, the answer.
@@ -597,6 +616,54 @@ func cmdCheck(argv []string) int {
 		return 1
 	}
 	return 0
+}
+
+// cleanStep removes this machine's leftovers from zone (the current one when
+// empty): every DNS record dcp made there except the links it serves now, and
+// its tunnel there if that is in another account than the one sharing now.
+func cleanStep(dir string, cfg Config, zone string, asJSON bool, step func(string, ...any)) int {
+	zone = cmpOr(zone, cfg.CloudflareZone)
+	auth := cloudflareAuth(dir)
+	if zone == "" || !auth.ok() {
+		step("✗ nothing to clean: no Cloudflare zone or credentials\n  fix: dcp cloudflare clean --zone example.com (with credentials saved by dcp cloudflare on)\n  help: %s", docsCloudflare)
+		return 1
+	}
+	var keep []string
+	keepAccount := ""
+	if st, ok := loadCloudflareState(dir); ok && cfg.Cloudflare && st.Zone == cfg.CloudflareZone {
+		keepAccount = st.Account
+		if zone == st.Zone {
+			keep = st.Records // the links served now stay
+		}
+	}
+	step("→ looking for this machine's records in %s (commented \"dcp %s\", or pointing at its tunnel)…", zone, machineLabel())
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	res, err := cleanCloudflare(ctx, auth, zone, keepAccount, keep)
+	if err != nil {
+		problem, fix, docs := cloudflareProblem(err, zone)
+		step("✗ %s\n  fix: %s\n  help: %s", problem, fix, docs)
+		return 1
+	}
+	if asJSON {
+		printJSON(res)
+		return 0
+	}
+	for _, r := range res.Records {
+		step("  - %s", r)
+	}
+	step("✓ removed %s from %s%s", plural(len(res.Records), "DNS record"), zone, tunnelNote(res))
+	if len(keep) > 0 {
+		step("  kept the %s served now", plural(len(keep), "link"))
+	}
+	return 0
+}
+
+func tunnelNote(res cleaned) string {
+	if res.Tunnel == "" {
+		return ""
+	}
+	return ", and the tunnel " + res.Tunnel + " there"
 }
 
 // purgeStep deletes the tunnel and its DNS records, saying what it does.

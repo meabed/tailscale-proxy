@@ -23,6 +23,8 @@ func providerUsage() {
   dcp cloudflare on [--zone example.com] [--env-file .env | --token-stdin] [--host '{app}-{machine}']
   dcp cloudflare sync                    now, instead of within 5 minutes
   dcp cloudflare off [--purge] [--forget]   --purge deletes the tunnel and its DNS records; --forget the credentials
+  dcp cloudflare on --zone other.com      move: the links come up under other.com, then dcp's records leave the old zone
+  dcp cloudflare clean [--zone example.com] [--json]   remove this machine's leftover records (and its tunnel in another account)
   dcp check [--json]                     open every link from the outside: DNS, certificate, answer
 
 Sharing is on by default through Tailscale. Cloudflare signs in with an API token (user or
@@ -335,7 +337,7 @@ func cmdCloudflare(argv []string) int {
 		}
 		row("guides", "dcp "+links["dcp"]+"\ncredentials "+links["token"]+"\nAPI tokens "+links["apiKeys"]+"\nCloudflare Tunnel "+links["tunnels"])
 		if p.On {
-			row("commands", "dcp cloudflare sync · dcp cloudflare off [--purge] [--forget] · dcp check")
+			row("commands", "dcp cloudflare sync · dcp cloudflare on --zone <another> (move) · dcp cloudflare clean · dcp cloudflare off [--purge] [--forget] · dcp check")
 		} else {
 			row("commands", p.Enable)
 		}

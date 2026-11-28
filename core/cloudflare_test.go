@@ -22,6 +22,7 @@ type fakeCloudflare struct {
 	token   string            // the token it accepts (or the key, with email "me@x")
 	tunnels map[string]string // id → name
 	records map[string]cfRecord
+	patches int
 	ingress string
 	n       int
 }
@@ -103,6 +104,7 @@ func (f *fakeCloudflare) serve(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&rec)
 		f.n++
 		rec.ID = "r" + string(rune('0'+f.n))
+		rec.CreatedOn = time.Now()
 		f.records[rec.ID] = rec
 		reply(200, rec)
 	case strings.HasPrefix(p, "/zones/z1/dns_records/") && r.Method == http.MethodPatch:
@@ -110,7 +112,13 @@ func (f *fakeCloudflare) serve(w http.ResponseWriter, r *http.Request) {
 		var b map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&b)
 		rec := f.records[id]
-		rec.Content = b["content"].(string)
+		if v, ok := b["content"].(string); ok {
+			rec.Content = v
+		}
+		if v, ok := b["comment"].(string); ok {
+			rec.Comment = v
+		}
+		f.patches++
 		f.records[id] = rec
 		reply(200, rec)
 	case strings.HasPrefix(p, "/zones/z1/dns_records/") && r.Method == http.MethodDelete:
@@ -146,13 +154,93 @@ func TestCloudflareHostname(t *testing.T) {
 	}
 }
 
+var testApps = map[string]string{"web-box.tag.ai": "web", "api-box.tag.ai": "api.acme", "taken-box.tag.ai": "taken"}
+
+func TestDcpComment(t *testing.T) {
+	made := time.Date(2026, 11, 28, 23, 50, 0, 0, time.UTC)
+	if got := dcpComment("box", "api.acme", made); got != "dcp box · api.acme · 2026-11-28 · dev-code-proxy.com" {
+		t.Errorf("comment = %q", got)
+	}
+	if got := dcpComment("box", strings.Repeat("a", 120), made); len(got) > 100 {
+		t.Errorf("a long app name: %d characters, want at most 100", len(got))
+	}
+	for _, r := range []cfRecord{{Comment: "dcp box"}, {Comment: "dcp box · web · 2026-11-28 · dev-code-proxy.com"}, {Content: "t1.cfargotunnel.com"}} {
+		if !isDcpRecord(r, "box", "t1") {
+			t.Errorf("%+v: not seen as dcp's", r)
+		}
+	}
+	for _, r := range []cfRecord{{Comment: "dcp boxer · web"}, {Comment: "mine"}, {Content: "t2.cfargotunnel.com"}} {
+		if isDcpRecord(r, "box", "t1") {
+			t.Errorf("%+v: seen as dcp's", r)
+		}
+	}
+}
+
+func TestCloudflareSync_commentsRecordsOnce(t *testing.T) {
+	f := newFakeCloudflare(t, "tok")
+	cfg := Config{CloudflareZone: "tag.ai", CloudflareHost: "{app}-{machine}"}
+	var c cloudflareShare
+	ctx := context.Background()
+	if err := c.sync(ctx, cfg, "box", "127.0.0.1:18444", cfAuth{Token: "tok"}, []string{"api-box.tag.ai"}, testApps); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range f.records {
+		if !strings.HasPrefix(r.Comment, "dcp box · api.acme · ") {
+			t.Fatalf("a new record's comment: %q", r.Comment)
+		}
+	}
+	// A record from before (the old comment): its comment follows once, then no more calls.
+	f.mu.Lock()
+	for id, r := range f.records {
+		r.Comment = "dcp box"
+		f.records[id] = r
+	}
+	f.mu.Unlock()
+	c.synced = time.Time{}
+	for range 2 {
+		if err := c.sync(ctx, cfg, "box", "127.0.0.1:18444", cfAuth{Token: "tok"}, []string{"api-box.tag.ai"}, testApps); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if f.patches != 1 {
+		t.Errorf("comment patches = %d, want 1", f.patches)
+	}
+}
+
+func TestCleanCloudflare_removesOnlyThisMachinesLeftovers(t *testing.T) {
+	f := newFakeCloudflare(t, "tok")
+	old := machineName
+	machineName = func() (string, error) { return "box.tail1234.ts.net", nil }
+	t.Cleanup(func() { machineName = old })
+	f.tunnels["t9"] = "dcp-box"
+	f.records["a"] = cfRecord{ID: "a", Type: "CNAME", Name: "web-box.tag.ai", Content: "t9.cfargotunnel.com", Comment: "dcp box · web · 2026-11-01 · dev-code-proxy.com"}
+	f.records["b"] = cfRecord{ID: "b", Type: "CNAME", Name: "old-box.tag.ai", Content: "t5.cfargotunnel.com", Comment: "dcp box"}     // a tunnel since deleted
+	f.records["c"] = cfRecord{ID: "c", Type: "CNAME", Name: "web-other.tag.ai", Content: "t7.cfargotunnel.com", Comment: "dcp other"} // another machine's
+	f.records["d"] = cfRecord{ID: "d", Type: "CNAME", Name: "www.tag.ai", Content: "example.com"}                                     // not dcp's
+	ctx := context.Background()
+
+	// The zone sharing now: the served link stays, and so does the tunnel.
+	res, err := cleanCloudflare(ctx, cfAuth{Token: "tok"}, "tag.ai", "a1", []string{"web-box.tag.ai"})
+	if err != nil || strings.Join(res.Records, ",") != "old-box.tag.ai" || res.Tunnel != "" || len(f.tunnels) != 1 {
+		t.Fatalf("clean the current zone: %+v %v, tunnels %v", res, err, f.tunnels)
+	}
+	// A zone left behind in another account: every record of this machine, and its tunnel there.
+	res, err = cleanCloudflare(ctx, cfAuth{Token: "tok"}, "tag.ai", "a2", nil)
+	if err != nil || strings.Join(res.Records, ",") != "web-box.tag.ai" || res.Tunnel != "dcp-box" || len(f.tunnels) != 0 {
+		t.Fatalf("clean an old zone: %+v %v, tunnels %v", res, err, f.tunnels)
+	}
+	if got := strings.Join(f.names(), ","); !strings.Contains(got, "web-other") || !strings.Contains(got, "www.tag.ai") {
+		t.Errorf("records of others removed: %s", got)
+	}
+}
+
 func TestCloudflareSync_tunnelIngressAndOnlyItsOwnRecords(t *testing.T) {
 	f := newFakeCloudflare(t, "tok")
 	f.records["other"] = cfRecord{ID: "other", Type: "CNAME", Name: "taken-box.tag.ai", Content: "elsewhere.example.com"}
 	cfg := Config{CloudflareZone: "tag.ai", CloudflareHost: "{app}-{machine}"}
 	var c cloudflareShare
 	ctx := context.Background()
-	if err := c.sync(ctx, cfg, "box", "127.0.0.1:18444", cfAuth{Token: "tok"}, []string{"web-box.tag.ai", "api-box.tag.ai"}); err != nil {
+	if err := c.sync(ctx, cfg, "box", "127.0.0.1:18444", cfAuth{Token: "tok"}, []string{"web-box.tag.ai", "api-box.tag.ai"}, testApps); err != nil {
 		t.Fatal(err)
 	}
 	if c.tunnel.Name != "dcp-box" || c.token != "connector-token" || !strings.Contains(f.ingress, "http://127.0.0.1:18444") {
@@ -162,7 +250,7 @@ func TestCloudflareSync_tunnelIngressAndOnlyItsOwnRecords(t *testing.T) {
 		t.Fatalf("records = %v", got)
 	}
 	// An app gone, one whose name someone else holds: dcp removes only its own.
-	err := c.sync(ctx, cfg, "box", "127.0.0.1:18444", cfAuth{Token: "tok"}, []string{"web-box.tag.ai", "taken-box.tag.ai"})
+	err := c.sync(ctx, cfg, "box", "127.0.0.1:18444", cfAuth{Token: "tok"}, []string{"web-box.tag.ai", "taken-box.tag.ai"}, testApps)
 	if err == nil || !strings.Contains(err.Error(), "taken-box.tag.ai") {
 		t.Errorf("a name dcp did not make: %v", err)
 	}
@@ -172,7 +260,7 @@ func TestCloudflareSync_tunnelIngressAndOnlyItsOwnRecords(t *testing.T) {
 	}
 	// Again: the same tunnel, nothing new, and few calls: the tunnel's status and the records.
 	before, _ := cfCalls()
-	if err := c.sync(ctx, cfg, "box", "127.0.0.1:18444", cfAuth{Token: "tok"}, []string{"web-box.tag.ai"}); err != nil || len(f.tunnels) != 1 {
+	if err := c.sync(ctx, cfg, "box", "127.0.0.1:18444", cfAuth{Token: "tok"}, []string{"web-box.tag.ai"}, testApps); err != nil || len(f.tunnels) != 1 {
 		t.Errorf("second sync: %v, tunnels %v", err, f.tunnels)
 	}
 	if after, _ := cfCalls(); after-before != 2 || c.tunnel.Status != "healthy" || len(c.tunnel.colos()) != 1 {
@@ -182,7 +270,7 @@ func TestCloudflareSync_tunnelIngressAndOnlyItsOwnRecords(t *testing.T) {
 	f.mu.Lock()
 	f.tunnels = map[string]string{}
 	f.mu.Unlock()
-	if err := c.sync(ctx, cfg, "box", "127.0.0.1:18444", cfAuth{Token: "tok"}, []string{"web-box.tag.ai"}); err != nil || len(f.tunnels) != 1 || c.ingressAt == "" || c.token == "" {
+	if err := c.sync(ctx, cfg, "box", "127.0.0.1:18444", cfAuth{Token: "tok"}, []string{"web-box.tag.ai"}, testApps); err != nil || len(f.tunnels) != 1 || c.ingressAt == "" || c.token == "" {
 		t.Errorf("after the tunnel was deleted: %v, tunnels %v", err, f.tunnels)
 	}
 }
@@ -234,7 +322,7 @@ func TestCloudflarePurge_deletesTheTunnelAndItsRecords(t *testing.T) {
 	withMachine(t, "box.tail.ts.net")
 	cfg := Config{CloudflareZone: "tag.ai", CloudflareHost: "{app}-{machine}"}
 	var c cloudflareShare
-	if err := c.sync(context.Background(), cfg, "box", "127.0.0.1:1", cfAuth{Token: "tok"}, []string{"web-box.tag.ai"}); err != nil {
+	if err := c.sync(context.Background(), cfg, "box", "127.0.0.1:1", cfAuth{Token: "tok"}, []string{"web-box.tag.ai"}, testApps); err != nil {
 		t.Fatal(err)
 	}
 	n, err := purgeCloudflare(context.Background(), cfg, cfAuth{Token: "tok"})

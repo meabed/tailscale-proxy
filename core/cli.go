@@ -36,7 +36,7 @@ At a glance:
 Sharing online (on by default: the local HTTPS proxy keeps it up, after reboots too):
   tailscale  Tailscale in detail; on [--tailnet|--public] | off
   cloudflare Cloudflare in detail: credentials, tunnel, connector heartbeat, DNS, API use;
-             on --zone example.com --env-file .env | sync | off [--purge] [--forget]
+             on --zone example.com --env-file .env (another zone: moves) | sync | clean | off [--purge] [--forget]
   start      Without the boot service: share through Tailscale from this terminal
 
 Local HTTPS names (https://<name>.localhost):

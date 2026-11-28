@@ -381,6 +381,26 @@ type cfRecord struct {
 	Proxied bool   `json:"proxied"`
 	TTL     int    `json:"ttl"`
 	Comment string `json:"comment,omitempty"`
+	// CreatedOn is when Cloudflare made the record (read only).
+	CreatedOn time.Time `json:"created_on,omitzero"`
+}
+
+// dcpComment is the note on each DNS record dcp makes, shown in Cloudflare's
+// dashboard and searchable there: which machine, which app, since when, and
+// what made it. dcp finds its own records by it (and by the tunnel they point
+// at) to move or clean them up. Cloudflare allows 100 characters on every plan.
+func dcpComment(machine, app string, made time.Time) string {
+	c := fmt.Sprintf("dcp %s · %s · %s · dev-code-proxy.com", machine, app, made.UTC().Format("2006-01-02"))
+	if len(c) > 100 {
+		c = strings.ToValidUTF8(c[:100], "")
+	}
+	return c
+}
+
+// isDcpRecord says whether r is one dcp made on this machine: it points at the
+// machine's tunnel, or carries its comment (also the older "dcp <machine>").
+func isDcpRecord(r cfRecord, machine, tunnelID string) bool {
+	return tunnelID != "" && r.Content == tunnelID+".cfargotunnel.com" || r.Comment == "dcp "+machine || strings.HasPrefix(r.Comment, "dcp "+machine+" · ")
 }
 
 func (c *cfClient) records(ctx context.Context, zone, query string) ([]cfRecord, error) {
@@ -691,7 +711,11 @@ func (c *cloudflareShare) look(ctx context.Context, dir string, cfg Config, snap
 	changed := key != c.key || !slices.Equal(names, c.hosts)
 	if changed && time.Since(c.tried) > 2*time.Second || time.Since(c.synced) > cloudflareSync || c.problem != "" && time.Since(c.tried) > 30*time.Second {
 		c.tried = time.Now()
-		if err := c.sync(ctx, cfg, machine, routerAt, auth, names); err != nil {
+		apps := make(map[string]string, len(hosts))
+		for h, svc := range hosts {
+			apps[h] = svc.Name
+		}
+		if err := c.sync(ctx, cfg, machine, routerAt, auth, names, apps); err != nil {
 			problem, fix, docs := cloudflareProblem(err, cfg.CloudflareZone)
 			return fail(problem, fix, docs)
 		}
@@ -799,7 +823,7 @@ func (c *cloudflareShare) checkHeartbeat() {
 
 // sync makes the tunnel, its ingress and one CNAME per hostname what they
 // should be, asking Cloudflare only for what it does not know or what changed.
-func (c *cloudflareShare) sync(ctx context.Context, cfg Config, machine, routerAt string, auth cfAuth, hosts []string) error {
+func (c *cloudflareShare) sync(ctx context.Context, cfg Config, machine, routerAt string, auth cfAuth, hosts []string, apps map[string]string) error {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	api := newCFClient(auth)
@@ -871,6 +895,13 @@ func (c *cloudflareShare) sync(ctx context.Context, cfg Config, machine, routerA
 	have := map[string]string{} // name → record id
 	for _, r := range ours {
 		have[r.Name] = r.ID
+		// Records from before the comment said which app and since when, or for an
+		// app renamed since: the comment follows, once.
+		if want := dcpComment(machine, apps[r.Name], r.CreatedOn); slices.Contains(hosts, r.Name) && r.Comment != want {
+			if err := api.call(ctx, http.MethodPatch, "/zones/"+c.zoneID+"/dns_records/"+r.ID, map[string]any{"comment": want}, nil); err != nil {
+				return err
+			}
+		}
 	}
 	var conflicts []string
 	for _, h := range hosts {
@@ -881,9 +912,9 @@ func (c *cloudflareShare) sync(ctx context.Context, cfg Config, machine, routerA
 		if err != nil {
 			return err
 		}
-		if len(taken) == 1 && taken[0].Comment == "dcp "+machine && strings.HasSuffix(taken[0].Content, ".cfargotunnel.com") {
+		if len(taken) == 1 && isDcpRecord(taken[0], machine, "") && strings.HasSuffix(taken[0].Content, ".cfargotunnel.com") {
 			// dcp's own record, for a tunnel that was deleted and made again: point it at this one.
-			if err := api.call(ctx, http.MethodPatch, "/zones/"+c.zoneID+"/dns_records/"+taken[0].ID, map[string]any{"content": target, "proxied": true}, nil); err != nil {
+			if err := api.call(ctx, http.MethodPatch, "/zones/"+c.zoneID+"/dns_records/"+taken[0].ID, map[string]any{"content": target, "proxied": true, "comment": dcpComment(machine, apps[h], taken[0].CreatedOn)}, nil); err != nil {
 				return err
 			}
 			appLog().Info("cloudflare: DNS record moved to the new tunnel", "host", h)
@@ -893,7 +924,7 @@ func (c *cloudflareShare) sync(ctx context.Context, cfg Config, machine, routerA
 			conflicts = append(conflicts, h)
 			continue
 		}
-		if err := api.addRecord(ctx, c.zoneID, cfRecord{Type: "CNAME", Name: h, Content: target, Proxied: true, TTL: 1, Comment: "dcp " + machine}); err != nil {
+		if err := api.addRecord(ctx, c.zoneID, cfRecord{Type: "CNAME", Name: h, Content: target, Proxied: true, TTL: 1, Comment: dcpComment(machine, apps[h], time.Now())}); err != nil {
 			return err
 		}
 		appLog().Info("cloudflare: DNS record added", "host", h)
@@ -1154,18 +1185,68 @@ func purgeCloudflare(ctx context.Context, cfg Config, auth cfAuth) (int, error) 
 	if err != nil || !ok {
 		return 0, err
 	}
-	recs, err := api.records(ctx, zone.ID, "type=CNAME&content="+url.QueryEscape(t.ID+".cfargotunnel.com"))
+	recs, err := api.records(ctx, zone.ID, "type=CNAME")
 	if err != nil {
 		return 0, err
 	}
 	removed := 0
 	for _, r := range recs {
+		if !isDcpRecord(r, machineLabel(), t.ID) {
+			continue
+		}
 		if err := api.deleteRecord(ctx, zone.ID, r.ID); err != nil {
 			return removed, err
 		}
 		removed++
 	}
 	return removed, api.deleteTunnel(ctx, zone.Account.ID, t.ID)
+}
+
+// cleaned is what cleanCloudflare removed from a zone.
+type cleaned struct {
+	Zone    string   `json:"zone"`
+	Records []string `json:"records"`
+	Tunnel  string   `json:"tunnel,omitempty"` // deleted: it was in another account than the one sharing now
+}
+
+// cleanCloudflare removes this machine's leftovers from zoneName: the DNS
+// records dcp made (by their comment, or because they point at its tunnel)
+// except keep, and the machine's tunnel in that zone's account unless that is
+// keepAccount, the account sharing now. What it removes it logs.
+func cleanCloudflare(ctx context.Context, auth cfAuth, zoneName, keepAccount string, keep []string) (cleaned, error) {
+	machine := machineLabel()
+	out := cleaned{Zone: zoneName, Records: []string{}}
+	api := newCFClient(auth)
+	zone, err := api.zone(ctx, zoneName)
+	if err != nil {
+		return out, err
+	}
+	t, hasTunnel, err := api.findTunnel(ctx, zone.Account.ID, "dcp-"+machine)
+	if err != nil {
+		return out, err
+	}
+	recs, err := api.records(ctx, zone.ID, "type=CNAME")
+	if err != nil {
+		return out, err
+	}
+	for _, r := range recs {
+		if !isDcpRecord(r, machine, t.ID) || slices.Contains(keep, r.Name) {
+			continue
+		}
+		if err := api.deleteRecord(ctx, zone.ID, r.ID); err != nil {
+			return out, err
+		}
+		out.Records = append(out.Records, r.Name)
+		appLog().Info("cloudflare: DNS record removed", "host", r.Name, "zone", zoneName)
+	}
+	if hasTunnel && zone.Account.ID != keepAccount {
+		if err := api.deleteTunnel(ctx, zone.Account.ID, t.ID); err != nil {
+			return out, err
+		}
+		out.Tunnel = t.Name
+		appLog().Info("cloudflare: tunnel deleted", "tunnel", t.Name, "account", zone.Account.Name)
+	}
+	return out, nil
 }
 
 func cmpOr(s, or string) string {

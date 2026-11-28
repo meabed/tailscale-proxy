@@ -183,7 +183,8 @@ without dropping a request.
 | `dcp open <app> [--local\|--tailscale\|--cloudflare]` | Open it in the browser |
 | `dcp check [--json]` | Open every link from the outside: DNS via 1.1.1.1, the certificate, the HTTP status |
 | `dcp tailscale [on --public\|--tailnet \| off]` | Tailscale in detail, or turn it on or off |
-| `dcp cloudflare [on --zone … \| sync \| off [--purge] [--forget]]` | Cloudflare in detail: credentials, tunnel, heartbeat, DNS, API use; or change it |
+| `dcp cloudflare [on --zone … \| sync \| off [--purge] [--forget]]` | Cloudflare in detail: credentials, tunnel, heartbeat, DNS, API use; or change it. `on --zone <another>` moves every link to another domain and removes the old records |
+| `dcp cloudflare clean [--zone …]` | Remove this machine's leftover records from a zone, found by their `dcp <machine>` comment |
 | `dcp run [name] [-- command]` | Run an app at `https://<name>.localhost` with `PORT` and `HOST` set |
 | `dcp stop <name\|port>` | Stop the app behind a name or a port (asks first; `--yes`, `--force`) |
 | `dcp restart` / `dcp reload` | Restart the local HTTPS proxy live / read the settings and rescan now |
