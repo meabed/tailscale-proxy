@@ -293,6 +293,14 @@ func TestServiceUnit_launcherRevision(t *testing.T) {
 		if !s.selfUpdating() {
 			t.Errorf("%s: a launcher unit is not self-updating", kind)
 		}
+		// Revision 3 (before tsp restart) still updates itself, but install replaces it.
+		_ = os.WriteFile(s.unitPath, []byte(strings.ReplaceAll(s.unit(testUser), "REVISION="+launcherRevision, "REVISION=3")), 0o644)
+		if kind == "launchd" {
+			_ = os.WriteFile(s.unitPath, []byte(strings.ReplaceAll(s.unit(testUser), "<string>"+launcherRevision+"</string>", "<string>3</string>")), 0o644)
+		}
+		if !s.selfUpdating() || s.hasRevision(launcherRevision) || s.current(testUser) {
+			t.Errorf("%s: revision 3 is self-updating %v, current %v", kind, s.selfUpdating(), s.current(testUser))
+		}
 		_ = os.WriteFile(s.unitPath, []byte("<plist>proxy --uid 501</plist>"), 0o644)
 		if s.selfUpdating() || s.current(testUser) {
 			t.Errorf("%s: a pre-launcher unit counts as current", kind)

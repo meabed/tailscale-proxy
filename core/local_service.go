@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,9 +26,14 @@ import (
 const serviceLabel = "com.meabed.tailscale-proxy"
 
 // launcherRevision is in the unit's environment. It changes only when the
-// launcher must change (how it hands the port over): `tsp service install` then
-// replaces the service, the one update that asks for sudo.
-const launcherRevision = "3"
+// launcher must change: `tsp service install` then replaces the service, the one
+// update that asks for sudo. 4: the supervisor answers tsp restart. 3: it hands
+// the port to bin/tsp, so it updates itself (handOffRevisions).
+const launcherRevision = "4"
+
+// handOffRevisions are the launchers that hand the port to bin/tsp: they update
+// themselves live, without sudo.
+var handOffRevisions = []string{"3", launcherRevision}
 
 // checkRootOnlyPath is checkRootOnly, replaceable in tests (their temp dirs are the user's).
 var checkRootOnlyPath = checkRootOnly
@@ -218,17 +224,22 @@ func (s serviceSystem) current(sp serviceSpec) bool {
 	return err == nil
 }
 
-// selfUpdating reports whether the installed service is this launcher design (any
-// user's: status reads it without knowing who installed it), so a newer tsp takes
-// over without sudo.
+// selfUpdating reports whether the installed service hands the port to bin/tsp
+// (any user's: status reads it without knowing who installed it), so a newer tsp
+// takes over without sudo.
 func (s serviceSystem) selfUpdating() bool {
+	return slices.ContainsFunc(handOffRevisions, s.hasRevision)
+}
+
+// hasRevision reports whether the installed service is launcher revision rev.
+func (s serviceSystem) hasRevision(rev string) bool {
 	unit, err := os.ReadFile(s.unitPath)
 	if err != nil {
 		return false
 	}
 	u := string(unit)
-	return strings.Contains(u, "Environment=TSP_LAUNCHER_REVISION="+launcherRevision+"\n") ||
-		strings.Contains(u, "<key>TSP_LAUNCHER_REVISION</key>\n\t\t<string>"+launcherRevision+"</string>")
+	return strings.Contains(u, "Environment=TSP_LAUNCHER_REVISION="+rev+"\n") ||
+		strings.Contains(u, "<key>TSP_LAUNCHER_REVISION</key>\n\t\t<string>"+rev+"</string>")
 }
 
 func sameFile(a, b string) bool {
@@ -518,8 +529,11 @@ func localHTTPSChecks(s serviceSystem, supported bool) ([]check, error) {
 	var checks []check
 	if supported {
 		svc := check{Name: "boot service " + s.unitPath, OK: s.installed(), Fix: "tsp service install"}
-		if svc.OK && !s.selfUpdating() {
+		switch {
+		case svc.OK && !s.selfUpdating():
 			svc.Note = "it is not this tsp's supervisor: `tsp service install` once (sudo), and updates need no sudo after that"
+		case svc.OK && !s.hasRevision(launcherRevision):
+			svc.Note = "an older supervisor, without tsp restart: `tsp service install` once (sudo) adds it; it updates itself either way"
 		}
 		checks = append(checks, svc)
 	}

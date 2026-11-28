@@ -40,6 +40,9 @@ func RestartLocalProxy() (string, error) {
 		return "", fmt.Errorf("the boot service did not answer (%v): tsp doctor", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return "", fmt.Errorf("the boot service's supervisor (tsp %s) is older than tsp restart: `tsp service install` updates it once (it asks for your password), and tsp restart needs no sudo after that", st.Launcher)
+	}
 	if resp.StatusCode != http.StatusNoContent {
 		msg, _ := io.ReadAll(resp.Body)
 		return "", errors.New(strings.TrimSpace(string(msg)))

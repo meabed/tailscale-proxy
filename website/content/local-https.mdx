@@ -249,7 +249,9 @@ tsp restart    # a fresh copy of the proxy takes over, as a live update does
 
 `tsp restart` needs no sudo and drops no request: the boot service starts a new copy of the release serving, waits
 until it serves, then hands over and lets the old one finish its requests. If the new copy does not start, the old one
-keeps serving and the error says why. It restarts the local HTTPS proxy only; to restart sharing online, stop `tsp` and
+keeps serving and the error says why. The boot service's supervisor answers it from launcher revision 4 (tsp 1.21.1):
+one installed earlier says so, and `tsp service install` updates it once (it asks for your password; `tsp doctor`
+notes it). It restarts the local HTTPS proxy only; to restart sharing online, stop `tsp` and
 start it again (the desktop app: Stop Sharing, Start Sharing).
 
 ## The dashboard
