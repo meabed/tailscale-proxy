@@ -12,8 +12,7 @@ import (
 )
 
 func TestLocalStatusAndPlanStop_theDesktopAppsView(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
+	home, _ := isolate(t)
 	cmd, port := startListener(t, false)
 	reg := newLocalRegistry(filepath.Join(home, stateDirName, "routes"))
 	if err := os.MkdirAll(reg.dir, 0o755); err != nil {

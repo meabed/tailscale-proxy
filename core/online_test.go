@@ -9,8 +9,7 @@ import (
 )
 
 func TestOnline_publishReadAndUnpublish(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
+	home, _ := isolate(t)
 	dir := filepath.Join(home, stateDirName)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -59,8 +58,7 @@ func TestOnline_aCrashedShareIsNone(t *testing.T) {
 }
 
 func TestDashboard_showsEachAppsTailscaleLink(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
+	home, _ := isolate(t)
 	dir := filepath.Join(home, stateDirName)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
