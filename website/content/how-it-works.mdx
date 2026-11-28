@@ -114,7 +114,7 @@ sequenceDiagram
         W->>W: discover every --interval → RouteStore.refresh (debounced)
         W->>W: online.json: links per provider, or the problem and its fix
     end
-    Note over W,Ts: dcp share tailscale off
+    Note over W,Ts: dcp tailscale off
     W->>Ts: remove dcp's entry (only if it points at dcp)
 ```
 
@@ -156,4 +156,4 @@ With `cloudflare` on, the local HTTPS proxy keeps three things in place, next to
 
 The tunnel, its ingress and DNS are checked every 5 minutes and whenever the set of apps changes; the tunnel's health
 every 30 seconds. Turning Cloudflare off stops the connector and keeps the tunnel and DNS, so it comes back fast;
-`dcp share cloudflare off --purge` deletes them. Setup and the token: [Cloudflare](/share#cloudflare).
+`dcp cloudflare off --purge` deletes them. Setup and the token: [Cloudflare](/share#cloudflare).

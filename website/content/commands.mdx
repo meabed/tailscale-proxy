@@ -41,16 +41,14 @@ version.
 
 | Command | What it does |
 | --- | --- |
-| `dcp share [--json]` | Each provider: online, not online with the problem, its fix and a help link, or off with the command that turns it on; exit 1 when a provider that is on is not online ([Share online](/share)) |
-| `dcp share --check [--json]` | Open every online link from the outside: DNS via 1.1.1.1, the TLS certificate (issuer, expiry), the HTTP status |
-| `dcp share tailscale on [--tailnet\|--public] [--https-port 443]` | Share through Tailscale: Funnel (`--public`, the default) or Serve (`--tailnet`) |
-| `dcp share tailscale off` | Stop sharing through Tailscale (dcp's Funnel or Serve entry is removed) |
-| `dcp share cloudflare on --zone example.com [--env-file .env \| --token-stdin] [--host '{app}-{machine}']` | Share through a Cloudflare Tunnel: checks the credentials, saves them, waits for the tunnel, a DNS record per app and the connector, then checks each link ([Cloudflare](/share#cloudflare)) |
-| `dcp share cloudflare sync` | Sync now: the tunnel, a DNS record per app, the connector (otherwise every 5 minutes and when the apps change) |
-| `dcp share cloudflare off [--purge] [--forget]` | Stop the connector; `--purge` also deletes the tunnel and the DNS records dcp made, `--forget` the saved credentials |
-| `dcp share on` | Tailscale on, and Cloudflare when it is set up |
-| `dcp share off` | Every provider off |
-| `dcp` | With the local HTTPS proxy running: what `dcp share` prints (sharing is on by default) |
+| `dcp status [--json]` | Each provider: online, not online with the problem, its fix and a help link, or off with the command that turns it on; exit 1 when a provider that is on is not online ([Share online](/share)) |
+| `dcp check [--json]` | Open every online link from the outside: DNS via 1.1.1.1, the TLS certificate (issuer, expiry), the HTTP status |
+| `dcp tailscale on [--tailnet\|--public] [--https-port 443]` | Share through Tailscale: Funnel (`--public`, the default) or Serve (`--tailnet`) |
+| `dcp tailscale off` | Stop sharing through Tailscale (dcp's Funnel or Serve entry is removed) |
+| `dcp cloudflare on --zone example.com [--env-file .env \| --token-stdin] [--host '{app}-{machine}']` | Share through a Cloudflare Tunnel: checks the credentials, saves them, waits for the tunnel, a DNS record per app and the connector, then checks each link ([Cloudflare](/share#cloudflare)) |
+| `dcp cloudflare sync` | Sync now: the tunnel, a DNS record per app, the connector (otherwise every 5 minutes and when the apps change) |
+| `dcp cloudflare off [--purge] [--forget]` | Stop the connector; `--purge` also deletes the tunnel and the DNS records dcp made, `--forget` the saved credentials |
+| `dcp` | With the local HTTPS proxy running: what `dcp status` prints (sharing is on by default) |
 | `dcp start [flags]` | The same; without the boot service, share Tailscale from this terminal (Ctrl-C ends it, `--bg` detaches) |
 | `dcp configure [flags]` | Save flags as defaults in `~/.dcp/config.json` |
 
@@ -100,7 +98,7 @@ Request logs are colorized by status on a terminal (set `NO_COLOR` to disable).
 ```bash
 dcp ls                         # every app with each link
 dcp ls api | grep cloudflare   # one app's Cloudflare link
-dcp share off                  # take every link down
+dcp tailscale off; dcp cloudflare off   # take every link down
 dcp --ports 4000               # scan a single port
 dcp --interval 5               # faster pickup of new servers
 dcp --proxy-only               # local proxy only; print the tailscale command

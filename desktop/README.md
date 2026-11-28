@@ -16,7 +16,7 @@ the CLI module stays dependency-free; it imports `core` through a local `replace
 - **Sharing online:** one row per provider (Tailscale, Cloudflare) with a coloured status dot and a submenu: the base
   URL (click copies it), the detail (the Cloudflare tunnel's health), the problem with its **Fix** (open the page or
   copy the command), **Anyone with the Link (Funnel)** / **My Tailnet Only (Serve)** for Tailscale, turn the provider
-  on or off, Cloudflare's **Set Up** (copies `dcp share cloudflare on --zone example.com --env-file .env`), its
+  on or off, Cloudflare's **Set Up** (copies `dcp cloudflare on --zone example.com --env-file .env`), its
   credentials, zone, DNS records and last sync with **Sync Now**, **Delete Tunnel and DNS Records…** and **Forget
   Credentials…** once it is off, **Check Links…** (DNS, certificate, status of every link), and **Help: How … Sharing
   Works** (the provider's docs section).
@@ -51,7 +51,7 @@ go build -o dcp-app . && ./dcp-app
 ```
 
 Sharing online is the `tailscale` (on by default) and `cloudflare` (off) settings: the local HTTPS proxy shares, and
-the menu shows each provider's state (`core` sharing status, the same as `dcp share`) and turns it on or off. With no
+the menu shows each provider's state (`core` sharing status, the same as `dcp status`) and turns it on or off. With no
 proxy on the machine, the app shares Tailscale by itself (`core.Controller`) while it runs, retrying a failed start
 every minute; Cloudflare needs the proxy. `dcp doctor` checks both providers.
 

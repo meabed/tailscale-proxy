@@ -49,7 +49,7 @@ const uses: { problem: string; detail: string; answer: string; reach: 'local' | 
   {
     problem: 'You want the app on your phone, or in front of a teammate',
     detail: 'Private to your Tailscale network, or public when someone outside needs it.',
-    answer: 'dcp share tailscale on --tailnet',
+    answer: 'dcp tailscale on --tailnet',
     reach: 'online',
     to: '/share',
     more: 'Share online',
@@ -99,7 +99,7 @@ const terminal: { prompt?: string; command?: string; out?: string; tone?: 'local
   { prompt: '~/acme/web', command: 'npm run dev' },
   { out: '  VITE ready in 412 ms  ➜  Local: http://localhost:5173/', tone: 'muted' },
   {},
-  { prompt: '~/acme', command: 'dcp share' },
+  { prompt: '~/acme', command: 'dcp status' },
   { out: '✓ tailscale   online       https://bigfoot.tail1234.ts.net, anyone with a link (2 apps)', tone: 'muted' },
   {},
   { prompt: '~/acme', command: 'dcp ls' },
@@ -116,7 +116,7 @@ function HeroTerminal() {
   return (
     <figure
       className='border-border-strong overflow-hidden rounded-xl border bg-(--code-bg) shadow-(--shadow)'
-      aria-label='A terminal: npm run dev starts Vite, dcp share says what is online, dcp ls shows each app with its local name and online link'
+      aria-label='A terminal: npm run dev starts Vite, dcp status says what is online, dcp ls shows each app with its local name and online link'
     >
       <div className='border-border flex items-center gap-1.5 border-b px-3.5 py-2.5' aria-hidden='true'>
         {[0, 1, 2].map((dot) => (
@@ -246,10 +246,10 @@ function Home() {
           </Step>
           <Step title='Share it online'>
             <p>
-              With Tailscale signed in (<code>dcp doctor</code> checks it), every running dev server is online by default, after reboots too. <code>dcp share</code> says what is online; Cloudflare adds links under your own domain.
+              With Tailscale signed in (<code>dcp doctor</code> checks it), every running dev server is online by default, after reboots too. <code>dcp status</code> says what is online; Cloudflare adds links under your own domain.
             </p>
             <Command>{'dcp url web        # https://bigfoot.tail1234.ts.net/web/'}</Command>
-            <Command>{'dcp share cloudflare on --zone example.com --env-file .env'}</Command>
+            <Command>{'dcp cloudflare on --zone example.com --env-file .env'}</Command>
           </Step>
         </ol>
       </Section>

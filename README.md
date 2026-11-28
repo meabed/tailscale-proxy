@@ -11,7 +11,7 @@ your own domain, that stays the same, for webhooks, OAuth callbacks, your phone 
 ```
 https://api.acme.localhost                           → your app, only from this machine   (found by itself)
 https://bigfoot.tail1234.ts.net/api/webhooks/stripe  → the same app, from anywhere        (Tailscale, on by default)
-https://api-acme-bigfoot.example.com/webhooks/stripe → the same app, from anywhere        (Cloudflare: dcp share)
+https://api-acme-bigfoot.example.com/webhooks/stripe → the same app, from anywhere        (Cloudflare: dcp status)
 ```
 
 **Docs: https://dev-code-proxy.com** · for coding agents: [llms-full.txt](https://dev-code-proxy.com/llms-full.txt)
@@ -33,9 +33,9 @@ dcp service install     # once per machine: https://*.localhost from boot (your 
 dcp run                 # in an app folder: serves it at https://<name>.localhost
 dcp ls                  # every app with each link: local, tailscale, cloudflare (grep-friendly, --json)
 dcp url api --tailscale # just one URL: curl $(dcp url api --cloudflare)
-dcp share               # each provider online, or the problem and its fix (Tailscale is on by default)
-dcp share cloudflare on --zone example.com --env-file .env   # links under your own domain
-dcp share --check       # open every link from the outside: DNS, certificate, status
+dcp status               # each provider online, or the problem and its fix (Tailscale is on by default)
+dcp cloudflare on --zone example.com --env-file .env   # links under your own domain
+dcp check       # open every link from the outside: DNS, certificate, status
 dcp doctor              # check everything; each ✗ comes with the command that fixes it
 dcp stats               # how the proxies run: health, requests per name, p50/p95
 dcp uninstall           # remove everything dcp set up

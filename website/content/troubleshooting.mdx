@@ -4,7 +4,7 @@ One command checks everything and prints the fix for each problem it finds:
 
 ```bash
 dcp doctor     # Tailscale, Funnel, discovery and each sharing provider; the boot service, the proxy and the trusted CA
-dcp share      # each provider online, or the problem, its fix and a help link
+dcp status      # each provider online, or the problem, its fix and a help link
 ```
 
 Find your symptom below; the rest of the page has the details.
@@ -29,8 +29,8 @@ Find your symptom below; the rest of the page has the details.
 
 | Symptom | Fix |
 | --- | --- |
-| A provider is not online | `dcp share` prints the problem and its fix: [When a link does not open](/share#when-a-link-does-not-open) |
-| A link does not open from outside | `dcp share --check`: DNS, certificate and answer of every link, and the step that failed |
+| A provider is not online | `dcp status` prints the problem and its fix: [When a link does not open](/share#when-a-link-does-not-open) |
+| A link does not open from outside | `dcp check`: DNS, certificate and answer of every link, and the step that failed |
 | `dcp ls` shows no online links | [No services found](#no-services-found) |
 | A webhook or callback never arrives | it needs a public link (Funnel or Cloudflare), not tailnet-only: [Webhooks](/webhooks#when-the-provider-cant-reach-it) |
 | The page loads without styles | open it through its `/<project>/` link: [A page loads without styles](#a-page-loads-without-styles) |
@@ -68,7 +68,7 @@ This error means the container's DNS can't resolve the name. The fix depends on
 different ways:
 
 - **Funnel (public, default)** — the name is in **public DNS**; any host resolves it.
-- **Serve (`dcp share tailscale on --tailnet`)** — the name only resolves via **MagicDNS inside your
+- **Serve (`dcp tailscale on --tailnet`)** — the name only resolves via **MagicDNS inside your
   tailnet**, pointing at a `100.x` address only tailnet members can route.
 
 ### Container on the same machine as `dcp` (Docker Desktop)
@@ -215,7 +215,7 @@ tailscale funnel reset   # or: tailscale serve reset (for Serve)
 tailscale serve status   # should print "No serve config"
 ```
 
-The local HTTPS proxy's share is meant to stay on; `dcp share tailscale off` removes its entry.
+The local HTTPS proxy's share is meant to stay on; `dcp tailscale off` removes its entry.
 
 ## `502` upstream error
 
@@ -240,7 +240,7 @@ Another local HTTPS proxy that listens on `*:443` itself cannot share the port. 
 holds it; move the Funnel off 443 with:
 
 ```bash
-dcp share tailscale on --https-port 8443    # dcp's entry moves to 8443
+dcp tailscale on --https-port 8443    # dcp's entry moves to 8443
 ```
 
 The local proxy port (`port`, default `18443`) must never be the public port: dcp

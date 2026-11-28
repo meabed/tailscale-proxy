@@ -18,7 +18,7 @@ Everything dcp keeps for a user is in `~/.dcp` (`statedir.go`).
 
 ```
 ~/.dcp/
-  config.json        defaults for every command (configure, dcp share)
+  config.json        defaults for every command (configure, dcp status)
   secrets.json       Cloudflare credentials that work: cloudflareToken, or cloudflareKey + cloudflareEmail (0600)
   tools/             cloudflared, when it is not on PATH (downloaded, SHA-256 checked)
   ca/                the local CA: ca.pem, ca-key.pem (0600)
@@ -34,9 +34,9 @@ Everything dcp keeps for a user is in `~/.dcp` (`statedir.go`).
 ## Online links
 
 The local HTTPS proxy shares every dev server it finds through each provider the config turns on (`share.go`, the
-`sharer` loop, every 5 seconds): Tailscale (`tailscale`, on by default) and Cloudflare (`cloudflare`, off). `dcp share`
+`sharer` loop, every 5 seconds): Tailscale (`tailscale`, on by default) and Cloudflare (`cloudflare`, off). `dcp status`
 (`share_cmd.go`) saves a change to `config.json`, waits until `online.json` shows the proxy applied it, and prints the
-result. Every surface (`dcp share`, `dcp doctor`, `dcp ls`, the dashboard, the desktop app) reads one view of it,
+result. Every surface (`dcp status`, `dcp doctor`, `dcp ls`, the dashboard, the desktop app) reads one view of it,
 `readShareStatus` (`share_status.go`): per provider on, online, base, and otherwise the problem, its fix (a command or
 a page) and a docs anchor (`/share#tailscale`, `#cloudflare`, `#the-cloudflare-token`, `#when-a-link-does-not-open`,
 `/installation#3-tailscale-for-online-links`).
@@ -45,13 +45,13 @@ a page) and a docs anchor (`/share#tailscale`, `#cloudflare`, `#the-cloudflare-t
 process holds the port (never `SO_REUSEPORT`, which would let another program listen beside it; a new worker retries
 every 300ms until the one it replaces lets go). Each look reads `tailscale serve status --json` and puts dcp's entry
 back if it is missing or in the other mode (a reboot, a Tailscale restart, `private` changed). It replaces only an
-entry that points at dcp; a worker's exit leaves the entry for the next one, and `dcp share tailscale off` removes it.
+entry that points at dcp; a worker's exit leaves the entry for the next one, and `dcp tailscale off` removes it.
 Each failure becomes a problem with its one fix (signed out → `tailscale up`; Funnel off in the tailnet → the admin
 page Tailscale names; no operator → `sudo tailscale set --operator=$USER`; another Serve entry on the port). A terminal
 `dcp start` (no boot service) and the desktop app (`controller.go`, no proxy on the machine) run the same pieces in
 their own process.
 
-**Cloudflare** (`cloudflare.go`, the proxy only). `dcp share cloudflare on --zone <zone>` checks the credentials
+**Cloudflare** (`cloudflare.go`, the proxy only). `dcp cloudflare on --zone <zone>` checks the credentials
 (API token first, then Global API Key + email) against the zone, its tunnels and DNS, saves what works to
 `secrets.json` (0600; `CLOUDFLARE_API_TOKEN`, or `CLOUDFLARE_API_KEY` + `CLOUDFLARE_EMAIL`, in the environment
 overrides it) and the settings to `config.json`, waits for the proxy, then checks each link (`share_check.go`: DNS via
@@ -70,7 +70,7 @@ overrides it) and the settings to `config.json`, waits for the proxy, then check
 The tunnel, ingress and DNS are synced every 5 minutes and whenever the set of hostnames or the settings change; the
 tunnel's health is read every 30 seconds. Steps go to `dcp logs` (`cloudflare: tunnel created`, `DNS record added`,
 `cloudflared installed`, `connector started`, `tunnel healthy`). Off stops the connector and the router and keeps the
-tunnel and DNS; `dcp share cloudflare off --purge` deletes them (`purgeCloudflare`).
+tunnel and DNS; `dcp cloudflare off --purge` deletes them (`purgeCloudflare`).
 
 **`online.json`** (`online.go`) is written by whatever shares after each look, and ignored once its process is gone:
 

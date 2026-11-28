@@ -572,6 +572,7 @@ type cloudflareShare struct {
 	metrics   string // cloudflared's metrics address, from its log
 	version   string // cloudflared's
 	beat      heartbeat
+	statusAt  time.Time // the tunnel's status last asked of Cloudflare outside a sync
 	router    *http.Server
 	routerAt  string
 	routes    sync.Map // hostname → Service, for the router
@@ -690,6 +691,21 @@ func (c *cloudflareShare) look(ctx context.Context, dir string, cfg Config, snap
 		return fail(err.Error(), "dcp logs", docsShareProblems)
 	}
 	c.checkHeartbeat()
+	if c.beat.Ready && c.tunnel.Status != "healthy" && time.Since(c.synced) > 15*time.Second && time.Since(c.statusAt) > time.Minute {
+		// The connector says it is connected while Cloudflare last said otherwise
+		// (the status from before it connected): ask once, not at every look.
+		c.statusAt = time.Now()
+		var t cfTunnel
+		sctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		if err := newCFClient(auth).call(sctx, http.MethodGet, "/accounts/"+c.account+"/cfd_tunnel/"+c.tunnel.ID, nil, &t); err == nil && t.ID != "" {
+			if t.Status != c.tunnel.Status {
+				appLog().Info("cloudflare: tunnel "+t.Status, "tunnel", t.Name, "colos", strings.Join(t.colos(), ","))
+			}
+			c.tunnel = t
+			c.written = time.Time{} // record it now
+		}
+		cancel()
+	}
 
 	if c.problem != "" {
 		appLog().Info("cloudflare: online", "tunnel", c.tunnel.Name, "apps", len(names))

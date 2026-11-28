@@ -31,8 +31,8 @@ Add this section to the project's `AGENTS.md` (or `CLAUDE.md`), so every session
 | `dcp url <app> --cloudflare` | just that URL (or `--tailscale`, `--local`), for `curl $(dcp url api --cloudflare)`; exit 1 when it is not online yet |
 | `dcp stop <name\|port> --yes` | the app behind a name or port stopped (SIGTERM, waits 5s; `--force` at once); exit 1 when it still runs |
 | `dcp run <name> -- <cmd...>` | an app at `https://<name>.localhost`, with `PORT` and `HOST` set for it |
-| `dcp share --json` | each provider: `on`, `online`, `base`, and when it is not online the `problem`, `fix` and `docs`; exit 1 when one that is on is not online |
-| `dcp share --check --json` | every online link opened from the outside: DNS, certificate (issuer, expiry), HTTP status, and the step that failed |
+| `dcp status --json` | each provider: `on`, `online`, `base`, and when it is not online the `problem`, `fix` and `docs`; exit 1 when one that is on is not online |
+| `dcp check --json` | every online link opened from the outside: DNS, certificate (issuer, expiry), HTTP status, and the step that failed |
 | `dcp doctor` | what either half is missing, each ✗ with the command that fixes it; exit 1 when one fails |
 
 Every command prints what to do next when something is off, so an agent can recover without guessing. Commands that

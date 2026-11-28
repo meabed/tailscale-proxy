@@ -32,7 +32,7 @@ Sharing online
                                               Anyone with the Link (Funnel) · My Tailnet Only (Serve)
                                               Turn Tailscale Sharing Off
                                               Help: How Tailscale Sharing Works
-○ Cloudflare: off                           ▸ Set Up: Copy “dcp share cloudflare on --zone example.com --env-file .env”
+○ Cloudflare: off                           ▸ Set Up: Copy “dcp cloudflare on --zone example.com --env-file .env”
                                               Help: How Cloudflare Sharing Works
 ─────────────
 This Mac · 3 apps
@@ -56,7 +56,7 @@ Check for Updates…  Documentation  About  Quit
   submenu has the base URL to copy, the detail (the Cloudflare tunnel's health), and while it is not online the
   problem with its **Fix** (a page to open, or a command to copy). Tailscale picks a public link (Funnel) or your
   tailnet only (Serve); each provider turns on or off; Cloudflare's **Set Up** copies
-  `dcp share cloudflare on --zone example.com --env-file .env`, to run once in a terminal. Cloudflare's row also shows
+  `dcp cloudflare on --zone example.com --env-file .env`, to run once in a terminal. Cloudflare's row also shows
   which credentials work, the zone, its DNS records and the last sync, with **Sync Now**; once it is off, **Delete
   Tunnel and DNS Records…** and **Forget Credentials…** (each asks first). **Check Links…** opens every link from the
   outside and says how each answered (DNS, certificate, status). **Help** opens the docs for that provider. The local HTTPS proxy keeps sharing after reboots; on a machine without it, the app shares Tailscale by

@@ -17,11 +17,12 @@ https://<node>.ts.net/<project>/foo     →   strip segment → 127.0.0.1:<port>
 https://<app>-<machine>.<zone>/foo      →   tunnel → host router → 127.0.0.1:<port>/foo
 ```
 
-Commands: `dcp share` (each provider, or the problem and fix; `--check`, `--json`;
-`share tailscale|cloudflare on|off`, `share off`), `dcp ls` (one line per app and link),
+Commands: `dcp status` (everything at a glance, `--json`, `--watch`), `dcp tailscale` and
+`dcp cloudflare` (one provider in detail; `on|off`, Cloudflare `sync`), `dcp check` (every link
+from the outside), `dcp ls` (one line per app and link),
 `dcp url <app>`, `dcp open <app>`, `dcp run`, `dcp stop`, `dcp doctor`, `dcp stats`,
 `dcp logs`, `dcp configure`, `dcp service`, `dcp restart`/`reload`, `dcp update`,
-`dcp uninstall`; bare `dcp` / `dcp start` prints `dcp share` while the proxy runs, else
+`dcp uninstall`; bare `dcp` / `dcp start` prints `dcp status` while the proxy runs, else
 shares Tailscale from the terminal.
 
 It also serves apps locally at stable HTTPS names (`https://<name>.localhost` behind
@@ -57,8 +58,9 @@ module** under `desktop/` that imports `core` and drives it in-process.
 | `core/dispatch.go` | Subcommand dispatch (bare `dcp` / leading flag → `start`); `Version` |
 | `core/cli.go` | `start`: flags, server lifecycle, signal handling, header; the help text |
 | `core/commands.go` | `configure`, `doctor` (with `shareChecks`: one check per provider), `parseFlags` |
-| `core/share_cmd.go` | `dcp share` (status, `--check`, `tailscale on\|off`, `cloudflare on\|off [--purge]`, `off`: saves the config, waits for the proxy, prints each step), `dcp ls`, `dcp url`, `dcp open` (`linkRows`, `pickLink`) |
-| `core/share_status.go` | `shareStatus`/`providerStatus`: sharing per provider (on, online, base, problem, fix, docs, enable) from the config and `online.json`, for every surface (`dcp share`, doctor, dashboard, desktop) |
+| `core/share_cmd.go` | Switching providers (`tailscaleSet`, `cloudflareSet`: on/off/sync, `--purge`, `--forget`; saves the config, waits for the proxy, prints each step), `dcp check`, `dcp ls`, `dcp url`, `dcp open` (`linkRows`, `pickLink`), `PurgeCloudflare`, `ForgetCloudflare`, `CheckLinks` |
+| `core/status_cmd.go` | `dcp status` (the overview, `--json`, `--watch`), `dcp tailscale` and `dcp cloudflare` (each provider in detail: machine, entry, credentials, tunnel, connector heartbeat, DNS, API budget, dashboard and guide links) |
+| `core/share_status.go` | `shareStatus`/`providerStatus`: sharing per provider (on, online, base, problem, fix, docs, enable) from the config and `online.json`, for every surface (`dcp status`, doctor, dashboard, desktop) |
 | `core/share_check.go` | `checkLink`/`waitLink`: a link from the outside — DNS via 1.1.1.1, TLS certificate (issuer, expiry), HTTP status |
 | `core/cloudflare.go` | Cloudflare sharing: API client (token, or Global API Key + email), `~/.dcp/secrets.json` (0600), the tunnel `dcp-<machine>` and one proxied CNAME per app (`sync`), the host router on `port+1`, the `cloudflared` connector (downloaded checksum-verified into `~/.dcp/tools`), `purgeCloudflare`, `cloudflareProblem`, the docs anchors every fix links to |
 | `core/controller.go` | **`Controller`** (Start/Stop/Status/OnChange), `Options`/`OptionsFromConfig`, `CheckTailscale` — the embedder API; export only what `desktop/` uses |
@@ -128,7 +130,7 @@ See [docs/TESTING.md](docs/TESTING.md).
 - **Doctor `Check`:** `Fix` prints only when the check fails; `Note` is advisory and
   prints regardless. Advisories (e.g. the MagicDNS note) keep `OK: true` so they
   never fail `doctor`.
-- **Modes:** `ModeFunnel` (public) vs `ModeServe` (config `private`: `dcp share tailscale on --tailnet`).
+- **Modes:** `ModeFunnel` (public) vs `ModeServe` (config `private`: `dcp tailscale on --tailnet`).
 - **Providers:** every sharing surface reads `readShareStatus` (config + `online.json`); every problem carries a fix
   (a command or a page) and a docs link to an anchor on `/share` or `/installation` (`docs*` in `cloudflare.go`).
   Rename a heading on those pages only together with those constants.
@@ -170,7 +172,7 @@ See [docs/TESTING.md](docs/TESTING.md).
   clear message.
 - A terminal `dcp start` resets its Serve/Funnel entry **synchronously** on exit (Ctrl-C) and listens before exposing.
   The proxy's share (`share.go`) never resets on exit; it replaces only an entry that points at dcp. Turning
-  Cloudflare off stops the connector and keeps the tunnel and DNS; only `dcp share cloudflare off --purge` deletes them.
+  Cloudflare off stops the connector and keeps the tunnel and DNS; only `dcp cloudflare off --purge` deletes them.
 - Prefer the smallest accurate change; no legacy/back-compat shims unless asked.
 
 ## Dev workflow

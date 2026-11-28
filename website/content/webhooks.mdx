@@ -84,11 +84,11 @@ domain and with no path prefix, and works with any of these services: `dcp url a
 
 | What you see | Why | Fix |
 | --- | --- | --- |
-| Timeout, connection refused | sharing is off, tailnet-only (Serve), or not online | `dcp share` names the fix; `dcp share tailscale on --public` (Stripe or GitHub is never on your tailnet), or a Cloudflare link ([When a link does not open](/share#when-a-link-does-not-open)) |
+| Timeout, connection refused | sharing is off, tailnet-only (Serve), or not online | `dcp status` names the fix; `dcp tailscale on --public` (Stripe or GitHub is never on your tailnet), or a Cloudflare link ([When a link does not open](/share#when-a-link-does-not-open)) |
 | 404 from dcp | no dev server for that project is running | start it; `dcp ls` shows the project names |
 | 502 | the app is starting, or crashed | check the app's own logs |
 | OAuth: redirect URI mismatch | the app built a `localhost` redirect | `dcp --forward-host` |
 | The URL changed | the machine was renamed in Tailscale (both links carry its name) | rename it back in the admin console, or update the provider |
-| Not sure it answers from outside | a new link, or a changed setting | `dcp share --check`: DNS, certificate and status of every link |
+| Not sure it answers from outside | a new link, or a changed setting | `dcp check`: DNS, certificate and status of every link |
 
 More in [Troubleshooting](/troubleshooting).

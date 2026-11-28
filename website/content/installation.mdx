@@ -6,7 +6,7 @@ dcp is one binary with two halves. Set up the half you need, or both: they don't
 | --- | --- | --- |
 | `https://<name>.localhost` on this machine | [Local HTTPS](#2-local-https-once-per-machine) | one command, your password once per machine |
 | A link that works from anywhere (webhooks, callbacks, sharing) | [Tailscale](#3-tailscale-for-online-links) | a free Tailscale account, two switches in its admin console |
-| A public link under your own domain | [Cloudflare](/share#cloudflare) | a domain on Cloudflare, an API token, one `dcp share cloudflare on` |
+| A public link under your own domain | [Cloudflare](/share#cloudflare) | a domain on Cloudflare, an API token, one `dcp cloudflare on` |
 
 ## 1. Install dcp
 
@@ -95,7 +95,7 @@ Two switches in the [admin console](https://login.tailscale.com/admin), once per
 
 <Callout type="info">
   Links only for your own devices and teammates on your Tailscale network don't need step 2: use
-  `dcp share tailscale on --tailnet`.
+  `dcp tailscale on --tailnet`.
 </Callout>
 
 Check both halves at once:
@@ -112,7 +112,7 @@ Sharing online (https://<machine>.<tailnet>.ts.net/<project>/, through Tailscale
 ✓ service discovery  (6 service(s) in 3000-6000)
 ✓ tailscale: online at https://bigfoot.tail1234.ts.net, anyone with a link (6 apps)
 ✓ cloudflare: off
-    note: dcp share cloudflare on --zone example.com turns it on
+    note: dcp cloudflare on --zone example.com turns it on
 
 Local HTTPS names (https://<name>.localhost: every dev server found, and dcp run apps)
 ✓ boot service /Library/LaunchDaemons/com.meabed.dev-code-proxy.plist

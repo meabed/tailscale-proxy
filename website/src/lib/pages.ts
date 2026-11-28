@@ -13,7 +13,7 @@ export const pageGroups = [
     title: 'Workflows',
     pages: [
       { path: '/local-https', title: 'Local HTTPS names', summary: 'dcp run: https://<name>.localhost for an app on this machine, with a trusted certificate.' },
-      { path: '/share', title: 'Share online', summary: 'dcp share: one stable URL per dev server through Tailscale (public Funnel or tailnet-only Serve) and Cloudflare (your own domain).' },
+      { path: '/share', title: 'Share online', summary: 'dcp status: one stable URL per dev server through Tailscale (public Funnel or tailnet-only Serve) and Cloudflare (your own domain).' },
       { path: '/webhooks', title: 'Webhooks & OAuth callbacks', summary: 'Point Stripe, GitHub, Slack or an OAuth provider at your laptop once, at a URL that stays the same.' },
       { path: '/agents', title: 'Use with AI agents', summary: 'A prompt and an AGENTS.md section that teach a coding agent to run and share apps with dcp.' },
       { path: '/desktop', title: 'Desktop app', summary: 'The menu-bar app: the same sharing without a terminal.' },

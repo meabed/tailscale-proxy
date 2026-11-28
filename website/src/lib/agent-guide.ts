@@ -21,9 +21,9 @@ Run an app at a local HTTPS name:
 
 Share an app online (webhooks, OAuth callbacks, a phone, a teammate):
 - Sharing is on by default: the local HTTPS proxy keeps every dev server online through Tailscale (Funnel), after reboots too. \`dcp url <app> --tailscale\` (or \`--cloudflare\`) prints just that URL, e.g. \`curl $(dcp url api --cloudflare)/health\`; it exits 1 when the link is not online yet.
-- \`dcp share --json\` says per provider whether it is on and online, and otherwise the problem, the fix and a docs link; \`dcp share --check\` opens every link from the outside (DNS, certificate, HTTP status). Run the fix it names, or hand it to the user when it is theirs (a sign-in, an admin page).
-- Cloudflare (a public link under the user's own domain) is off until set up once: \`dcp share cloudflare on --zone <domain> --env-file <file with CLOUDFLARE_API_TOKEN>\`. The token needs Account › Cloudflare Tunnel › Edit and Zone › DNS › Edit; ask the user for it, never invent one.
-- \`dcp share tailscale on --tailnet\` limits Tailscale to the tailnet (Serve); \`dcp share off\` turns every provider off. Change these only when the user asks.
+- \`dcp status --json\` says per provider whether it is on and online, and otherwise the problem, the fix and a docs link; \`dcp check\` opens every link from the outside (DNS, certificate, HTTP status). Run the fix it names, or hand it to the user when it is theirs (a sign-in, an admin page).
+- Cloudflare (a public link under the user's own domain) is off until set up once: \`dcp cloudflare on --zone <domain> --env-file <file with CLOUDFLARE_API_TOKEN>\`. The token needs Account › Cloudflare Tunnel › Edit and Zone › DNS › Edit; ask the user for it, never invent one.
+- \`dcp tailscale on --tailnet\` limits Tailscale to the tailnet (Serve); \`dcp tailscale off\` and \`dcp cloudflare off\` turn them off. Change these only when the user asks.
 - The URL is the same every time on this machine, so register it once with Stripe, GitHub, Slack or an OAuth provider.
 - Apps see Host: localhost by default; use \`dcp --forward-host\` when the app builds absolute URLs (OAuth redirects).
 
@@ -34,5 +34,5 @@ export const agentsMdSection = `## Local URLs (dev-code-proxy)
 - Start apps as usual: dcp finds every dev server and serves it at https://<name>.localhost, named by the project's .dcp.json or "dcp" config (default: its folder). Never hard-code ports. https://dcp.localhost shows what runs.
 - First run on a machine: \`dcp service install\` (local HTTPS proxy from boot + trusted CA). \`dcp service status\` checks it.
 - Running apps and every link: \`dcp ls --json\`; stop one: \`dcp stop <name|port> --yes\`. One URL for a webhook or callback (shared by default): \`dcp url <app> --tailscale\` or \`--cloudflare\`.
-- Sharing online: \`dcp share --json\` (each provider, or the problem and its fix), \`dcp share --check\` (each link from the outside). Cloudflare setup, once: \`dcp share cloudflare on --zone <domain> --env-file .env\`.
+- Sharing online: \`dcp status --json\` (each provider, or the problem and its fix), \`dcp check\` (each link from the outside). Cloudflare setup, once: \`dcp cloudflare on --zone <domain> --env-file .env\`.
 - Docs: ${siteUrl}/llms-full.txt`;

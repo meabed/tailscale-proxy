@@ -9,10 +9,10 @@ of defaults, and a bare `dcp` runs `start` with it.
 
 ```bash
 dcp configure --ports 3000-9000 --runtimes node,bun,python
-dcp share tailscale on --tailnet   # sharing settings: dcp share (Share online)
+dcp tailscale on --tailnet   # sharing settings: dcp status (Share online)
 ```
 
-Sharing online is set with `dcp share`, which saves the same file and waits for the local HTTPS proxy to apply it
+Sharing online is set with `dcp status`, which saves the same file and waits for the local HTTPS proxy to apply it
 ([Share online](/share)).
 
 Each run takes the built-in defaults, then the file, then the flags you pass, so a flag always wins for that run.
@@ -52,10 +52,10 @@ Each run takes the built-in defaults, then the file, then the flags you pass, so
 | `ports` | Port range (`"3000-6000"`) or a single port (`"4000"`) to scan |
 | `all` | Include every listener, not just known web runtimes |
 | `runtimes` | Comma-separated allow-list, e.g. `"node,bun,python"` (empty = all known) |
-| `tailscale` | Share every dev server online through Tailscale, from the local HTTPS proxy, after reboots too (default on; `dcp share tailscale on\|off`) |
-| `private` | Tailscale: Serve (your tailnet only) instead of Funnel (`dcp share tailscale on --tailnet`; `--public` turns it back) |
+| `tailscale` | Share every dev server online through Tailscale, from the local HTTPS proxy, after reboots too (default on; `dcp tailscale on\|off`) |
+| `private` | Tailscale: Serve (your tailnet only) instead of Funnel (`dcp tailscale on --tailnet`; `--public` turns it back) |
 | `httpsPort` | Tailscale: the links' HTTPS port (Funnel: 443 / 8443 / 10000). Default 443 |
-| `cloudflare` | Share every dev server online through a Cloudflare Tunnel (default off; `dcp share cloudflare on --zone …`) |
+| `cloudflare` | Share every dev server online through a Cloudflare Tunnel (default off; `dcp cloudflare on --zone …`) |
 | `cloudflareZone` | Cloudflare: the domain the links are under, a zone in your account, e.g. `example.com` |
 | `cloudflareHost` | Cloudflare: each app's hostname under the zone (default `{app}-{machine}`): `{app}` is the app's local name with dots as dashes, `{machine}` this machine's Tailscale or host name. One subdomain level is covered by Cloudflare's free Universal SSL; `{app}.{machine}` needs Advanced Certificate Manager or Total TLS |
 | `bind` | Proxy listen address (`0.0.0.0` to reach it from containers/LAN) |

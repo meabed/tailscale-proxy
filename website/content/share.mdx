@@ -22,13 +22,13 @@ Start your dev servers the way you always do, each from its own project folder. 
 per machine, the same step as the [local HTTPS names](/local-https)), every one of them is online:
 
 ```
-$ dcp share
+$ dcp status
 ✓ tailscale   online       https://bigfoot.tail1234.ts.net, anyone with a link (3 apps)
-  cloudflare  off          dcp share cloudflare on --zone example.com turns it on
+  cloudflare  off          dcp cloudflare on --zone example.com turns it on
 Every app with its links: dcp ls, or https://dcp.localhost
 ```
 
-`dcp share` prints one line per provider: online, not online with the problem, its fix and a help link, or off with
+`dcp status` prints one line per provider: online, not online with the problem, its fix and a help link, or off with
 the command that turns it on. It exits 1 when a provider that is on is not online; `--json` prints the same for
 scripts. A plain `dcp` prints it too.
 
@@ -58,7 +58,7 @@ default), and one that restarts keeps its link. Each link also shows next to the
 [the dashboard](/local-https#the-dashboard) and in the [desktop app](/desktop), with Copy.
 
 ```bash
-dcp share off      # every provider off
+dcp tailscale off && dcp cloudflare off   # every provider off
 ```
 
 ## Tailscale
@@ -68,10 +68,10 @@ in place: after a reboot, a Tailscale restart or a settings change it is put bac
 signed in on this machine ([Install](/installation#3-tailscale-for-online-links)).
 
 ```bash
-dcp share tailscale on --tailnet      # your tailnet only (Tailscale Serve)
-dcp share tailscale on --public       # anyone with a link (Tailscale Funnel, the default)
-dcp share tailscale on --https-port 8443
-dcp share tailscale off               # dcp's entry is removed, the links stop working
+dcp tailscale on --tailnet      # your tailnet only (Tailscale Serve)
+dcp tailscale on --public       # anyone with a link (Tailscale Funnel, the default)
+dcp tailscale on --https-port 8443
+dcp tailscale off               # dcp's entry is removed, the links stop working
 ```
 
 | | Funnel (the default, `--public`) | Serve (`--tailnet`) |
@@ -101,7 +101,7 @@ https://web-bigfoot.example.com
 Turn it on once, with a token in an env file (or `--token-stdin`):
 
 ```
-$ dcp share cloudflare on --zone example.com --env-file .env
+$ dcp cloudflare on --zone example.com --env-file .env
 → checking the API token from .env: zone example.com, its tunnels and DNS…
 ✓ API token works: zone example.com (active) in the account Acme
 ✓ saved them to /Users/you/.dcp/secrets.json (only you can read it)
@@ -137,53 +137,89 @@ seconds. `dcp logs` shows each step: `cloudflare: tunnel created`, `DNS record a
 `connector started`, `tunnel healthy`.
 
 ```bash
-dcp share cloudflare sync          # sync now instead of within 5 minutes (dcp reload does it too)
-dcp share cloudflare off           # stops the connector; the tunnel and DNS stay, so on again is fast
-dcp share cloudflare on            # on again, with the saved zone and credentials
-dcp share cloudflare off --purge   # also deletes the tunnel and the DNS records dcp made
-dcp share cloudflare off --forget  # also deletes the saved credentials
-dcp share on                       # Tailscale, and Cloudflare when it is set up
+dcp cloudflare sync          # sync now instead of within 5 minutes (dcp reload does it too)
+dcp cloudflare off           # stops the connector; the tunnel and DNS stay, so on again is fast
+dcp cloudflare on            # on again, with the saved zone and credentials
+dcp cloudflare off --purge   # also deletes the tunnel and the DNS records dcp made
+dcp cloudflare off --forget  # also deletes the saved credentials
 ```
 
 What dcp made in Cloudflare and how it last saw it (zone, tunnel and its health, the DNS records, which credentials
-work, when it last synced, the last error) is in `~/.dcp/cloudflare.json`. `dcp share` prints it under the Cloudflare
-line, `dcp share --json` has it, and the dashboard and the desktop app show it.
+work, when it last synced, the last error) is in `~/.dcp/cloudflare.json`. `dcp status` prints it under the Cloudflare
+line, `dcp status --json` has it, and the dashboard and the desktop app show it.
 
 The hostname comes from `cloudflareHost` (default `{app}-{machine}`; [Configuration](/configuration)). One subdomain
 level, as the default gives, is covered by Cloudflare's free Universal SSL certificate. `{app}.{machine}` puts each app
 two levels deep, which needs Advanced Certificate Manager or Total TLS on the zone:
 
 ```bash
-dcp share cloudflare on --zone example.com --host '{app}-{machine}'
+dcp cloudflare on --zone example.com --host '{app}-{machine}'
 ```
 
 Cloudflare links are always public, so a project whose config says `"share": "private"` stays off Cloudflare.
 
 ### The Cloudflare token
 
-Create an API token at [dash.cloudflare.com/profile/api-tokens](https://dash.cloudflare.com/profile/api-tokens) with
-two permissions, for the zone the links go under:
+Cloudflare has two ways to sign in to its API, and dcp takes either; it says which it uses, and checks it:
+
+| Credentials | What | dcp checks |
+| --- | --- | --- |
+| **API token**, user (`cfut_…`) or account-owned (`cfat_…`) | Scoped to the permissions and zones you pick; can expire or be limited to IPs. Cloudflare's recommendation | that it is active, and when it expires (`/user/tokens/verify` or `/accounts/<id>/tokens/verify`) |
+| **Global API Key** (`cfk_…`) with your account's email | Legacy: everything your user can do, on every zone. One per user, no expiry | that it can reach the zone |
+
+For a token, create one at [dash.cloudflare.com/profile/api-tokens](https://dash.cloudflare.com/profile/api-tokens)
+(an account-owned token: the account's **Manage Account › API Tokens**) with two permissions, for the zone the links
+go under ([Cloudflare's guide](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/)):
 
 | Permission | For |
 | --- | --- |
 | Account › Cloudflare Tunnel › Edit | the tunnel `dcp-<machine>` and its connector token |
 | Zone › DNS › Edit | one CNAME per app |
 
-Put it in an env file and pass it once; dcp keeps it in `~/.dcp/secrets.json`, readable only by you:
+Put it in an env file and pass it once; dcp keeps what works in `~/.dcp/secrets.json`, readable only by you:
 
 ```bash
 echo 'CLOUDFLARE_API_TOKEN=…' > .env
-dcp share cloudflare on --zone example.com --env-file .env
-echo "$TOKEN" | dcp share cloudflare on --zone example.com --token-stdin   # or from stdin
+dcp cloudflare on --zone example.com --env-file .env
+echo "$TOKEN" | dcp cloudflare on --zone example.com --token-stdin   # or from stdin
 ```
 
-The Global API Key works too: `CLOUDFLARE_API_KEY` with `CLOUDFLARE_EMAIL`. `CLOUDFLARE_API_TOKEN` (or the key and
-email) in the environment overrides what is saved.
+The env file can hold the Global API Key instead (`CLOUDFLARE_API_KEY` with `CLOUDFLARE_EMAIL`); with both, dcp tries
+the token first and falls back to the key, saying which works. `CLOUDFLARE_API_TOKEN` (or the key and email) in the
+environment overrides what is saved. To move from the Global API Key to a token, run `dcp cloudflare on --env-file`
+again with the token in the file.
+
+### What dcp shows, and how often it asks Cloudflare
+
+```
+$ dcp cloudflare
+Cloudflare  ✓ online · https://*-bigfoot.example.com · anyone with a link · 6 apps
+
+  credentials  user API token, saved in ~/.dcp/secrets.json
+  token        active, expires 2027-06-30 (in 213 days)
+  zone         example.com · account Acme
+  tunnel       dcp-bigfoot · healthy · yyz04, yyz03, yyz06 · id 7918d3a1-…
+  connector    cloudflared 2026.11.2 · pid 33352 · up 2h
+               heartbeat: ready, 4 connections, 3s ago
+  DNS          6 records: …
+  sync         synced 2m ago, next in 3m
+  API          4 of 300 calls in the last 5 minutes (Cloudflare allows 1200 per user)
+  dashboard    DNS …/dns/records · tunnels …/networks/tunnels
+```
+
+The heartbeat comes from `cloudflared` itself (its `/ready` on this machine), every few seconds, without the API.
+Cloudflare's API allows 1,200 calls per 5 minutes per user, counted across the dashboard and every token, and blocks
+the user for 5 minutes past it, so dcp spends little: it looks the zone, account and tunnel up once and keeps their
+IDs, sets the tunnel's ingress and reads its token only when they change, checks a token's status hourly, and in a
+steady state makes two calls every 5 minutes (the tunnel's status and the DNS records), more only when the apps change
+or `dcp cloudflare sync` asks. It keeps itself to 300 calls per 5 minutes, and when Cloudflare answers 429 it stops
+for as long as `Retry-After` says. A tunnel deleted in the dashboard is made again, and dcp's own DNS records (they
+carry the comment `dcp <machine>`) move to it.
 
 ## Check the links
 
 ```
-$ dcp share --check
+$ dcp check
 ✓ https://bigfoot.tail1234.ts.net/api/  200 · certificate Let's Encrypt, valid until 2027-01-14
 ✓ https://api-bigfoot.example.com  200 · certificate Google Trust Services, valid until 2027-02-20
 … https://web-bigfoot.example.com  http: answers 530 (the tunnel is not connected yet)
@@ -195,18 +231,18 @@ one fails; `--json` prints each result with the step that failed.
 
 ## When a link does not open
 
-`dcp share`, `dcp doctor`, the dashboard and the desktop app say what is wrong and the one step that fixes it.
+`dcp status`, `dcp doctor`, the dashboard and the desktop app say what is wrong and the one step that fixes it.
 
 | Problem | Fix |
 | --- | --- |
 | Tailscale: signed out | `tailscale up` |
-| Tailscale: Funnel not allowed in your tailnet | the admin page Tailscale names ([Install](/installation#3-tailscale-for-online-links)), or `dcp share tailscale on --tailnet` |
+| Tailscale: Funnel not allowed in your tailnet | the admin page Tailscale names ([Install](/installation#3-tailscale-for-online-links)), or `dcp tailscale on --tailnet` |
 | Tailscale: changing Serve needs root (no operator) | `sudo tailscale set --operator=$USER` |
-| Tailscale: another Serve entry on the same port | free it (`tailscale serve status`, `tailscale serve reset`), or `dcp share tailscale on --https-port 8443` |
+| Tailscale: another Serve entry on the same port | free it (`tailscale serve status`, `tailscale serve reset`), or `dcp tailscale on --https-port 8443` |
 | Cloudflare: credentials refused, or the zone is not visible | a token with [the two permissions](#the-cloudflare-token) for that zone |
-| Cloudflare: a hostname already has a DNS record dcp did not make | change `cloudflareHost` (`dcp share cloudflare on --host …`), or remove that record |
+| Cloudflare: a hostname already has a DNS record dcp did not make | change `cloudflareHost` (`dcp cloudflare on --host …`), or remove that record |
 | Cloudflare: `cloudflared` exits | its log, `~/.dcp/logs/cloudflared.log` |
-| Cloudflare: the link answers 530 or 502 | the tunnel is not connected yet: wait a few seconds, then `dcp share --check` |
+| Cloudflare: the link answers 530 or 502 | the tunnel is not connected yet: wait a few seconds, then `dcp check` |
 | A port dcp needs is taken (the routing proxy's `port`, or the next one for the tunnel) | `dcp configure --port <free port>` (the tunnel uses the next one) |
 | The local HTTPS proxy is not running | `dcp service install` (Tailscale only: or `dcp start` in a terminal) |
 | A 404 from dcp | no dev server for that project runs: `dcp ls` |
