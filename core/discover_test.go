@@ -288,3 +288,37 @@ func TestMergeListeners(t *testing.T) {
 		t.Errorf("mergeListeners without docker = %+v", got)
 	}
 }
+
+func TestArgPorts(t *testing.T) {
+	for args, want := range map[string]int{
+		"node /x/vite dev --port 4620 --host localhost": 4620,
+		"vite --port=4620":                   4620,
+		"next dev -p 4620":                   4620,
+		"env PORT=4620 bun run src/index.ts": 4620,
+		"vite dev --host localhost":          0,
+		"node server.js -production":         0,
+	} {
+		got := 0
+		for p := range argPorts(args) {
+			got = p
+		}
+		if got != want {
+			t.Errorf("argPorts(%q) = %d, want %d", args, got, want)
+		}
+	}
+}
+
+// Two Vite servers share an HMR port (4206): each app is the port its command
+// line names, not the lower HMR port, or one app's name would reach the other's
+// HMR server.
+func TestBuildServices_commandLinePortBeatsHMRPort(t *testing.T) {
+	dir := t.TempDir()
+	ls := []listener{
+		{Port: 4206, Host: "::1", PID: 10, Comm: "node", Cwd: dir, Root: dir, Args: "node vite dev --port 4620 --host localhost"},
+		{Port: 4620, Host: "::1", PID: 10, Comm: "node", Cwd: dir, Root: dir, Args: "node vite dev --port 4620 --host localhost"},
+	}
+	svcs, _ := buildServices(ls, false, nil, nil)
+	if len(svcs) != 1 || svcs[0].Port != 4620 {
+		t.Fatalf("services = %+v, want one on 4620", svcs)
+	}
+}

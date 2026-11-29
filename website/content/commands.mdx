@@ -8,7 +8,7 @@ version.
 | Command | What it does |
 | --- | --- |
 | `dcp doctor` | Check Tailscale, each sharing provider and local HTTPS; each ✗ with the command that fixes it, and the dashboard link; exit 1 when one fails |
-| `dcp ls [pattern] [--json]` | One line per app and link: `NAME PORT PROVIDER STATE URL`, the provider `local`, `tailscale` or `cloudflare`, the state `up`, `online`, `not shared` or `exited`; the pattern keeps apps whose name, folder or URL has it |
+| `dcp ls [pattern] [--json]` | One line per app and link: `NAME PORT PROVIDER STATE URL`, the provider `local`, `tailscale` or `cloudflare`, the state `up` (it takes connections on its port), `not listening` (its process runs, its port is closed), `exited`, and online `online`, `app down` (the link is there, the app behind it does not answer) or `not shared`; the pattern keeps apps whose name, folder or URL has it |
 | `dcp url <app> [--local\|--tailscale\|--cloudflare]` | Just the URL (`curl $(dcp url api --cloudflare)`); without a flag the best one online (Cloudflare, Tailscale, local); exit 1 when it is not online yet |
 | `dcp open <app> [--local\|--tailscale\|--cloudflare]` | Open that URL in the browser |
 | `dcp update` | Update to the latest release, the way dcp was installed (brew, npm or the binary itself, checksum-verified) |

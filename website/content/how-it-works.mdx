@@ -59,7 +59,7 @@ Every `--interval` seconds:
 4. **Resolve duplicates** — within one project folder the process on the **lowest
    port** is the main service (clean, port-free slug); any other process in the same
    folder gets a `-<port>` suffix so it stays reachable. A single process on several
-   ports collapses to its lowest port. Distinct projects sharing a folder name also
+   ports collapses to the one its command line names (`--port 4620`, so not its HMR port), else its lowest. Distinct projects sharing a folder name also
    get a `-<port>` suffix to stay unique.
 
 ## Routing

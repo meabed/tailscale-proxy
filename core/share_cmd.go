@@ -24,10 +24,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -398,9 +400,14 @@ func linkRows(pattern string) ([]appLinkRow, []string, error) {
 	for _, rt := range routes {
 		base := appLinkRow{Name: rt.Name, Port: rt.Port, PID: rt.PID, Source: rt.Source, Dir: rt.Dir}
 		local := base
+		// Its state as it is now: the process gone, running but not taking
+		// connections on its port, or up.
 		local.Provider, local.URL, local.State = "local", openedURL(rt.URL(), rt.Dir), "up"
-		if !pidRunning(rt.PID) {
+		switch {
+		case !pidRunning(rt.PID):
 			local.State = "exited"
+		case !portAnswers(rt.Port):
+			local.State = "not listening"
 		}
 		app := []appLinkRow{local}
 		for _, p := range []struct {
@@ -412,8 +419,11 @@ func linkRows(pattern string) ([]appLinkRow, []string, error) {
 			}
 			r := base
 			r.Provider, r.URL, r.Public, r.State = p.name, openedURL(p.l.URL, rt.Dir), p.l.Public, "online"
-			if !p.l.Shared {
+			switch {
+			case !p.l.Shared:
 				r.State = "not shared"
+			case local.State != "up":
+				r.State = "app down" // the link is there; the app behind it does not answer
 			}
 			app = append(app, r)
 		}
@@ -769,4 +779,16 @@ func CheckLinks() []LinkCheck {
 	}
 	wg.Wait()
 	return out
+}
+
+// portAnswers says whether something on this machine takes connections on port
+// (IPv4 or IPv6 loopback), the way the proxies reach an app.
+func portAnswers(port int) bool {
+	for _, host := range []string{"127.0.0.1", "::1"} {
+		if c, err := net.DialTimeout("tcp", net.JoinHostPort(host, strconv.Itoa(port)), 300*time.Millisecond); err == nil {
+			_ = c.Close()
+			return true
+		}
+	}
+	return false
 }

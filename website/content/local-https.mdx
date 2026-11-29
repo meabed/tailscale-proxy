@@ -100,7 +100,7 @@ folder wins.
 | Field | Default | What it does |
 | --- | --- | --- |
 | `name` | the folder's name | the app's address, `https://<name>.localhost` |
-| `port` | the lowest port | which listener is the app, when the project runs several servers |
+| `port` | the port its command line names (`--port 4620`, `-p`, `PORT=`), else the lowest | which listener is the app, when the project runs several servers (a dev server and its HMR port) |
 | `share` | your global mode | online: `"public"`, `"private"` (Tailscale on your tailnet only, never Cloudflare) or `false` (neither provider) |
 | `path` | the name's first label | the app's path online, `https://<machine>.ts.net/<path>/` |
 | `enabled` | `true` | `false` keeps dcp away from the project entirely |

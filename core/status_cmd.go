@@ -476,7 +476,7 @@ func (ov overview) print() {
 		for _, a := range ov.Apps {
 			at.gap()
 			nameTone := bold
-			if a.State == "exited" {
+			if a.State != "up" {
 				nameTone = dim
 			}
 			first := true

@@ -41,8 +41,12 @@ func lsofPorts(rng portRange) string {
 // cache, running ps and the cwd lsof once for all PIDs that are new (or reused
 // under another command). PIDs absent from ls are evicted.
 func (d *discoverer) resolveProcs(ls []listener) {
-	var fresh, needPs []string
+	var fresh, needPs, needArgs []string
 	seen := map[int]bool{}
+	ports := map[int]int{} // listening ports per process
+	for _, l := range ls {
+		ports[l.PID]++
+	}
 	for _, l := range ls {
 		if seen[l.PID] {
 			continue
@@ -53,20 +57,29 @@ func (d *discoverer) resolveProcs(ls []listener) {
 		}
 		pid := strconv.Itoa(l.PID)
 		fresh = append(fresh, pid)
-		// The ps name only classifies processes lsof's command doesn't (runtimeOf).
+		// The ps name only classifies processes lsof's command doesn't (runtimeOf);
+		// a process on several ports gets its command line, which names the app's port.
 		if classifyRuntime(l.Comm) == "" {
 			needPs = append(needPs, pid)
+		}
+		if ports[l.PID] > 1 { // which of its ports is the app: the one its command line names
+			needArgs = append(needArgs, pid)
 		}
 	}
 
 	// lsof/ps exit non-zero when any PID is gone or unreadable, but still print
 	// the rest — use what they print. Only an empty failed run is retried.
 	cacheable := true
-	var psComm, cwd map[int]string
+	var psComm, cwd, args map[int]string
 	if len(needPs) > 0 {
 		out, _, err := d.run.Run("ps", "-o", "pid=,comm=", "-p", strings.Join(needPs, ","))
 		psComm = parsePsComm(out)
 		cacheable = err == nil || strings.TrimSpace(out) != ""
+	}
+	if len(needArgs) > 0 {
+		if out, _, _ := d.run.Run("ps", "-ww", "-o", "pid=,command=", "-p", strings.Join(needArgs, ",")); out != "" {
+			args = parsePsComm(out)
+		}
 	}
 	if len(fresh) > 0 {
 		out, _, err := d.run.Run("lsof", "-nP", "-b", "-w", "-a", "-d", "cwd", "-Fpn", "-p", strings.Join(fresh, ","))
@@ -81,7 +94,7 @@ func (d *discoverer) resolveProcs(ls []listener) {
 		if !ok {
 			p, ok = d.procs[l.PID]
 			if !ok || p.comm != l.Comm {
-				p = procInfo{comm: l.Comm, psComm: psComm[l.PID], cwd: cwd[l.PID]}
+				p = procInfo{comm: l.Comm, psComm: psComm[l.PID], cwd: cwd[l.PID], args: args[l.PID]}
 				p.root = projectRootDir(p.cwd)
 				ok = cacheable
 			}
@@ -89,7 +102,7 @@ func (d *discoverer) resolveProcs(ls []listener) {
 				next[l.PID] = p
 			}
 		}
-		l.PsComm, l.Cwd, l.Root = p.psComm, p.cwd, p.root
+		l.PsComm, l.Cwd, l.Root, l.Args = p.psComm, p.cwd, p.root, p.args
 	}
 	d.procs = next
 }

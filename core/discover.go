@@ -49,6 +49,22 @@ type listener struct {
 	PsComm string
 	Cwd    string
 	Root   string // project root dir of Cwd (cached per process); "" = resolve from Cwd
+	Args   string // the process's command line (cached per process): a port it names is its app port
+}
+
+// argPortRE finds a port a command line gives its server: --port 4620,
+// --port=4620, -p 4620, PORT=4620.
+var argPortRE = regexp.MustCompile(`(?:^|\s)(?:--port[= ]|-p[= ]?|PORT=)(\d{2,5})(?:\s|$)`)
+
+// argPorts are the ports args names for the server.
+func argPorts(args string) map[int]bool {
+	ports := map[int]bool{}
+	for _, m := range argPortRE.FindAllStringSubmatch(args, -1) {
+		if p, err := strconv.Atoi(m[1]); err == nil && p > 0 && p < 65536 {
+			ports[p] = true
+		}
+	}
+	return ports
 }
 
 // runtimeByExe maps a process's executable basename to a runtime label. These
@@ -278,10 +294,16 @@ func buildServices(listeners []listener, includeAll bool, runtimes map[string]bo
 		if c, err := loadProjectConfig(groups[key][0].Root); err == nil {
 			configured = c.Port
 		}
+		// Of one process's ports: the one dcp run gave it or its config names, then
+		// the one its command line names (vite --port 4620; its HMR port is another),
+		// then the lowest.
 		wins := func(l, cur listener) bool {
 			lp, cp := prefer[l.Port] || l.Port == configured, prefer[cur.Port] || cur.Port == configured
 			if lp != cp {
 				return lp
+			}
+			if la, ca := argPorts(l.Args)[l.Port], argPorts(cur.Args)[cur.Port]; la != ca {
+				return la
 			}
 			return l.Port < cur.Port
 		}
@@ -412,7 +434,7 @@ type discoverer struct {
 // procInfo is what discovery resolved for one listening process. comm is the
 // command the listener listing reported; a PID that comes back under another
 // command was reused and is resolved again.
-type procInfo struct{ comm, psComm, cwd, root string }
+type procInfo struct{ comm, psComm, cwd, root, args string }
 
 func newDiscoverer(r Runner) *discoverer { return &discoverer{run: r, procs: map[int]procInfo{}} }
 
