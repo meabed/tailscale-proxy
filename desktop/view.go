@@ -65,7 +65,11 @@ func (u *ui) sharingRows(pv []core.Provider, cfg core.Config, health core.Tailsc
 		sub := []row{}
 		if p.Online && p.Base != "" {
 			base := p.Base
-			sub = append(sub, action(base, func() { u.copy(base) }).withTip("Copy"))
+			if strings.Contains(base, "<app>") { // a pattern, not a link: each app's own link is in its submenu
+				sub = append(sub, info("Links "+base))
+			} else {
+				sub = append(sub, action(base, func() { u.copy(base) }).withTip("Copy"))
+			}
 		}
 		if p.Detail != "" {
 			sub = append(sub, info(p.Detail))

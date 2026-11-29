@@ -755,7 +755,7 @@ func (c *cloudflareShare) look(ctx context.Context, dir string, cfg Config, snap
 		appLog().Info("cloudflare: online", "tunnel", c.tunnel.Name, "apps", len(names))
 	}
 	c.problem = ""
-	ps.Base = "https://" + strings.NewReplacer("{app}", "*", "{machine}", machine).Replace(cmpOr(cfg.CloudflareHost, "{app}-{machine}")) + "." + cfg.CloudflareZone
+	ps.Base = "https://" + strings.NewReplacer("{app}", "<app>", "{machine}", machine).Replace(cmpOr(cfg.CloudflareHost, "{app}-{machine}")) + "." + cfg.CloudflareZone
 	ps.Detail = c.detail()
 	for _, h := range names {
 		svc := hosts[h]

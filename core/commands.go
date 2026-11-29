@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 )
 
 func cmdConfigure(argv []string) int {
@@ -107,10 +108,21 @@ func cmdDoctor(argv []string) int {
 	fmt.Println()
 	switch {
 	case exposeOK && localOK:
-		fmt.Println("All checks passed: your dev servers answer at https://<name>.localhost and online at their Tailscale links.")
-		if note := boardNote("Every app with both links: %s"); note != "" {
-			fmt.Println(note)
+		// What works now, counted: no names to assemble, and where every link is listed.
+		dir, _ := stateDir()
+		ov := readOverview(dir)
+		var online []string
+		for _, p := range ov.Providers {
+			if p.Online {
+				online = append(online, map[string]string{providerTailscale: "Tailscale", providerCloudflare: "Cloudflare"}[p.Name])
+			}
 		}
+		where := ""
+		if len(online) > 0 {
+			where = ", online through " + strings.Join(online, " and ")
+		}
+		fmt.Printf("All checks passed: %s at https://<name>.localhost%s.\n", plural(len(ov.Apps), "app"), where)
+		fmt.Println("Every link, spelled out: dcp status (or https://dcp.localhost, or dcp status --json for scripts)")
 		return 0
 	case exposeOK:
 		fmt.Println("Sharing online is ready. Local HTTPS names need the fixes above (usually one `dcp service install`).")

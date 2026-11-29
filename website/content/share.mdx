@@ -41,22 +41,30 @@ per machine, the same step as the [local HTTPS names](/local-https)), every one 
 
 ```
 $ dcp status
-dcp 4.0.1 on bigfoot
+dcp 4.4.0 on bigfoot
 
-Local HTTPS  ✓ running · dcp 4.0.1 · pid 10350 · up 2h · https://dcp.localhost
-Tailscale    ✓ online · https://bigfoot.tail1234.ts.net · anyone with a link · 3 apps
-Cloudflare   off · dcp cloudflare on --zone example.com turns it on
+Local HTTPS  ✓ running · dcp 4.4.0 · pid 10350 · up 2h · https://dcp.localhost
+Tailscale    ✓ online · https://bigfoot.tail1234.ts.net · anyone with a link · 2 apps
+Cloudflare   ✓ online · https://<app>-bigfoot.example.com · anyone with a link · 2 apps · tunnel dcp-bigfoot: healthy, 4 connections
 
-Apps (3)     api    :4100  local ✓  tailscale ✓
-             docs   :3001  local ✓  tailscale ✓
-             web    :4000  local ✓  tailscale ✓
+Apps (2)
+  api  :4100  up  ~/acme/api
+    local       https://api.localhost
+    tailscale   https://bigfoot.tail1234.ts.net/api/
+    cloudflare  https://api-bigfoot.example.com
+  web  :4000  up  ~/acme/web
+    local       https://web.localhost
+    tailscale   https://bigfoot.tail1234.ts.net/web/
+    cloudflare  https://web-bigfoot.example.com
 
 Next         nothing to fix
 More         dcp ls · dcp tailscale · dcp cloudflare · dcp check · dcp doctor · dcp logs -f
 ```
 
 `dcp status` prints one line per provider: online, not online with the problem, its fix and a help link, or off with
-the command that turns it on; then each app and where it is up, and the next thing to fix. It exits 1 when a provider that is on is not online; `--json` prints the same for
+the command that turns it on; then each app with every link spelled out, ready to open or copy (a link not online
+says why), and the next thing to fix. `--json` gives each app's `links.local`, `links.tailscale` and
+`links.cloudflare` as `{url, state, public}`, with its port, pid and folder. It exits 1 when a provider that is on is not online; `--json` prints the same for
 scripts. A plain `dcp` prints it too.
 
 ```
@@ -140,7 +148,7 @@ $ dcp cloudflare on --zone example.com --env-file .env
   ✓ https://docs-bigfoot.example.com  200 · certificate Google Trust Services, valid until 2027-02-20
   ✓ https://web-bigfoot.example.com  200 · certificate Google Trust Services, valid until 2027-02-20
 ✓ tailscale   online       https://bigfoot.tail1234.ts.net, anyone with a link (3 apps)
-✓ cloudflare  online       https://*-bigfoot.example.com, anyone with a link (3 apps)
+✓ cloudflare  online       https://<app>-bigfoot.example.com, anyone with a link (3 apps)
 Every app with its links: dcp ls, or https://dcp.localhost
 ```
 
@@ -220,7 +228,7 @@ again with the token in the file.
 
 ```
 $ dcp cloudflare
-Cloudflare  ✓ online · https://*-bigfoot.example.com · anyone with a link · 6 apps
+Cloudflare  ✓ online · https://<app>-bigfoot.example.com · anyone with a link · 6 apps
 
   credentials  user API token, saved in ~/.dcp/secrets.json
   token        active, expires 2027-06-30 (in 213 days)

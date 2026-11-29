@@ -211,16 +211,8 @@ func cmdTailscale(argv []string) int {
 		}
 		fixLines(p)
 		if p.Online {
-			if rows, _, err := linkRows(""); err == nil {
-				var lines []string
-				for _, r := range rows {
-					if r.Provider == providerTailscale && r.State == "online" {
-						lines = append(lines, r.URL)
-					}
-				}
-				if len(lines) > 0 {
-					row("links", strings.Join(lines, "\n"))
-				}
+			if lines := providerLinks(providerTailscale); lines != "" {
+				row("links", lines)
 			}
 		}
 		fmt.Println()
@@ -283,7 +275,11 @@ func cmdCloudflare(argv []string) int {
 				z += " · account " + st.AccountName
 			}
 			row("zone", z)
-			row("hostnames", "https://"+strings.ReplaceAll(cmpOr(cfg.CloudflareHost, "{app}-{machine}"), "{machine}", machineLabel())+"."+cfg.CloudflareZone)
+			if lines := providerLinks(providerCloudflare); lines != "" {
+				row("links", lines)
+			} else {
+				row("links", "https://"+strings.NewReplacer("{app}", "<app>", "{machine}", machineLabel()).Replace(cmpOr(cfg.CloudflareHost, "{app}-{machine}"))+"."+cfg.CloudflareZone+" (none running yet)")
+			}
 		}
 		if st.Tunnel != "" {
 			t := fmt.Sprintf("%s · %s", st.Tunnel, cmpOr(st.Status, "connecting"))
@@ -316,7 +312,7 @@ func cmdCloudflare(argv []string) int {
 			row("connector", fmt.Sprintf("cloudflared %s · pid %d · up %s\nheartbeat: %s%s\nlog: ~/.dcp/logs/cloudflared.log", cmpOr(c.Version, "?"), c.PID, shortDuration(time.Since(c.StartedAt)), hb, started))
 		}
 		if len(st.Records) > 0 {
-			row("DNS", fmt.Sprintf("%s:\n%s", plural(len(st.Records), "record"), strings.Join(st.Records, "\n")))
+			row("DNS", fmt.Sprintf("%s in %s, each a CNAME to the tunnel, commented \"dcp %s · <app> · <day>\"", plural(len(st.Records), "record"), st.Zone, machineLabel()))
 		}
 		if !st.SyncedAt.IsZero() {
 			sync := "synced " + ago(st.SyncedAt) + ", next in " + shortDuration(max(0, time.Until(st.NextSyncAt)))
@@ -369,10 +365,46 @@ type localOverview struct {
 }
 
 type appOverview struct {
-	Name  string            `json:"name"`
-	Port  int               `json:"port"`
-	State string            `json:"state"` // up, exited
-	Links map[string]string `json:"links"` // provider → URL, online ones
+	Name  string             `json:"name"`
+	Port  int                `json:"port"`
+	PID   int                `json:"pid,omitempty"`
+	Dir   string             `json:"dir,omitempty"`
+	State string             `json:"state"` // up, exited
+	Links map[string]appLink `json:"links"` // local, tailscale, cloudflare: each URL as it is, with its state
+}
+
+// appLink is one of an app's links, ready to open or copy.
+type appLink struct {
+	URL    string `json:"url"`
+	State  string `json:"state"` // up, exited (local); online, not shared (online)
+	Public bool   `json:"public,omitempty"`
+}
+
+// providerLinks is every app's link through provider, one "name  url" line
+// each (its state when it is not online), names aligned.
+func providerLinks(provider string) string {
+	rows, _, err := linkRows("")
+	if err != nil {
+		return ""
+	}
+	w := 0
+	for _, r := range rows {
+		if r.Provider == provider {
+			w = max(w, len(r.Name))
+		}
+	}
+	var lines []string
+	for _, r := range rows {
+		if r.Provider != provider {
+			continue
+		}
+		line := fmt.Sprintf("%-*s  %s", w, r.Name, r.URL)
+		if r.State != "online" {
+			line += "  (" + r.State + ")"
+		}
+		lines = append(lines, line)
+	}
+	return strings.Join(lines, "\n")
 }
 
 type problem struct {
@@ -400,16 +432,14 @@ func readOverview(dir string) overview {
 	for _, r := range rows {
 		i, ok := byName[r.Name]
 		if !ok {
-			ov.Apps = append(ov.Apps, appOverview{Name: r.Name, Port: r.Port, Links: map[string]string{}})
+			ov.Apps = append(ov.Apps, appOverview{Name: r.Name, Port: r.Port, PID: r.PID, Dir: r.Dir, Links: map[string]appLink{}})
 			i = len(ov.Apps) - 1
 			byName[r.Name] = i
 		}
 		if r.Provider == "local" {
 			ov.Apps[i].State = r.State
 		}
-		if r.State == "online" || r.State == "up" {
-			ov.Apps[i].Links[r.Provider] = r.URL
-		}
+		ov.Apps[i].Links[r.Provider] = appLink{URL: r.URL, State: r.State, Public: r.Public}
 	}
 	return ov
 }
@@ -436,25 +466,25 @@ func (ov overview) print() {
 	if len(ov.Apps) == 0 {
 		fmt.Printf("%-12s %s\n", "Apps", "none running: start a dev server as usual")
 	} else {
-		w := 0
+		// Each app, then every link it has, spelled out: open or copy any line as it is.
+		fmt.Printf("Apps (%d)\n", len(ov.Apps))
 		for _, a := range ov.Apps {
-			w = max(w, len(a.Name))
-		}
-		for i, a := range ov.Apps {
-			label := ""
-			if i == 0 {
-				label = fmt.Sprintf("Apps (%d)", len(ov.Apps))
+			fmt.Printf("  %s  :%d  %s", a.Name, a.Port, a.State)
+			if a.Dir != "" {
+				fmt.Printf("  %s", homeShort(a.Dir))
 			}
-			var marks []string
+			fmt.Println()
 			for _, p := range []string{"local", providerTailscale, providerCloudflare} {
-				switch {
-				case a.Links[p] != "":
-					marks = append(marks, p+" ✓")
-				case p == "local" && a.State == "exited":
-					marks = append(marks, "exited")
+				l, ok := a.Links[p]
+				if !ok {
+					continue
 				}
+				note := ""
+				if l.State != "up" && l.State != "online" {
+					note = "  (" + l.State + ")"
+				}
+				fmt.Printf("    %-11s %s%s\n", p, l.URL, note)
 			}
-			fmt.Printf("%-12s %-*s  :%-5d %s\n", label, w, a.Name, a.Port, strings.Join(marks, "  "))
 		}
 	}
 	fmt.Println()

@@ -97,7 +97,7 @@ svg.i{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-widt
 <p class="muted">{{if eq .Name "tailscale"}}A link per app on your Tailscale network: public with Funnel, or your tailnet only with Serve.{{else}}A public link per app under your own domain, through a Cloudflare Tunnel.{{end}}</p>
 <p class="small">Turn it on: {{template "cmd" .Enable}}</p>
 {{else if eq $s "ok"}}
-<div class="base"><a class="addr" href="{{.Base}}" title="{{.Base}}" target="_blank" rel="noopener">{{.Base}}</a>{{template "copy" .Base}}</div>
+<div class="base">{{if contains .Base "<app>"}}<span class="addr" title="Each app's own link is under Apps">{{.Base}}</span>{{else}}<a class="addr" href="{{.Base}}" title="{{.Base}}" target="_blank" rel="noopener">{{.Base}}</a>{{template "copy" .Base}}{{end}}</div>
 <p class="small">{{if eq .Access "tailnet"}}Your tailnet only{{else}}Anyone with a link{{end}} · {{plural .Apps "app"}} online{{if and .Detail (ne .Name "cloudflare")}} · {{.Detail}}{{end}}</p>
 {{else if eq $s "bad"}}
 <p class="problem">{{.Problem}}</p>

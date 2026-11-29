@@ -651,6 +651,7 @@ var pageTemplates = template.Must(template.New("pages").Funcs(template.FuncMap{
 	"ms":        func(v float64) string { return fmtMs(v) },
 	"keys":      sortedKeys,
 	"hasPrefix": strings.HasPrefix,
+	"contains":  strings.Contains,
 	"join":      strings.Join,
 	"clip":      clipText,
 	"plural":    plural,
