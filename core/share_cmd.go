@@ -406,7 +406,7 @@ func linkRows(pattern string) ([]appLinkRow, []string, error) {
 		switch {
 		case !pidRunning(rt.PID):
 			local.State = "exited"
-		case !portAnswers(rt.Port):
+		case !portAnswers(rt.Host, rt.Port):
 			local.State = "not listening"
 		}
 		app := []appLinkRow{local}
@@ -781,14 +781,13 @@ func CheckLinks() []LinkCheck {
 	return out
 }
 
-// portAnswers says whether something on this machine takes connections on port
-// (IPv4 or IPv6 loopback), the way the proxies reach an app.
-func portAnswers(port int) bool {
-	for _, host := range []string{"127.0.0.1", "::1"} {
-		if c, err := net.DialTimeout("tcp", net.JoinHostPort(host, strconv.Itoa(port)), 300*time.Millisecond); err == nil {
-			_ = c.Close()
-			return true
-		}
+// portAnswers says whether the app takes connections at its own address
+// (host, 127.0.0.1 when unknown), the one the proxies dial.
+func portAnswers(host string, port int) bool {
+	c, err := net.DialTimeout("tcp", net.JoinHostPort(cmpOr(host, "127.0.0.1"), strconv.Itoa(port)), 300*time.Millisecond)
+	if err != nil {
+		return false
 	}
-	return false
+	_ = c.Close()
+	return true
 }

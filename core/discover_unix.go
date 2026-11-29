@@ -110,7 +110,7 @@ func (d *discoverer) resolveProcs(ls []listener) {
 // parseLsofListeners parses `lsof -Fpcn` output, deduping per (pid,port).
 func parseLsofListeners(out string, rng portRange) []listener {
 	var res []listener
-	seen := map[string]bool{}
+	seen := map[string]int{} // pid:port → its index in res
 	var pid int
 	var comm string
 	for _, line := range strings.Split(out, "\n") {
@@ -129,11 +129,15 @@ func parseLsofListeners(out string, rng portRange) []listener {
 				continue
 			}
 			key := strconv.Itoa(pid) + ":" + strconv.Itoa(port)
-			if seen[key] {
+			host := loopbackOf(line[1:])
+			if i, ok := seen[key]; ok {
+				if host == "127.0.0.1" { // listening on IPv4 too: dial that
+					res[i].Host = host
+				}
 				continue
 			}
-			seen[key] = true
-			res = append(res, listener{Port: port, PID: pid, Comm: comm})
+			seen[key] = len(res)
+			res = append(res, listener{Port: port, PID: pid, Comm: comm, Host: host})
 		}
 	}
 	return res

@@ -495,6 +495,17 @@ func mergeListeners(host, docker []listener) []listener {
 
 // portFromAddr extracts the port from a listener address ("*:4764",
 // "127.0.0.1:3000", "[::1]:3000"); 0 if there is none.
+// loopbackOf is the loopback address to dial for a listener at addr: ::1 for
+// one on IPv6 only ([::1]:4610, [::]:4610: Vite with --host localhost), else
+// 127.0.0.1 (127.0.0.1, *, 0.0.0.0). A port can be held by two processes, one per
+// family, so each app is dialled at its own address, never the other.
+func loopbackOf(addr string) string {
+	if strings.HasPrefix(addr, "[") {
+		return "::1"
+	}
+	return "127.0.0.1"
+}
+
 func portFromAddr(addr string) int {
 	i := strings.LastIndexByte(addr, ':')
 	if i < 0 {
