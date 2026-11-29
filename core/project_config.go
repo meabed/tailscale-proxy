@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -194,7 +195,7 @@ func (r *rawProjectConfig) validate() (projectConfig, error) {
 	if cfg.Path != "" && slugify(cfg.Path) != cfg.Path {
 		return cfg, fmt.Errorf("path %q: use lowercase letters, digits and dashes (e.g. %q)", cfg.Path, slugify(cfg.Path))
 	}
-	if cfg.Open != "" && (!strings.HasPrefix(cfg.Open, "/") || strings.HasPrefix(cfg.Open, "//") || strings.ContainsAny(cfg.Open, " \t\n")) {
+	if cfg.Open != "" && (!openPage.MatchString(cfg.Open) || strings.HasPrefix(cfg.Open, "//")) {
 		return cfg, fmt.Errorf("open %q: a path on the app, starting with / (e.g. \"/dev/index.html\")", cfg.Open)
 	}
 	if cfg.Port < 0 || cfg.Port > 65535 {
@@ -353,6 +354,11 @@ func stripTOMLComment(line string) string {
 	}
 	return line
 }
+
+// openPage is what "open" may be: a path on the app, with an optional query,
+// in URL-safe characters only (it ends up in links, and in the command that opens
+// a browser).
+var openPage = regexp.MustCompile(`^/[A-Za-z0-9._~/-]*(\?[A-Za-z0-9._~=%-]*)?$`)
 
 // openedURL is url (an app's link, any provider) at the page the project in dir
 // says to open ("open": "/dev/index.html"), or url as it is.

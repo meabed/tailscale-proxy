@@ -586,7 +586,8 @@ func cmdOpen(argv []string) int {
 		fmt.Fprintln(os.Stderr, "dcp open:", err)
 		return 1
 	}
-	opener := map[string][]string{"darwin": {"open"}, "windows": {"cmd", "/c", "start", ""}}[runtime.GOOS]
+	// Windows: rundll32, not cmd /c start, whose parsing would read & and | in a URL.
+	opener := map[string][]string{"darwin": {"open"}, "windows": {"rundll32", "url.dll,FileProtocolHandler"}}[runtime.GOOS]
 	if opener == nil {
 		opener = []string{"xdg-open"}
 	}

@@ -23,10 +23,15 @@ func TestOpenedURL_projectOpenPage(t *testing.T) {
 			t.Errorf("openedURL(%q) = %q, want %q", in, got, want)
 		}
 	}
+	for _, good := range []string{"/dev/index.html", "/", "/app/?tab=links"} {
+		if _, err := (&rawProjectConfig{Open: good}).validate(); err != nil {
+			t.Errorf("open %q: %v", good, err)
+		}
+	}
 	if got := openedURL("https://web.localhost", t.TempDir()); got != "https://web.localhost" {
 		t.Errorf("no open page: %q", got)
 	}
-	for _, bad := range []string{"dev/index.html", "//evil.example", "/a b"} {
+	for _, bad := range []string{"dev/index.html", "//evil.example", "/a b", "/x&calc", "/x\"y", "/x;rm", "/x?a=1&b=2"} {
 		raw := rawProjectConfig{Open: bad}
 		if _, err := raw.validate(); err == nil || !strings.Contains(err.Error(), "open") {
 			t.Errorf("open %q: %v, want an error", bad, err)
