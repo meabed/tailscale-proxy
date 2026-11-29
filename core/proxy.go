@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -11,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -69,7 +71,7 @@ type target struct {
 	path string // rewritten path with the matched segment stripped
 }
 
-func (t target) dialHost() string { return t.host + ":" + strconv.Itoa(t.port) }
+func (t target) dialHost() string { return net.JoinHostPort(t.host, strconv.Itoa(t.port)) }
 
 // hostHeader is the Host the app sees. We use "localhost" (not the raw IP)
 // because dev servers, CORS origins, and cookies are keyed to how developers
@@ -95,10 +97,30 @@ func (b *bufferPool) Put(buf []byte) { b.p.Put(&buf) }
 // idle pool is sized for a page load's burst of parallel asset requests (a small
 // per-host cap forced constant re-dials under load), and the idle timeout drops
 // connections to dev servers that come and go, so memory stays flat.
+// dialLoopback connects to an app on this machine. A dev server bound to
+// "localhost" may listen on IPv6 only ([::1], e.g. Vite with --host localhost)
+// or IPv4 only: when one loopback refuses, the other is tried.
+func dialLoopback(ctx context.Context, network, addr string) (net.Conn, error) {
+	d := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+	c, err := d.DialContext(ctx, network, addr)
+	if err == nil {
+		return c, nil
+	}
+	host, port, splitErr := net.SplitHostPort(addr)
+	other := map[string]string{"127.0.0.1": "::1", "::1": "127.0.0.1"}[host]
+	if splitErr != nil || other == "" || !errors.Is(err, syscall.ECONNREFUSED) {
+		return nil, err
+	}
+	if c, err2 := d.DialContext(ctx, network, net.JoinHostPort(other, port)); err2 == nil {
+		return c, nil
+	}
+	return nil, err
+}
+
 func newUpstreamTransport() *http.Transport {
 	return &http.Transport{
 		Proxy:                 http.ProxyFromEnvironment,
-		DialContext:           (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		DialContext:           dialLoopback,
 		MaxIdleConns:          256,
 		MaxIdleConnsPerHost:   64,
 		IdleConnTimeout:       60 * time.Second,
