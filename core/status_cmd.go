@@ -38,7 +38,7 @@ or the legacy Global API Key with its email. Help: `+docsShare+`
 // row prints "  key          value" lines, the value's next lines indented under it.
 func row(key, value string) {
 	lines := strings.Split(value, "\n")
-	fmt.Printf("  %-12s %s\n", key, lines[0])
+	fmt.Printf("  %s %s\n", paint(dim, fmt.Sprintf("%-12s", key)), lines[0])
 	for _, l := range lines[1:] {
 		fmt.Printf("  %-12s %s\n", "", l)
 	}
@@ -445,63 +445,100 @@ func readOverview(dir string) overview {
 }
 
 func (ov overview) print() {
-	fmt.Printf("dcp %s on %s\n\n", ov.Version, cmpOr(ov.Machine, "this machine"))
-	local := "✗ not running · dcp service install"
+	fmt.Printf("%s %s\n\n", paint(bold, "dcp "+ov.Version), paint(dim, "on "+cmpOr(ov.Machine, "this machine")))
+
+	// What serves: the local proxy and each provider, with what is wrong and its fix right under it.
+	var pt table
 	if ov.Local.Running {
-		local = fmt.Sprintf("✓ running · dcp %s · pid %d · up %s", ov.Local.Version, ov.Local.PID, ov.Local.Up)
-		if ov.Local.Dashboard != "" {
-			local += " · " + ov.Local.Dashboard
-		}
+		pt.add(cl("Local HTTPS", bold), cl("✓ running", green), cl(fmt.Sprintf("dcp %s · pid %d · up %s · %s", ov.Local.Version, ov.Local.PID, ov.Local.Up, cmpOr(ov.Local.Dashboard, "no dashboard")), plain))
+	} else {
+		pt.add(cl("Local HTTPS", bold), cl("✗ not running", red), cl("fix: dcp service install", plain))
 	}
-	fmt.Printf("%-12s %s\n", "Local HTTPS", local)
 	for _, p := range ov.Providers {
 		name := map[string]string{providerTailscale: "Tailscale", providerCloudflare: "Cloudflare"}[p.Name]
-		line := headline(p)
-		if p.Name == providerCloudflare && p.Online && p.Tunnel != "" {
-			line += " · tunnel " + p.Tunnel
-		}
-		fmt.Printf("%-12s %s\n", name, line)
-	}
-	fmt.Println()
-	if len(ov.Apps) == 0 {
-		fmt.Printf("%-12s %s\n", "Apps", "none running: start a dev server as usual")
-	} else {
-		// Each app, then every link it has, spelled out: open or copy any line as it is.
-		fmt.Printf("Apps (%d)\n", len(ov.Apps))
-		for _, a := range ov.Apps {
-			fmt.Printf("  %s  :%d  %s", a.Name, a.Port, a.State)
-			if a.Dir != "" {
-				fmt.Printf("  %s", homeShort(a.Dir))
+		state, detail := providerCells(p)
+		pt.add(cl(name, bold), state, cl(detail, plain))
+		if p.On && !p.Online && p.Problem != "" {
+			pt.add(cl("", plain), cl("", plain), cl("fix:  "+p.Fix, amber))
+			if p.Docs != "" {
+				pt.add(cl("", plain), cl("", plain), cl("help: "+p.Docs, dim))
 			}
-			fmt.Println()
+		}
+	}
+	pt.print("  ")
+	fmt.Println()
+
+	// Each app and every link it has, one per line: open or copy it as it is.
+	if len(ov.Apps) == 0 {
+		fmt.Println("  " + paint(dim, "No apps yet: start a dev server as usual, and it shows up here in a few seconds."))
+	} else {
+		at := table{head: []string{fmt.Sprintf("APPS (%d)", len(ov.Apps)), "PORT", "LINK", "URL"}}
+		for _, a := range ov.Apps {
+			at.gap()
+			nameTone := bold
+			if a.State == "exited" {
+				nameTone = dim
+			}
+			first := true
 			for _, p := range []string{"local", providerTailscale, providerCloudflare} {
 				l, ok := a.Links[p]
 				if !ok {
 					continue
 				}
-				note := ""
+				url := l.URL
 				if l.State != "up" && l.State != "online" {
-					note = "  (" + l.State + ")"
+					url += "  (" + l.State + ")"
 				}
-				fmt.Printf("    %-11s %s%s\n", p, l.URL, note)
+				name, port := cl("", plain), cl("", plain)
+				if first {
+					name, port = cl(a.Name, nameTone), cl(fmt.Sprint(a.Port), dim)
+					first = false
+				}
+				at.add(name, port, cl(p, dim), cl(url, linkTone(p, l.State)))
 			}
 		}
+		at.print("  ")
 	}
 	fmt.Println()
+
+	var nt table
 	if len(ov.Problems) == 0 {
-		fmt.Printf("%-12s %s\n", "Next", "nothing to fix")
+		nt.add(cl("Next", dim), cl("nothing to fix", green))
 	}
 	for i, p := range ov.Problems {
 		label := ""
 		if i == 0 {
 			label = "Next"
 		}
-		fmt.Printf("%-12s ✗ %s\n%-12s   fix:  %s\n", label, p.What, "", p.Fix)
+		nt.add(cl(label, dim), cl("✗ "+p.What, red))
+		nt.add(cl("", plain), cl("fix:  "+p.Fix, amber))
 		if p.Docs != "" {
-			fmt.Printf("%-12s   help: %s\n", "", p.Docs)
+			nt.add(cl("", plain), cl("help: "+p.Docs, dim))
 		}
 	}
-	fmt.Printf("%-12s %s\n", "More", "dcp ls · dcp tailscale · dcp cloudflare · dcp check · dcp doctor · dcp logs -f")
+	nt.add(cl("More", dim), cl("dcp ls · dcp tailscale · dcp cloudflare · dcp check · dcp doctor · dcp logs -f", dim))
+	nt.print("  ")
+}
+
+// providerCells is a provider's state, coloured, and the rest of its line.
+func providerCells(p providerStatus) (cell, string) {
+	switch {
+	case !p.On:
+		return cl("off", dim), "turn it on: " + p.Enable
+	case p.Online:
+		who := "anyone with a link"
+		if p.Access == "tailnet" {
+			who = "your tailnet only"
+		}
+		d := fmt.Sprintf("%s · %s · %s", who, plural(p.Apps, "app"), p.Base)
+		if p.Name == providerCloudflare && p.Tunnel != "" {
+			d += " · tunnel " + p.Tunnel
+		}
+		return cl("✓ online", green), d
+	case p.Problem != "":
+		return cl("✗ not online", red), p.Problem
+	}
+	return cl("… starting", amber), ""
 }
 
 func cmdStatus(argv []string) int {

@@ -454,18 +454,23 @@ func cmdLs(argv []string) int {
 		fmt.Println("No apps are running. Start a dev server as usual: dcp finds it and serves it at https://<folder>.localhost")
 		fmt.Println("(name it with .dcp.json { \"name\": \"api.acme\" }), or run one through dcp: dcp run <name> -- '<command>'.")
 	} else {
-		w := 0
-		for _, r := range rows {
-			w = max(w, len(r.Name))
-		}
-		fmt.Printf("%-*s  %-5s  %-10s  %-11s  %s\n", w, "NAME", "PORT", "PROVIDER", "STATE", "URL")
-		for _, r := range rows {
+		// One line per link, the app's links together: open or copy the URL as it is.
+		t := table{head: []string{"NAME", "PORT", "PROVIDER", "STATE", "URL"}}
+		for i, r := range rows {
+			if i == 0 || rows[i-1].Name != r.Name {
+				t.gap()
+			}
 			state := r.State
 			if r.Provider == providerTailscale && !r.Public {
 				state += ", tailnet"
 			}
-			fmt.Printf("%-*s  %-5d  %-10s  %-11s  %s\n", w, r.Name, r.Port, r.Provider, state, r.URL)
+			stateTone := green
+			if r.State != "up" && r.State != "online" {
+				stateTone = amber
+			}
+			t.add(cl(r.Name, bold), cl(fmt.Sprint(r.Port), dim), cl(r.Provider, dim), cl(state, stateTone), cl(r.URL, linkTone(r.Provider, r.State)))
 		}
+		t.print("")
 	}
 	for _, n := range notes {
 		fmt.Println("note: " + n)
@@ -606,11 +611,18 @@ func cmdCheck(argv []string) int {
 		fmt.Println(string(b))
 	}
 	failed := false
+	t := table{head: []string{"", "URL", "RESULT"}}
 	for _, c := range checks {
-		if !asJSON {
-			fmt.Println(c.Summary)
+		// Summary is "✓ <url>  <result>": the mark and the result in their own columns.
+		mark, result := cl("✓", green), strings.TrimSpace(strings.TrimPrefix(c.Summary[strings.Index(c.Summary, " ")+1:], c.URL))
+		if !c.OK {
+			mark = cl(strings.Fields(c.Summary)[0], red)
 		}
+		t.add(mark, cl(c.URL, blue), cl(result, plain))
 		failed = failed || !c.OK
+	}
+	if !asJSON {
+		t.print("")
 	}
 	if failed {
 		return 1
