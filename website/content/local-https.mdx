@@ -105,6 +105,7 @@ folder wins.
 | `path` | the name's first label | the app's path online, `https://<machine>.ts.net/<path>/` |
 | `enabled` | `true` | `false` keeps dcp away from the project entirely |
 | `script` | none | for `dcp run` only (below) |
+| `open` | `/` | the page every link of the app opens, local and online, e.g. `"/dev/index.html"` for an app with no page at `/` |
 
 dcp reads a config file only if you own it and nobody else can write it, and never looks above your home folder or
 inside a folder everyone can write, such as `/tmp`. A file it refuses or can't parse leaves the project out (nothing

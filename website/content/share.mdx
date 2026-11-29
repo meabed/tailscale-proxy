@@ -360,6 +360,7 @@ one fails; `--json` prints each result with the step that failed.
 | A port dcp needs is taken (the routing proxy's `port`, or the next one for the tunnel) | `dcp configure --port <free port>` (the tunnel uses the next one) |
 | The local HTTPS proxy is not running | `dcp service install` (Tailscale only: or `dcp start` in a terminal) |
 | A 404 from dcp | no dev server for that project runs: `dcp ls` |
+| A 404 from the app (`dcp check` says the link works) | the app has no page at `/`: add `"open": "/dev/index.html"` (its real page) to its `dcp` config, and every link opens there |
 
 ## What gets found
 

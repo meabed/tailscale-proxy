@@ -153,13 +153,14 @@ func LocalStatus(m *ProcessMeter) LocalState {
 	stats := m.Measure(pids)
 	links, _, _ := appLinks(dir, routes)
 	for _, rt := range routes {
-		app := LocalApp{Name: rt.Name, URL: rt.URL(), Source: rt.Source, Runtime: rt.Runtime, Port: rt.Port, PID: rt.PID, Dir: rt.Dir}
+		app := LocalApp{Name: rt.Name, URL: openedURL(rt.URL(), rt.Dir), Source: rt.Source, Runtime: rt.Runtime, Port: rt.Port, PID: rt.PID, Dir: rt.Dir}
 		if s, ok := stats[rt.PID]; ok {
 			app.Stats = &s
 		} else {
 			app.Exited = !pidRunning(rt.PID)
 		}
-		app.Tailscale, app.Cloudflare = linkOf(links[rt.Port].Tailscale), linkOf(links[rt.Port].Cloudflare)
+		set := links[rt.Port].opened(rt.Dir)
+		app.Tailscale, app.Cloudflare = linkOf(set.Tailscale), linkOf(set.Cloudflare)
 		out.Apps = append(out.Apps, app)
 	}
 	return out

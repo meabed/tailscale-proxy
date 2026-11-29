@@ -35,6 +35,7 @@ type projectConfig struct {
 	Port    int    // the app's listener when the project runs several
 	Enabled bool   // false: dcp leaves the project alone
 	Script  string // dcp run: a package.json script, or (other files) a shell command
+	Open    string // the page every link of the app opens, e.g. /dev/index.html (default: /)
 	File    string // where it came from, "" when the project has none
 }
 
@@ -49,6 +50,7 @@ type rawProjectConfig struct {
 	Port    int             `json:"port"`
 	Enabled *bool           `json:"enabled"`
 	Script  string          `json:"script"`
+	Open    string          `json:"open"`
 }
 
 type configCacheEntry struct {
@@ -183,7 +185,7 @@ func parseProjectConfigFile(path string) (projectConfig, bool, error) {
 }
 
 func (r *rawProjectConfig) validate() (projectConfig, error) {
-	cfg := projectConfig{Name: r.Name, Path: r.Path, Port: r.Port, Enabled: r.Enabled == nil || *r.Enabled, Script: r.Script}
+	cfg := projectConfig{Name: r.Name, Path: r.Path, Port: r.Port, Enabled: r.Enabled == nil || *r.Enabled, Script: r.Script, Open: r.Open}
 	if cfg.Name != "" {
 		if err := validateName(cfg.Name); err != nil {
 			return cfg, err
@@ -191,6 +193,9 @@ func (r *rawProjectConfig) validate() (projectConfig, error) {
 	}
 	if cfg.Path != "" && slugify(cfg.Path) != cfg.Path {
 		return cfg, fmt.Errorf("path %q: use lowercase letters, digits and dashes (e.g. %q)", cfg.Path, slugify(cfg.Path))
+	}
+	if cfg.Open != "" && (!strings.HasPrefix(cfg.Open, "/") || strings.HasPrefix(cfg.Open, "//") || strings.ContainsAny(cfg.Open, " \t\n")) {
+		return cfg, fmt.Errorf("open %q: a path on the app, starting with / (e.g. \"/dev/index.html\")", cfg.Open)
 	}
 	if cfg.Port < 0 || cfg.Port > 65535 {
 		return cfg, fmt.Errorf("port %d is not a TCP port", cfg.Port)
@@ -347,4 +352,30 @@ func stripTOMLComment(line string) string {
 		}
 	}
 	return line
+}
+
+// openedURL is url (an app's link, any provider) at the page the project in dir
+// says to open ("open": "/dev/index.html"), or url as it is.
+func openedURL(url, dir string) string {
+	if dir == "" || url == "" {
+		return url
+	}
+	cfg, err := loadProjectConfig(dir)
+	if err != nil || cfg.Open == "" {
+		return url
+	}
+	return strings.TrimSuffix(url, "/") + cfg.Open
+}
+
+// opened is the set with each link at the project's open page.
+func (s appLinkSet) opened(dir string) appLinkSet {
+	at := func(l *onlineLink) *onlineLink {
+		if l == nil {
+			return nil
+		}
+		c := *l
+		c.URL = openedURL(c.URL, dir)
+		return &c
+	}
+	return appLinkSet{Tailscale: at(s.Tailscale), Cloudflare: at(s.Cloudflare)}
 }

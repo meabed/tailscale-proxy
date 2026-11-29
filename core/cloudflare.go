@@ -1166,6 +1166,7 @@ func (c *cloudflareShare) hostHandler(forwardHost bool, m *proxyMetrics) http.Ha
 			tgt := target{host: svc.upstreamHost(), port: svc.Port, path: r.URL.Path}
 			proxy.ServeHTTP(mw, r.WithContext(context.WithValue(r.Context(), targetKey{}, tgt)))
 		} else {
+			mw.Header().Set(dcpErrorHeader, "no-app")
 			http.Error(mw, "dcp: no app at this address", http.StatusNotFound) // never lists what runs
 		}
 		status, ttfb := mw.result()

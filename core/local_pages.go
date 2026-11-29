@@ -196,6 +196,7 @@ func newNotFoundPage(running []localRoute, name, board string) notFoundPage {
 // writeNotFound answers a name no run registered: what runs, and how to run an
 // app under this name, for any stack.
 func writeNotFound(w http.ResponseWriter, r *http.Request, running []localRoute, name, board string) {
+	w.Header().Set(dcpErrorHeader, "no-app")
 	p := newNotFoundPage(running, name, board)
 	if wantsHTML(r) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -254,6 +255,7 @@ type badGatewayPage struct {
 // writeBadGateway answers a registered name whose app refused or dropped the
 // request: where it should be listening, and the likely reasons.
 func writeBadGateway(w http.ResponseWriter, r *http.Request, rt localRoute, err error, board string) {
+	w.Header().Set(dcpErrorHeader, "app-not-answering")
 	p := badGatewayPage{Route: rt, Err: err.Error(), Example: fmt.Sprintf(runExamples[0].Command, rt.Name), Board: board}
 	if wantsHTML(r) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -376,7 +378,7 @@ func newDashboardStatus(dir string, reg *localRegistry, w *localWatcher, m *prox
 	table := psTable()
 	stats := cpu.stats(table, pids)
 	for _, rt := range routes {
-		a := appStatus{Name: rt.Name, URL: rt.URL(), Source: rt.Source, Runtime: rt.Runtime, Port: rt.Port, PID: rt.PID, Dir: rt.Dir}
+		a := appStatus{Name: rt.Name, URL: openedURL(rt.URL(), rt.Dir), Source: rt.Source, Runtime: rt.Runtime, Port: rt.Port, PID: rt.PID, Dir: rt.Dir}
 		if fi, err := os.Stat(reg.file(rt.Name)); rt.Source == sourceRun && err == nil {
 			a.Started, a.Uptime = fi.ModTime(), shortDuration(now.Sub(fi.ModTime()))
 		}
@@ -389,7 +391,7 @@ func newDashboardStatus(dir string, reg *localRegistry, w *localWatcher, m *prox
 				a.Uptime = shortDuration(time.Duration(st.UpSeconds * float64(time.Second)))
 			}
 		}
-		a.Links = links[rt.Port]
+		a.Links = links[rt.Port].opened(rt.Dir)
 		if rs, ok := snap.Routes[rt.Name]; ok {
 			a.Requests, a.Failed, a.S4xx, a.S5xx = rs.Requests, rs.Errors, rs.S4xx, rs.S5xx
 			a.P50ms = float64(rs.percentile(0.50).Microseconds()) / 1000

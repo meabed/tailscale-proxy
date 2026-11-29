@@ -398,7 +398,7 @@ func linkRows(pattern string) ([]appLinkRow, []string, error) {
 	for _, rt := range routes {
 		base := appLinkRow{Name: rt.Name, Port: rt.Port, PID: rt.PID, Source: rt.Source, Dir: rt.Dir}
 		local := base
-		local.Provider, local.URL, local.State = "local", rt.URL(), "up"
+		local.Provider, local.URL, local.State = "local", openedURL(rt.URL(), rt.Dir), "up"
 		if !pidRunning(rt.PID) {
 			local.State = "exited"
 		}
@@ -411,7 +411,7 @@ func linkRows(pattern string) ([]appLinkRow, []string, error) {
 				continue
 			}
 			r := base
-			r.Provider, r.URL, r.Public, r.State = p.name, p.l.URL, p.l.Public, "online"
+			r.Provider, r.URL, r.Public, r.State = p.name, openedURL(p.l.URL, rt.Dir), p.l.Public, "online"
 			if !p.l.Shared {
 				r.State = "not shared"
 			}
@@ -752,7 +752,7 @@ func CheckLinks() []LinkCheck {
 	for _, ps := range []*providerState{st.Tailscale, st.Cloudflare} {
 		if ps.online() {
 			for _, a := range ps.Apps {
-				urls = append(urls, a.URL)
+				urls = append(urls, openedURL(a.URL, a.Dir))
 			}
 		}
 	}

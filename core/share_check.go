@@ -75,8 +75,14 @@ func checkLink(ctx context.Context, raw string) linkCheck {
 	}
 	_ = resp.Body.Close()
 	c.Status = resp.StatusCode
-	if resp.StatusCode >= 500 || resp.StatusCode == 404 && resp.Header.Get("Server") == "cloudflare" {
+	// Any answer from the app means the link works, a 404 at / included (an app
+	// may have no page there). A problem is dcp saying no app answered (its
+	// Dcp-Error header), or a 5xx (the edge or the app failing).
+	if why := resp.Header.Get(dcpErrorHeader); why != "" || resp.StatusCode >= 500 {
 		c.Error = fmt.Sprintf("answers %d", resp.StatusCode)
+		if why != "" {
+			c.Error += " from dcp: " + map[string]string{"no-app": "no app at this address", "app-not-answering": "the app is not answering"}[why]
+		}
 		if resp.StatusCode == 530 || resp.StatusCode == 502 || resp.StatusCode == 1033 {
 			c.Error += " (the tunnel is not connected yet)"
 		}
@@ -85,6 +91,10 @@ func checkLink(ctx context.Context, raw string) linkCheck {
 	c.Step = "ok"
 	return c
 }
+
+// dcpErrorHeader marks an answer dcp gives itself instead of the app's: no app
+// at that address, or the app not answering. Any other answer comes from the app.
+const dcpErrorHeader = "Dcp-Error"
 
 // waitLink checks raw until it answers or d passes, reporting each new state.
 func waitLink(ctx context.Context, raw string, d time.Duration, report func(linkCheck)) linkCheck {
@@ -111,7 +121,11 @@ func waitLink(ctx context.Context, raw string, d time.Duration, report func(link
 // describe is c in one line.
 func (c linkCheck) describe() string {
 	if c.Step == "ok" {
-		return fmt.Sprintf("✓ %s  %d · certificate %s, valid until %s", c.URL, c.Status, c.Issuer, c.Expires.Format("2006-01-02"))
+		answer := fmt.Sprint(c.Status)
+		if c.Status >= 400 {
+			answer += " from the app (it has no page there; the link works)"
+		}
+		return fmt.Sprintf("✓ %s  %s · certificate %s, valid until %s", c.URL, answer, c.Issuer, c.Expires.Format("2006-01-02"))
 	}
 	return fmt.Sprintf("… %s  %s: %s", c.URL, c.Step, c.Error)
 }

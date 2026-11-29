@@ -32,6 +32,7 @@ func splitFirstSegment(p string) (seg, rest string) {
 // "private": not its path, its port or that it exists.
 func writeIndex(w http.ResponseWriter, store *routeStore, funnel bool) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set(dcpErrorHeader, "no-app")
 	w.WriteHeader(http.StatusNotFound)
 	snap := store.snapshot()
 	if funnel {
@@ -175,6 +176,7 @@ func newAppProxy(forwardHost bool) *httputil.ReverseProxy {
 				mw.failed = true
 			}
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			w.Header().Set(dcpErrorHeader, "app-not-answering")
 			w.WriteHeader(http.StatusBadGateway)
 			fmt.Fprintf(w, "dev-code-proxy: upstream error: %v\n", err)
 		},
