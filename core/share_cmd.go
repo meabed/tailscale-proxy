@@ -784,7 +784,7 @@ func CheckLinks() []LinkCheck {
 // portAnswers says whether the app takes connections at its own address
 // (host, 127.0.0.1 when unknown), the one the proxies dial.
 func portAnswers(host string, port int) bool {
-	c, err := net.DialTimeout("tcp", net.JoinHostPort(cmpOr(host, "127.0.0.1"), strconv.Itoa(port)), 300*time.Millisecond)
+	c, err := net.DialTimeout("tcp", net.JoinHostPort(loopbackHost(host), strconv.Itoa(port)), 300*time.Millisecond)
 	if err != nil {
 		return false
 	}

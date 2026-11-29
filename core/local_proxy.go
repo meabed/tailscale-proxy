@@ -63,10 +63,7 @@ func newLocalHandler(dir string, reg *localRegistry, w *localWatcher, m *proxyMe
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			rt := pr.In.Context().Value(localRouteKey{}).(localRoute)
 			pr.Out.URL.Scheme = "http"
-			host := rt.Host
-			if host == "" {
-				host = "127.0.0.1"
-			}
+			host := loopbackHost(rt.Host)
 			pr.Out.URL.Host = net.JoinHostPort(host, strconv.Itoa(rt.Port))
 			pr.Out.Host = pr.In.Host
 			pr.SetXForwarded() // X-Forwarded-For, -Host (the .localhost name), -Proto https

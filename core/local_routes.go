@@ -39,7 +39,7 @@ type localRoute struct {
 	Dir     string `json:"dir"`               // where it runs (shown in lists)
 	Source  string `json:"source,omitempty"`  // "run" (dcp run) or "found" (discovered); not in route files
 	Runtime string `json:"runtime,omitempty"` // found routes: node, python, …
-	Host    string `json:"-"`                 // found routes: the address it listens on (default 127.0.0.1)
+	Host    string `json:"host,omitempty"`    // found routes: the loopback address it listens on (default 127.0.0.1)
 	Slug    string `json:"slug,omitempty"`    // its online path (dcp shares it at /<slug>/); not in route files
 	Share   string `json:"share,omitempty"`   // the project's share setting; not in route files
 }

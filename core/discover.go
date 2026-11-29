@@ -506,6 +506,15 @@ func loopbackOf(addr string) string {
 	return "127.0.0.1"
 }
 
+// loopbackHost is the address to dial for a route's host: ::1, or 127.0.0.1
+// for anything else (an app is always on this machine, whatever a file says).
+func loopbackHost(host string) string {
+	if host == "::1" {
+		return host
+	}
+	return "127.0.0.1"
+}
+
 func portFromAddr(addr string) int {
 	i := strings.LastIndexByte(addr, ':')
 	if i < 0 {
