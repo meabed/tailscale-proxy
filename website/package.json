@@ -43,7 +43,7 @@
     "remark-frontmatter": "^5.0.0",
     "remark-gfm": "^4.0.1",
     "remark-mdx-frontmatter": "^6.0.0",
-    "satori": "^0.63.2",
+    "satori": "^0.64.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "8.4.0"
